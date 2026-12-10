@@ -1,0 +1,69 @@
+import { Link, useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { internalApi } from '@vehicleops/internal-auth';
+import { Banner, BottomActionBar, SkeletonList, StatusBadge } from '@vehicleops/ui';
+import { ErrorBanner } from '../ErrorBanner';
+import { useOrder } from '../queries';
+import type { Settlement } from '../types';
+
+/**
+ * TN-08b/c/d Quyết toán cọc. Quyết toán do hệ thống tự làm khi biên bản nhận lại được khách xác nhận,
+ * nên màn chỉ hiện bảng kết quả (không có lệnh xác nhận) rồi dẫn sang bước kế: thu công nợ hoặc kiểm tra sẵn sàng.
+ */
+export function SettlementPage() {
+  const { id = '' } = useParams();
+  const order = useOrder(id);
+  const settlement = useQuery({
+    queryKey: ['orders', id, 'settlement'],
+    queryFn: async () => (await internalApi.get<Settlement>(`/rental-orders/${id}/deposit`)).data,
+  });
+  if (order.isPending || settlement.isPending) return <SkeletonList rows={4} />;
+  if (order.isError || settlement.isError) {
+    return <ErrorBanner error={order.error ?? settlement.error} onRetry={() => { void order.refetch(); void settlement.refetch(); }} />;
+  }
+  const o = order.data.order;
+  const { deposit, deductions, lateFee } = settlement.data;
+  const settled = o.status !== 'RETURNED' && o.status !== 'IN_PROGRESS' && o.status !== 'OVERDUE';
+  const status = deposit ? statusPresentation('Deposit', deposit.status) : null;
+  const debt = deposit?.debtAmount ?? 0;
+
+  return (
+    <div className="stack">
+      <Link to={`/don/${id}`} className="link">← Đơn {id}</Link>
+      <h1 className="text-h1" style={{ margin: 0 }}>Quyết toán cọc</h1>
+      {!settled || !deposit ? (
+        <Banner tone="waiting">Chưa quyết toán: biên bản nhận lại cần được khách xác nhận trước.</Banner>
+      ) : (
+        <>
+          <section className="card stack" aria-label="Bảng quyết toán">
+            <div className="row row--between">
+              <h2 className="text-h2" style={{ margin: 0 }}>Đơn {id}</h2>
+              {status ? <StatusBadge tone={status.tone} label={status.label} /> : null}
+            </div>
+            <dl className="kv">
+              <dt>Tiền cọc đang giữ</dt><dd>{formatMoney(deposit.amount)}</dd>
+              {lateFee > 0 ? <><dt>Phí trả xe trễ</dt><dd>{formatMoney(lateFee)}</dd></> : null}
+              {deductions.filter((d) => d.kind !== 'LATE_FEE').map((d) => (
+                <div key={d.id} style={{ display: 'contents' }}><dt>{d.reason}</dt><dd>{formatMoney(d.amount)}</dd></div>
+              ))}
+              <dt>Đã khấu trừ từ cọc</dt><dd>{formatMoney(deposit.deductedAmount ?? 0)}</dd>
+              {deposit.holdbackAmount > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.holdbackUntil ? ` đến ${formatDateTime(deposit.holdbackUntil)}` : ''}</dd></> : null}
+              <dt>Hoàn lại cho khách</dt><dd><strong>{formatMoney(deposit.refundAmount)}</strong></dd>
+              {debt > 0 ? <><dt>Khách còn thiếu</dt><dd><strong>{formatMoney(debt)}</strong></dd></> : null}
+            </dl>
+          </section>
+          {deposit.holdbackAmount > 0 ? (
+            <Banner tone="info">Một phần cọc được giữ dự phòng cho vi phạm giao thông hoặc khoản phát sinh phát hiện sau; phần này hoàn khi hết thời gian giữ.</Banner>
+          ) : null}
+          {debt > 0 ? <Banner tone="attention">Khách còn thiếu {formatMoney(debt)} sau khi khấu trừ. Thu phần thiếu tại quầy hoặc ghi nhận sau.</Banner> : <Banner tone="good">Đã quyết toán, chờ hoàn tiền cho khách.</Banner>}
+        </>
+      )}
+      <BottomActionBar>
+        {debt > 0 ? <Link to={`/don/${id}/thu-tien?muc=cong-no`} className="btn btn--primary btn--lg">Thu tiền tại quầy</Link> : null}
+        {settled && o.vehicleId ? <Link to={`/xe/${o.vehicleId}/san-sang`} className={`btn ${debt > 0 ? 'btn--secondary' : 'btn--primary'} btn--lg`}>Kiểm tra sẵn sàng</Link> : null}
+        <Link to="/viec-hom-nay" className="btn btn--secondary btn--lg">Về việc hôm nay</Link>
+      </BottomActionBar>
+    </div>
+  );
+}

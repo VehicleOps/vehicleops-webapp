@@ -1,0 +1,24 @@
+{
+  "name": "@vehicleops/reports",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.6",
+    "@vehicleops/domain": "workspace:*",
+    "@vehicleops/internal-auth": "workspace:*",
+    "@vehicleops/ui": "workspace:*",
+    "lucide-react": "^0.552.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "vite": "^7.2.0"
+  }
+}

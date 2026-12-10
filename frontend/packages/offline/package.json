@@ -1,0 +1,15 @@
+{
+  "name": "@vehicleops/offline",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@vehicleops/api-client": "workspace:*",
+    "idb": "^8.0.3"
+  },
+  "devDependencies": { "fake-indexeddb": "^6.2.5" },
+  "peerDependencies": { "react": "^19.0.0" }
+}

@@ -1,0 +1,217 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderApp, stubApi } from '../test-utils';
+import type { Handler } from '../test-utils';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const vehicle = (status: string, over: Record<string, unknown> = {}) => ({ id: 'V-1', modelName: 'Toyota Vios', plate: '51A-123.45', branchId: 'CN-Q1', status, odo: 15000, energyLevel: 60, docsExpireAt: '2099-01-01', version: 1, ...over });
+const checklist = (done: boolean) => ({ vehicleId: 'V-1', items: [{ code: 'INTERIOR_CLEANED', label: 'Vệ sinh nội thất', done }, { code: 'EXTERIOR_WASHED', label: 'Rửa ngoại thất', done }] });
+const incident = (status: string, over: Record<string, unknown> = {}) => ({
+  vehiclePlate: '51A-123.45', customerName: 'Lê Thảo', id: 'SC-1', rentalOrderId: 'DT-1', vehicleId: 'V-1', branchId: 'CN-Q1', type: 'DAMAGE', description: 'Trầy xước cản trước', photoFileIds: [], status, version: 1,
+  createdAt: '2026-12-06T08:00:00+07:00', source: 'CUSTOMER', reportedBy: 'KH-1', verifyDeadlineAt: '2099-01-01T00:00:00+07:00', verification: null, proposal: null, decision: null, processedAt: null, ...over,
+});
+const emptyQueue = { date: '2026-12-06', branchIds: ['CN-Q1'], pickups: [], returns: [], overdue: [], readinessChecks: [], incidentsToVerify: [], maintenanceOrders: [], incidentActions: [] };
+
+const preview = (over: Record<string, unknown> = {}, detail: Record<string, unknown> = {}) => ({
+  vehicleId: 'V-1', status: 'CLEANING', C2: true, C4: true, C5: true, C6: true,
+  detail: { energyLevel: 60, energyMin: 50, openIncidentIds: [], flaggedMaintenanceIds: [], docsExpireAt: '2099-01-01', ...detail }, ...over,
+});
+
+function readinessHandler(status: string, extra?: Handler, pv = preview()): Handler {
+  return (r) => {
+    if (r.path === '/vehicles/V-1/readiness-checks' && r.method === 'GET') return { body: pv };
+    if (r.path === '/vehicles/V-1') return { body: vehicle(status), headers: { ETag: '"v1"' } };
+    if (r.path === '/vehicles/V-1/cleaning-checklist' && r.method === 'GET') return { body: checklist(true) };
+    if (r.path === '/incidents') return { body: { items: [] } };
+    return extra?.(r) ?? undefined;
+  };
+}
+
+describe('TN-14 Kiểm tra sẵn sàng', () => {
+  it('xe vừa nhận lại: gửi vệ sinh với If-Match', async () => {
+    const calls = stubApi(readinessHandler('RETURNED_INSPECTING', (r) => (r.path === '/vehicles/V-1/send-to-cleaning' ? { body: vehicle('CLEANING') } : undefined)));
+    renderApp('/xe/V-1/san-sang');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Gửi vệ sinh' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/send-to-cleaning'))?.headers.get('If-Match')).toBe('"v1"'));
+  });
+
+  it('chuyển bảo dưỡng bắt buộc lý do', async () => {
+    const calls = stubApi(readinessHandler('RETURNED_INSPECTING', (r) => (r.path === '/vehicles/V-1/send-to-maintenance' ? { status: 201, body: { vehicle: { id: 'V-1', status: 'MAINTENANCE' } } } : undefined)));
+    renderApp('/xe/V-1/san-sang');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Chuyển bảo dưỡng' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Chuyển bảo dưỡng' }));
+    expect(calls.some((c) => c.path.endsWith('/send-to-maintenance'))).toBe(false);
+    await user.type(within(dialog).getByLabelText(/Lý do/), 'Đèn hậu vỡ');
+    await user.click(within(dialog).getByRole('button', { name: 'Chuyển bảo dưỡng' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/send-to-maintenance'))?.body).toEqual({ reason: 'Đèn hậu vỡ' }));
+  });
+
+  it('xe đang vệ sinh: xác nhận chỉ gửi C1 và C3, xe sẵn sàng', async () => {
+    const calls = stubApi(readinessHandler('CLEANING', (r) => (r.path === '/vehicles/V-1/readiness-checks' ? { body: { result: 'PASSED', vehicle: { id: 'V-1', status: 'AVAILABLE' } } } : undefined)));
+    renderApp('/xe/V-1/san-sang');
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Mức nhiên liệu hoặc pin 60% \(tối thiểu 50%\)/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Phụ kiện đủ/));
+    await user.click(screen.getByRole('button', { name: 'Xác nhận sẵn sàng' }));
+    expect(await screen.findByText('Xe đã sẵn sàng cho lượt thuê tiếp theo.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/readiness-checks') && c.method === 'POST')?.body).toEqual({ confirmed: true, checks: { C1: true, C3: true } });
+  });
+
+  it('sự cố xe chưa xử lý thì C4 chờ quản lý và kết quả chuyển bảo dưỡng dẫn tới lệnh', async () => {
+    stubApi(readinessHandler('CLEANING', (x) => (x.path === '/vehicles/V-1/readiness-checks' ? { body: { result: 'FAILED_MAINTENANCE', failed: ['C4'], maintenanceOrderId: 'BD-9', vehicle: { id: 'V-1', status: 'MAINTENANCE' } } } : undefined),
+      preview({ C4: false }, { openIncidentIds: ['SC-1'] })));
+    renderApp('/xe/V-1/san-sang');
+    expect(await screen.findByText('Chờ quản lý')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SC-1' })).toHaveAttribute('href', '/su-co/SC-1');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Xác nhận sẵn sàng' }));
+    expect(await screen.findByRole('link', { name: 'Xem lệnh bảo dưỡng' })).toHaveAttribute('href', '/bao-duong/BD-9');
+  });
+
+  it('mức năng lượng dưới ngưỡng do máy chủ báo chưa đạt', async () => {
+    stubApi(readinessHandler('CLEANING', undefined, preview({ C2: false }, { energyLevel: 30 })));
+    renderApp('/xe/V-1/san-sang');
+    expect(await screen.findByText('Chưa đạt')).toBeInTheDocument();
+  });
+
+  it('cập nhật mức năng lượng gửi PATCH và báo lỗi theo trường', async () => {
+    stubApi(readinessHandler('CLEANING', (r) => (r.path === '/vehicles/V-1/readings' ? { status: 400, body: { status: 400, code: 'VALIDATION_ERROR', errors: [{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }] } } : undefined)));
+    renderApp('/xe/V-1/san-sang');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Cập nhật mức năng lượng' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Số km không được nhỏ hơn số km đã ghi trước đó.')).toBeInTheDocument();
+  });
+});
+
+describe('TN-15 Danh sách sự cố', () => {
+  it('liệt kê sự cố kèm xe, đơn, trạng thái và hạn xác minh', async () => {
+    stubApi((r) => (r.path === '/incidents' ? { body: { items: [incident('RECORDED', { verifyDeadlineAt: '2000-01-01T00:00:00+07:00' }), incident('PROCESSED', { id: 'SC-2' })] } } : undefined));
+    renderApp('/su-co');
+    expect(await screen.findByText(/SC-1 · Hư hỏng/)).toBeInTheDocument();
+    expect(screen.getAllByText(/51A-123\.45 · Lê Thảo · Đơn DT-1/).length).toBe(2);
+    expect(screen.getByText('Quá hạn xác minh')).toBeInTheDocument();
+    expect(screen.getByText('Đã xử lý')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ghi nhận sự cố' })).toHaveAttribute('href', '/su-co/moi');
+  });
+  it('danh sách rỗng', async () => {
+    stubApi((r) => (r.path === '/incidents' ? { body: { items: [] } } : undefined));
+    renderApp('/su-co');
+    expect(await screen.findByText('Chưa có sự cố')).toBeInTheDocument();
+  });
+});
+
+describe('TN-16 Ghi nhận sự cố', () => {
+  it('cần mô tả và đối tượng; gửi Idempotency-Key, tạm giữ xe gọi thêm out-of-service', async () => {
+    const calls = stubApi((r) => {
+      if (r.path === '/incidents' && r.method === 'POST') return { status: 201, body: incident('RECORDED', { id: 'SC-7' }) };
+      if (r.path === '/vehicles/V-1') return { body: vehicle('IN_USE'), headers: { ETag: '"v9"' } };
+      if (r.path === '/vehicles/V-1/out-of-service') return { body: { vehicle: { id: 'V-1', status: 'OUT_OF_SERVICE' }, incidentId: 'SC-8' } };
+      if (r.path === '/incidents/SC-7') return { body: incident('RECORDED', { id: 'SC-7' }) };
+      return undefined;
+    });
+    renderApp('/su-co/moi?xe=V-1');
+    const user = userEvent.setup();
+    const submit = (await screen.findAllByRole('button', { name: 'Ghi nhận sự cố' })).at(-1) as HTMLElement;
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText(/Mô tả/), 'Xe bị tạm giữ ở bãi');
+    await user.click(screen.getByLabelText('Tạm giữ xe'));
+    expect(screen.getByText(/Xe chuyển ngưng khai thác/)).toBeInTheDocument();
+    await user.click(submit);
+    expect(await screen.findByRole('heading', { name: 'Sự cố SC-7' })).toBeInTheDocument();
+    const post = calls.find((c) => c.path === '/incidents' && c.method === 'POST');
+    expect(post?.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(post?.body).toMatchObject({ type: 'DAMAGE', vehicleId: 'V-1', description: 'Xe bị tạm giữ ở bãi' });
+    const hold = calls.find((c) => c.path.endsWith('/out-of-service'));
+    expect(hold?.headers.get('If-Match')).toBe('"v9"');
+    expect(hold?.body).toEqual({ reason: 'Xe bị tạm giữ ở bãi', incidentId: 'SC-7' });
+  });
+});
+
+describe('TN-17 Xác minh, xử lý sự cố', () => {
+  it('RECORDED: xác minh cần kết quả ≥ 5 ký tự, gửi If-Match', async () => {
+    const calls = stubApi((r) => {
+      if (r.path === '/incidents/SC-1') return { body: incident('RECORDED'), headers: { ETag: '"i1"' } };
+      if (r.path === '/vehicles/V-1') return { body: vehicle('IN_USE') };
+      if (r.path === '/work-queue') return { body: emptyQueue };
+      if (r.path === '/incidents/SC-1/verify') return { body: incident('PROPOSAL') };
+      return undefined;
+    });
+    renderApp('/su-co/SC-1');
+    const user = userEvent.setup();
+    const ok = await screen.findByRole('button', { name: 'Đủ căn cứ' });
+    expect(ok).toBeDisabled();
+    expect(await screen.findByText('Toyota Vios · 51A-123.45')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Kết quả xác minh/), 'Có vết trầy thật');
+    await user.click(ok);
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/verify'))?.headers.get('If-Match')).toBe('"i1"'));
+    expect(calls.find((c) => c.path.endsWith('/verify'))?.body).toEqual({ findings: 'Có vết trầy thật' });
+  });
+
+  it('PROPOSAL: chờ quản lý duyệt, hiện mức nền khi AI không có', async () => {
+    stubApi((r) => {
+      if (r.path === '/incidents/SC-1') return { body: incident('PROPOSAL') };
+      if (r.path === '/incidents/SC-1/proposal') return { body: { incidentId: 'SC-1', generatedBy: 'RULES', aiAvailable: false, severity: 'HIGH', priority: 'MOST_URGENT', suggestedAction: 'Liên hệ khách', suggestedDeductionAmount: 0, rationale: '' } };
+      if (r.path === '/vehicles/V-1') return { body: vehicle('IN_USE') };
+      if (r.path === '/work-queue') return { body: emptyQueue };
+      return undefined;
+    });
+    renderApp('/su-co/SC-1');
+    expect(await screen.findByText(/Chờ quản lý duyệt phương án/)).toBeInTheDocument();
+    expect(await screen.findByText('Mức nền theo luật')).toBeInTheDocument();
+    expect(screen.getByText('Cao')).toBeInTheDocument();
+    expect(screen.getByText('Khẩn nhất')).toBeInTheDocument();
+  });
+
+  it('PROCESSED có việc được giao: hoàn tất phương án', async () => {
+    const decision = { action: 'Sửa cản trước', severity: 'MEDIUM', priority: 'URGENT', deductionAmount: 1500000, adjusted: false, rejectedAiProposal: false, reason: null, customerMessage: 'Đã xử lý', decidedBy: 'NV-9', decidedAt: '2026-12-06T09:00:00+07:00' };
+    const calls = stubApi((r) => {
+      if (r.path === '/incidents/SC-1') return { body: incident('PROCESSED', { decision }) };
+      if (r.path === '/incidents/SC-1/proposal') return { body: { incidentId: 'SC-1', aiAvailable: true, severity: 'MEDIUM', priority: 'URGENT', suggestedAction: 'x', suggestedDeductionAmount: 0, generatedBy: 'RP-01', rationale: '' } };
+      if (r.path === '/vehicles/V-1') return { body: vehicle('IN_USE') };
+      if (r.path === '/work-queue') return { body: { ...emptyQueue, incidentActions: [{ assignmentId: 'PC-1', incidentId: 'SC-1' }] } };
+      if (r.path === '/assignments/PC-1/complete') return { body: { id: 'PC-1', status: 'DONE' } };
+      return undefined;
+    });
+    renderApp('/su-co/SC-1');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Phương án đã duyệt')).toBeInTheDocument();
+    expect(screen.getByText(/1\.500\.000/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Ghi chú thực hiện'), 'Đã sơn lại');
+    await user.click(screen.getByRole('button', { name: 'Hoàn tất phương án' }));
+    await waitFor(() => expect(calls.find((c) => c.path === '/assignments/PC-1/complete')?.body).toEqual({ note: 'Đã sơn lại' }));
+  });
+
+  it('xác minh thất bại do phiên bản cũ thì báo tải lại', async () => {
+    stubApi((r) => {
+      if (r.path === '/incidents/SC-1') return { body: incident('RECORDED') };
+      if (r.path === '/vehicles/V-1') return { body: vehicle('IN_USE') };
+      if (r.path === '/work-queue') return { body: emptyQueue };
+      if (r.path === '/incidents/SC-1/verify') return { status: 412, body: { status: 412, code: 'VERSION_CONFLICT' } };
+      return undefined;
+    });
+    renderApp('/su-co/SC-1');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Kết quả xác minh/), 'Có vết trầy thật');
+    await user.click(screen.getByRole('button', { name: 'Đủ căn cứ' }));
+    expect(await screen.findByText(/vừa được cập nhật bởi người khác/)).toBeInTheDocument();
+  });
+
+  it('tạm giữ xe sau khi ghi nhận: gửi mã sự cố, ẩn khi xe đang cho thuê', async () => {
+    const calls = stubApi((r) => {
+      if (r.path === '/incidents/SC-1') return { body: incident('RECORDED'), headers: { ETag: '"i1"' } };
+      if (r.path === '/vehicles/V-1') return { body: vehicle('AVAILABLE'), headers: { ETag: '"v1"' } };
+      if (r.path === '/work-queue') return { body: emptyQueue };
+      if (r.path === '/vehicles/V-1/out-of-service') return { body: vehicle('OUT_OF_SERVICE') };
+      return undefined;
+    });
+    renderApp('/su-co/SC-1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Tạm giữ xe' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Tạm giữ xe' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/out-of-service'))?.body).toEqual({ reason: 'Trầy xước cản trước', incidentId: 'SC-1' }));
+  });
+});

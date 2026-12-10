@@ -1,0 +1,166 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderApp, stubApi } from '../test-utils';
+import type { Handler } from '../test-utils';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const order = (over: Record<string, unknown> = {}) => ({
+  id: 'DT-1', status: 'CONFIRMED', version: 1, customerId: 'KH-1', channel: 'ONLINE', createdAt: '2026-12-06T08:00:00+07:00', vehicleModelId: 'VIOS', vehicleId: 'V-1',
+  pickupBranchId: 'CN-Q1', returnBranchId: 'CN-Q1', pickupAt: '2099-12-10T08:00:00+07:00', returnAt: '2099-12-12T08:00:00+07:00', lateFee: 0,
+  priceSnapshot: { dailyRate: 800000, days: 2, rentalAmount: 1600000, depositAmount: 5000000 },
+  vehicle: { plate: '51A-123.45', modelName: 'Toyota Vios' }, deposit: { id: 'D', status: 'HELD', amount: 5000000, holdbackAmount: 0, debtAmount: 0, refundAmount: 0 },
+  allowedActions: [], ...over,
+});
+
+describe('QT-03 Danh sách đơn thuê', () => {
+  it('liệt kê đơn, lọc theo trạng thái gửi lên API, tìm theo biển số, mở chi tiết', async () => {
+    const calls = stubApi(({ path, url }) => {
+      if (path === '/rental-orders') {
+        const all = [order({ customerName: 'Lê Thảo' }), order({ id: 'DT-2', status: 'IN_PROGRESS', customerName: 'Ngô Tuấn', vehicle: { plate: '59X-999.99', modelName: 'Honda Vision' } })];
+        const q = url.searchParams.get('q');
+        const items = q ? all.filter((o) => (o.vehicle.plate as string).toLowerCase().includes(q.toLowerCase())) : all;
+        return { body: { items, meta: { total: items.length } } };
+      }
+      if (path === '/rental-orders/DT-1') return { body: order() };
+      if (path === '/rental-orders/DT-1/timeline') return { body: { items: [{ at: '2026-12-06T08:00:00+07:00', entityType: 'RentalOrder', entityId: 'DT-1', transition: 'R03', label: 'Đơn được xác nhận', actor: 'Hệ thống' }] } };
+      return url ? undefined : undefined;
+    });
+    renderApp('/don');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+    expect(screen.getByText('Đang thuê')).toBeInTheDocument();
+    expect(await screen.findByText('Lê Thảo')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Tìm theo mã đơn/), '59x');
+    await waitFor(() => expect(calls.some((c) => c.path === '/rental-orders' && c.url.searchParams.get('q') === '59x')).toBe(true));
+    await waitFor(() => expect(screen.queryByText('DT-1')).not.toBeInTheDocument());
+    expect(screen.getByText('DT-2')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/Tìm theo mã đơn/));
+    await user.selectOptions(screen.getByLabelText('Trạng thái'), 'IN_PROGRESS');
+    await waitFor(() => expect(calls.some((c) => c.path === '/rental-orders' && c.url.searchParams.get('status') === 'IN_PROGRESS')).toBe(true));
+    await user.click(await screen.findByRole('button', { name: 'DT-2' }));
+  });
+
+  it('chi tiết đơn hiện tiền, cọc và dòng thời gian; không có mã chuyển trạng thái', async () => {
+    stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: order({ lateFee: 120000 }) };
+      if (path === '/rental-orders/DT-1/timeline') return { body: { items: [{ at: '2026-12-06T08:00:00+07:00', entityType: 'RentalOrder', entityId: 'DT-1', transition: 'R03', label: 'Đơn được xác nhận', actor: 'Hệ thống' }] } };
+      return undefined;
+    });
+    renderApp('/don/DT-1');
+    expect(await screen.findByText('Đơn được xác nhận')).toBeInTheDocument();
+    expect(screen.getByText('1.600.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('120.000 đ')).toBeInTheDocument();
+    expect(screen.queryByText('R03')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đổi xe / Hủy' })).toBeInTheDocument();
+  });
+});
+
+describe('QT-14 Đổi xe hoặc hủy đơn', () => {
+  const h = (extra?: Handler): Handler => (r) => {
+    if (r.path === '/rental-orders/DT-1') return { body: order(), headers: { ETag: '"o1"' } };
+    if (r.path === '/rental-orders/DT-1/vehicle-swap-options') return { body: { sameModel: [{ id: 'V-2', plate: '51A-222.22' }], otherModels: [{ vehicleModelId: 'CITY', name: 'Honda City', dailyRate: 900000, rateDifference: 100000 }] } };
+    return extra?.(r);
+  };
+
+  it('đổi sang xe cùng mẫu gửi mã xe, lý do và If-Match', async () => {
+    const calls = stubApi(h((r) => (r.path.endsWith('/vehicle-swap') ? { body: order() } : undefined)));
+    renderApp('/don/DT-1/doi-xe');
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText('51A-222.22'));
+    await user.type(screen.getByLabelText(/^Lý do/), 'Xe cũ cần sửa gấp');
+    await user.click(screen.getByRole('button', { name: 'Đổi xe' }));
+    expect(await screen.findByText(/Đã đổi xe/)).toBeInTheDocument();
+    const c = calls.find((x) => x.path.endsWith('/vehicle-swap'));
+    expect(c?.body).toEqual({ reason: 'Xe cũ cần sửa gấp', vehicleId: 'V-2' });
+    expect(c?.headers.get('If-Match')).toBe('"o1"');
+  });
+
+  it('mẫu cùng loại hiện chênh giá; hết xe thì báo và gợi ý', async () => {
+    stubApi(h((r) => (r.path.endsWith('/vehicle-swap') ? { status: 409, body: { status: 409, code: 'NO_VEHICLE_AVAILABLE' } } : undefined)));
+    renderApp('/don/DT-1/doi-xe');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Đổi sang mẫu cùng loại' }));
+    expect(screen.getByText(/cao hơn 100.000 đ/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Honda City/));
+    await user.type(screen.getByLabelText(/^Lý do/), 'Không còn xe cùng mẫu');
+    await user.click(screen.getByRole('button', { name: 'Đổi xe' }));
+    expect(await screen.findByText(/Không còn xe trống thay thế/)).toBeInTheDocument();
+  });
+
+  it('hủy đơn phải qua hộp thoại danger và hoàn toàn bộ cọc', async () => {
+    const calls = stubApi(h((r) => (r.path.endsWith('/cancel') ? { body: order({ status: 'CANCELLED' }) } : undefined)));
+    renderApp('/don/DT-1/doi-xe');
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'Hủy đơn' }))[0]!);
+    await user.type(screen.getByLabelText(/^Lý do/), 'Xe hỏng không có xe thay');
+    await user.click(screen.getAllByRole('button', { name: 'Hủy đơn' }).at(-1)!);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
+    expect(await screen.findByText(/hoàn toàn bộ cọc/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({ reason: 'Xe hỏng không có xe thay' });
+  });
+});
+
+describe('QT-04, QT-05, QT-13 Bàn giao ca', () => {
+  const ho = (over: Record<string, unknown> = {}) => ({
+    id: 'BG-1', branchId: 'CN-Q1', submittedBy: 'NV-5', submittedByName: 'Mai Anh', branchName: 'Quận 1', shift: { startTime: '07:00', endTime: '15:00' }, status: 'DISCREPANCY', version: 2, notes: '', createdAt: '2026-12-06T08:00:00+07:00', submittedAt: '2026-12-06T08:30:00+07:00', deadlineAt: '2026-12-06T09:30:00+07:00',
+    summary: { cashCollected: 1000000, openOrders: ['DT-1'], pendingPickups: [], vehiclesAtBranch: [], openIncidents: [] }, discrepancies: [{ type: 'CASH', description: 'Thiếu 200.000 đ' }], comparison: [{ type: 'CASH', description: 'Thiếu 200.000 đ', declaredValue: 1000000, countedValue: 800000, difference: -200000, photoFileIds: [] }], cashInDrawer: 800000, ...over,
+  });
+  const users = { items: [{ id: 'NV-5', staffCode: 'NV-0005', name: 'Mai Anh' }, { id: 'NV-6', staffCode: 'NV-0006', name: 'Hồ Nam' }] };
+
+  it('bảng hiện người gửi bằng tên và lối vào xử lý theo trạng thái', async () => {
+    stubApi(({ path }) => {
+      if (path === '/shift-handovers') return { body: { items: [ho(), ho({ id: 'BG-2', status: 'ESCALATED' }), ho({ id: 'BG-3', status: 'ACKNOWLEDGED', ackBy: 'NV-6', receiverName: 'Hồ Nam' })] } };
+      return undefined;
+    });
+    renderApp('/ca');
+    expect(await screen.findByRole('button', { name: 'Xử lý chênh lệch' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xử lý quá hạn' })).toBeInTheDocument();
+    expect((await screen.findAllByText('Mai Anh')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Hồ Nam')).toBeInTheDocument();
+    expect(screen.getAllByText('Quận 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/07:00/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('NV-5')).not.toBeInTheDocument();
+  });
+
+  it('QT-05 ghi nhận kết luận; không hiện lựa chọn người tiếp nhận', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/shift-handovers/BG-1') return { body: ho(), headers: { ETag: '"h2"' } };
+      if (path === '/assignable-users') return { body: users };
+      if (path === '/shift-handovers/BG-1/resolve') return { body: ho({ status: 'RESOLVED' }) };
+      return undefined;
+    });
+    renderApp('/ca/BG-1');
+    const user = userEvent.setup();
+    expect((await screen.findAllByText(/Thiếu 200\.000 đ/)).length).toBeGreaterThan(0);
+    expect(screen.getByText('-200.000 đ')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Người tiếp nhận')).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: /Kết luận/ }), 'Đã đối chiếu, bù tiền');
+    await user.click(screen.getByRole('button', { name: 'Ghi nhận kết luận' }));
+    expect(await screen.findByText('Chênh lệch đã được giải quyết.')).toBeInTheDocument();
+    const c = calls.find((x) => x.path.endsWith('/resolve'));
+    expect(c?.body).toEqual({ resolution: 'Đã đối chiếu, bù tiền' });
+    expect(c?.headers.get('If-Match')).toBe('"h2"');
+  });
+
+  it('QT-13 chỉ định người tiếp nhận (không phải người gửi) hoặc tự tiếp nhận', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/shift-handovers/BG-2') return { body: ho({ id: 'BG-2', status: 'ESCALATED', discrepancies: [] }), headers: { ETag: '"h3"' } };
+      if (path === '/assignable-users') return { body: users };
+      if (path === '/shift-handovers/BG-2/resolve') return { body: ho({ status: 'RESOLVED' }) };
+      return undefined;
+    });
+    renderApp('/ca/BG-2');
+    const user = userEvent.setup();
+    const select = await screen.findByLabelText('Người tiếp nhận');
+    expect(within(select).queryByText(/Mai Anh/)).not.toBeInTheDocument();
+    await waitFor(() => expect(within(select).getByText(/Hồ Nam/)).toBeInTheDocument());
+    await user.selectOptions(select, 'NV-6');
+    await user.type(screen.getByRole('textbox', { name: /Kết luận/ }), 'Chỉ định ca sau');
+    await user.click(screen.getByRole('button', { name: 'Chỉ định người tiếp nhận' }));
+    expect(await screen.findByText('Đã chỉ định người tiếp nhận ca.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/resolve'))?.body).toEqual({ resolution: 'Chỉ định ca sau', assigneeId: 'NV-6' });
+  });
+});

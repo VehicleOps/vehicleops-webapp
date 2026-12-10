@@ -1,0 +1,24 @@
+# Thư viện và bản build
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.tsbuildinfo
+
+# Kết quả kiểm tra
+test-results/
+playwright-report/
+
+# Cấu hình riêng của máy, có thể chứa bí mật
+.env
+.env.*
+!.env.example
+*.local
+
+# Hệ điều hành, trình soạn thảo, công cụ
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+.claude/

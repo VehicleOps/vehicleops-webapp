@@ -1,0 +1,19 @@
+{
+  "name": "@vehicleops/ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.2.0",
+    "@vehicleops/domain": "workspace:*",
+    "lucide-react": "^0.552.0"
+  },
+  "peerDependencies": { "react": "^19.0.0" }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "vehicleops-frontend",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:customer": "pnpm --filter @vehicleops/customer dev",
+    "dev:ops": "pnpm --filter @vehicleops/ops dev",
+    "dev:admin": "pnpm --filter @vehicleops/admin dev",
+    "dev:policy": "pnpm --filter @vehicleops/policy dev",
+    "dev:system": "pnpm --filter @vehicleops/system dev",
+    "build": "pnpm -r --filter \"./apps/*\" build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "e2e:pwa": "pnpm --filter @vehicleops/ops build && playwright test -c playwright.pwa.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.65.2",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "globals": "^16.0.0",
+    "jsdom": "^31.0.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { ApiError } from '@vehicleops/api-client';
+import { formatMoney } from '@vehicleops/domain';
+import { internalApi } from '@vehicleops/internal-auth';
+import { Banner, Button, TextArea, TextInput } from '@vehicleops/ui';
+import { ErrorBanner, fieldErrorsOf } from '../../ErrorBanner';
+
+interface Reconciliation {
+  id: string; result: 'MATCHED' | 'OUTSIDE_RENTAL' | 'PLATE_NOT_FOUND'; amount: number | null; rentalOrderId: string | null;
+  customer: { id: string; fullName: string } | null; draftNotice: string | null;
+}
+
+/**
+ * QT-16 Xử lý vi phạm giao thông: đối chiếu biển số và thời điểm với đơn thuê (a), ngoài thời gian thuê (b),
+ * đã thông báo (c), biển số không khớp (d). Xác nhận chỉ tạo sự cố mới lập và báo khách; chưa khấu trừ.
+ */
+export function TrafficViolationPage() {
+  const [plate, setPlate] = useState('');
+  const [violatedAt, setViolatedAt] = useState('');
+  const [amount, setAmount] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [fine, setFine] = useState<string | null>(null);
+  const reconcile = useMutation({
+    mutationFn: async () => (await internalApi.post<Reconciliation>('/traffic-violations/reconciliations', {
+      body: { plate: plate.trim().toUpperCase(), violatedAt: new Date(violatedAt).toISOString(), ...(amount && { amount: Number(amount) }) },
+    })).data,
+    onSuccess: (r) => { setNotice(null); setFine(r.amount ? String(r.amount) : amount); },
+  });
+  const r = reconcile.data;
+  const confirm = useMutation({
+    mutationFn: async () => (await internalApi.post<{ incidentId: string }>(`/traffic-violations/${r!.id}/confirm`, { body: { amount: Number(fine), notice: (notice ?? r!.draftNotice ?? '').trim() } })).data,
+  });
+  const errors = fieldErrorsOf(reconcile.error);
+  const reset = () => { reconcile.reset(); confirm.reset(); setNotice(null); setPlate(''); setViolatedAt(''); setAmount(''); setFine(null); };
+
+  if (confirm.isSuccess) {
+    return (
+      <div className="stack">
+        <Banner tone="good">Đã thông báo cho {r?.customer?.fullName ?? 'khách'}. Sự cố {confirm.data.incidentId} đã được tạo ở trạng thái mới lập; nhân viên vận hành sẽ xác minh rồi bạn quyết định khoản khấu trừ.</Banner>
+        <div><Button kind="secondary" onClick={reset}>Xử lý vi phạm khác</Button></div>
+      </div>
+    );
+  }
+  const confirmConflict = confirm.error instanceof ApiError && confirm.error.status === 422;
+  return (
+    <div className="stack" style={{ maxWidth: 640 }}>
+      <section className="card stack" aria-label="Thông tin vi phạm">
+        <ErrorBanner error={Object.keys(errors).length ? null : reconcile.error} onRetry={() => reconcile.reset()} />
+        <TextInput label="Biển số" required value={plate} onChange={(e) => setPlate(e.target.value)} error={errors.plate} hint="Ví dụ 51A-123.45" />
+        <TextInput label="Thời điểm vi phạm" required type="datetime-local" value={violatedAt} onChange={(e) => setViolatedAt(e.target.value)} error={errors.violatedAt} />
+        <TextInput label="Mức phạt (đ)" type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} error={errors.amount} />
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <Button disabled={!plate.trim() || !violatedAt} loading={reconcile.isPending} loadingLabel="Đang đối chiếu..." onClick={() => reconcile.mutate()}>Đối chiếu</Button>
+        </div>
+      </section>
+
+      {r?.result === 'OUTSIDE_RENTAL' ? <Banner tone="warning">Vi phạm xảy ra ngoài thời gian thuê, cơ sở chịu khoản phạt. Không có khách nào để thông báo.</Banner> : null}
+      {r?.result === 'PLATE_NOT_FOUND' ? <Banner tone="attention">Biển số này không khớp phương tiện nào trong hồ sơ. Kiểm tra lại biển số trên thông báo phạt.</Banner> : null}
+      {r?.result === 'MATCHED' ? (
+        <section className="card stack" aria-label="Kết quả đối chiếu">
+          <h2 className="text-h2" style={{ margin: 0 }}>Khớp đơn thuê</h2>
+          <dl className="kv"><dt>Đơn</dt><dd>{r.rentalOrderId}</dd><dt>Khách</dt><dd>{r.customer?.fullName}</dd></dl>
+          <TextInput label="Mức phạt (đ)" required type="number" min={1} value={fine ?? ''} onChange={(e) => setFine(e.target.value)} hint={fine ? formatMoney(Number(fine)) : undefined} />
+          <TextArea label={`Nội dung gửi ${r.customer?.fullName ?? 'khách'}`} value={notice ?? r.draftNotice ?? ''} onChange={(e) => setNotice(e.target.value)} hint="Sửa được trước khi gửi." />
+          {confirmConflict ? <ErrorBanner error={confirm.error} /> : <ErrorBanner error={confirm.error} onRetry={() => confirm.mutate()} />}
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <Button disabled={!fine || Number(fine) <= 0} loading={confirm.isPending} loadingLabel="Đang gửi..." onClick={() => confirm.mutate()}>Xác nhận và thông báo</Button>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

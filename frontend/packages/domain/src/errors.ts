@@ -1,0 +1,138 @@
+/** Phần của Problem Details mà tầng giao diện cần (CLAUDE.md Mục 12.1). */
+export interface ProblemLike {
+  status: number;
+  code?: string;
+  retryAfterSeconds?: number;
+}
+
+export type ErrorKind =
+  | 'validation'
+  | 'unauthenticated'
+  | 'forbidden'
+  | 'not-found'
+  | 'invalid-transition'
+  | 'schedule-conflict'
+  | 'version-conflict'
+  | 'guard-failed'
+  | 'precondition'
+  | 'rate-limited'
+  | 'connection';
+
+export interface ErrorPresentation {
+  kind: ErrorKind;
+  message: string;
+}
+
+/** Nhãn tiếng Việt cho các điều kiện `GUARD_FAILED` đã biết (Mục 13.1). */
+export const GUARD_LABEL: Record<string, string> = {
+  DEPOSIT_NOT_HELD: 'Chưa giữ cọc',
+  DEPOSIT_HELD: 'Chưa giữ cọc',
+  CONTRACT_ACCEPTED: 'Khách chưa chấp nhận hợp đồng',
+  CONTRACT_NOT_ACCEPTED: 'Khách chưa chấp nhận hợp đồng',
+};
+
+/** Ánh xạ mã lỗi HTTP và `code` sang kiểu xử lý và thông báo (Mục 13.1). */
+export function describeProblem(problem: ProblemLike): ErrorPresentation {
+  const { status, code } = problem;
+  if (status === 400) {
+    return { kind: 'validation', message: 'Thông tin chưa hợp lệ. Kiểm tra các trường được đánh dấu.' };
+  }
+  if (status === 401) {
+    return { kind: 'unauthenticated', message: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.' };
+  }
+  if (status === 403) {
+    return { kind: 'forbidden', message: 'Bạn không có quyền thực hiện thao tác này.' };
+  }
+  if (status === 404) {
+    return { kind: 'not-found', message: 'Không tìm thấy nội dung này.' };
+  }
+  if (status === 409) {
+    if (code === 'SCHEDULE_CONFLICT') {
+      return { kind: 'schedule-conflict', message: 'Lịch vừa thay đổi, không còn trống như trước.' };
+    }
+    return {
+      kind: 'invalid-transition',
+      message: 'Thao tác không còn phù hợp với trạng thái hiện tại.',
+    };
+  }
+  if (status === 412) {
+    return {
+      kind: 'version-conflict',
+      message: 'Bản ghi vừa được cập nhật bởi người khác, vui lòng tải lại.',
+    };
+  }
+  if (status === 422) {
+    return { kind: 'guard-failed', message: 'Chưa đủ điều kiện để thực hiện thao tác này.' };
+  }
+  if (status === 428) {
+    return { kind: 'precondition', message: 'Đã có lỗi hệ thống. Hãy thử lại sau.' };
+  }
+  if (status === 429) {
+    const wait = problem.retryAfterSeconds;
+    return {
+      kind: 'rate-limited',
+      message: wait
+        ? `Thao tác quá nhiều lần, thử lại sau ${wait} giây.`
+        : 'Thao tác quá nhiều lần, thử lại sau ít phút.',
+    };
+  }
+  return { kind: 'connection', message: 'Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.' };
+}
+
+/** Nhãn một điều kiện `GUARD_FAILED`; mã chưa có nhãn được trả nguyên để không che lỗi. */
+export function guardLabel(code: string): string {
+  return GUARD_LABEL[code] ?? code;
+}
+
+/** Thông báo dưới ô cho mã lỗi theo trường (`errors[].code`, Mục 13.1 dòng 400). */
+const FIELD_CODE_MESSAGE: Record<string, string> = {
+  REQUIRED: 'Chưa nhập thông tin này.',
+  INVALID_FORMAT: 'Định dạng chưa đúng.',
+  TOO_SHORT: 'Mật khẩu cần có ít nhất 8 ký tự.',
+  TOO_LONG: 'Mật khẩu quá dài.',
+  TOO_MANY: 'Đã quá số lượng cho phép.',
+  TOO_COMMON: 'Mật khẩu này quá phổ biến, hãy chọn mật khẩu khác.',
+  LESS_THAN_PREVIOUS: 'Số km không được nhỏ hơn số km đã ghi trước đó.',
+  OUT_OF_RANGE: 'Giá trị chưa nằm trong khoảng cho phép.',
+  INVALID_VALUE: 'Giá trị chưa hợp lệ.',
+};
+
+/** Thông báo cho một lỗi theo trường: ưu tiên `message` của API, sau đó theo mã, cuối cùng là câu chung. */
+export function fieldErrorMessage(error: { code?: string | undefined; message?: string | undefined }): string {
+  if (error.message) return error.message;
+  return (error.code && FIELD_CODE_MESSAGE[error.code]) || 'Thông tin chưa hợp lệ.';
+}
+
+const GUARD_MESSAGES: Record<string, string> = {
+  DEPOSIT_NOT_HELD: 'Chưa giữ cọc',
+  DEPOSIT_HELD: 'Chưa giữ cọc',
+  CONTRACT_ACCEPTED: 'Khách chưa chấp nhận hợp đồng',
+  CONTRACT_NOT_ACCEPTED: 'Khách chưa chấp nhận hợp đồng',
+  RENTER_DOCUMENTS_INVALID: 'Giấy tờ của khách chưa hợp lệ',
+  IT_ADMIN_CANNOT_COMBINE: 'Quản trị hệ thống không được kiêm vai trò nào khác',
+  ROLE_COMBINATION_NOT_ALLOWED: 'Chỉ được kiêm nhiệm Quản lý vận hành với Nhân viên vận hành, hoặc Giám đốc với Quản lý vận hành',
+  NOT_ALLOWED_FOR_ROLE: 'Vai trò này không gán chi nhánh',
+  CANNOT_LOCK_SELF: 'Không thể tự khóa tài khoản của mình',
+  CANNOT_CHANGE_SELF: 'Không thể tự bỏ vai trò quản trị của mình',
+  VEHICLE_DOCUMENTS_INVALID: 'Giấy tờ xe chưa còn hiệu lực',
+  RENTER_DOCUMENTS_VALID: 'Giấy tờ của khách chưa hợp lệ',
+  INSPECTION_INCOMPLETE: 'Biên bản chưa đủ sáu nhóm thông tin',
+  INSPECTION_RECORDED: 'Chưa có biên bản bàn giao',
+  AMOUNT_MISMATCH: 'Số tiền nhận chưa bằng số phải thu',
+  DOCUMENT_EXPIRED: 'Giấy tờ đã hết hạn',
+  HANDOVER_INSPECTION_MISSING: 'Chưa có biên bản bàn giao đã xác nhận',
+  HANDOVER_REPORT_REQUIRED: 'Giao xe cho garage cần biên bản kèm ảnh',
+  ROM_APPROVAL_REQUIRED: 'Cần quản lý khác đồng ý chuyển garage',
+  NOT_ASSIGNED: 'Quản lý chưa phân công lệnh này cho bạn',
+  READINESS_CHECK_FAILED: 'Điều kiện sẵn sàng chưa đạt',
+  INSPECTION_NOT_COMPARED: 'Biên bản nhận lại chưa được đối chiếu',
+  ORDER_OVERDUE: 'Đơn đã quá hạn nên không gia hạn được',
+  ORDER_NOT_RETURNED: 'Đơn chưa được nhận lại',
+  DEBT_WITHIN_HOLD_PERIOD: 'Khoản nợ còn trong thời gian giữ cọc dự phòng',
+  PENDING_INCIDENTS: 'Đơn còn sự cố chưa xử lý xong',
+};
+
+/** Nhãn tiếng Việt cho mã điều kiện của lỗi 422 `GUARD_FAILED` (Mục 13.1). Mã lạ rơi về câu chung. */
+export function guardMessage(code: string): string {
+  return GUARD_MESSAGES[code] ?? 'Chưa đủ điều kiện để thực hiện thao tác này';
+}
