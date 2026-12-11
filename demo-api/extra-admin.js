@@ -720,6 +720,11 @@ module.exports = (H) => {
         const b = await body(); const roles = [...new Set(rolesIn(b, H.rolesOf(x)))]; const branchIds = Array.isArray(b.branchIds) ? b.branchIds : (x.branches || []);
         const errs = checkRole(roles, branchIds); if (errs.length) return problem(res, 422, 'GUARD_FAILED', 'Tổ hợp vai trò và chi nhánh không hợp lệ, vai trò cũ giữ nguyên', { errors: errs.map((e) => ({ code: e.code, target: e.field })) }), true;
         if (x.id === u.id && !roles.includes('IT_ADMIN')) return problem(res, 422, 'GUARD_FAILED', 'Không tự bỏ vai trò quản trị của mình', { errors: [{ code: 'CANNOT_CHANGE_SELF', target: 'roles' }] }), true;
+        const keepsRom = roles.includes('ROM');
+        const orphaned = (H.rolesOf(x).includes('ROM') ? (x.branches || []) : []).filter((bid) => (!keepsRom || !branchIds.includes(bid))
+          && db().branches[bid]?.status === 'ACTIVE'
+          && !Object.values(H.USERS).some((y) => y.id !== x.id && H.rolesOf(y).includes('ROM') && (y.branches || []).includes(bid) && !db().accounts[y.id]?.locked));
+        if (orphaned.length) return problem(res, 422, 'GUARD_FAILED', `Chi nhánh ${orphaned.join(', ')} sẽ không còn quản lý vận hành`, { errors: [{ code: 'BRANCH_WITHOUT_MANAGER', target: 'branchIds' }] }), true;
         x.role = roles[0]; x.roles = roles.length > 1 ? roles : undefined; x.branches = roles.includes('IT_ADMIN') ? undefined : branchIds; acc.version++;
         const revoked = dropSessions(acc);   // đăng nhập lại để nhận quyền mới
         return send(res, 200, { ...internalOf(x), sessionsRevoked: revoked }, { ETag: `"v${acc.version}"` }), true;

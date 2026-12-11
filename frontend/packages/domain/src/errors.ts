@@ -130,6 +130,7 @@ const GUARD_MESSAGES: Record<string, string> = {
   ORDER_NOT_RETURNED: 'Đơn chưa được nhận lại',
   DEBT_WITHIN_HOLD_PERIOD: 'Khoản nợ còn trong thời gian giữ cọc dự phòng',
   PENDING_INCIDENTS: 'Đơn còn sự cố chưa xử lý xong',
+  BRANCH_WITHOUT_MANAGER: 'Chi nhánh đang hoạt động phải có ít nhất một quản lý vận hành',
 };
 
 /** Nhãn tiếng Việt cho mã điều kiện của lỗi 422 `GUARD_FAILED` (Mục 13.1). Mã lạ rơi về câu chung. */

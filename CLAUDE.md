@@ -665,7 +665,7 @@ Khi mất mạng, nút của thao tác cần mạng bị tắt kèm lý do "Cầ
 | TN-07 | — | `/payments/cash` |
 | TN-08 | `/rental-orders/{id}/deposit` | `/rental-orders/{id}/return` |
 | TN-14 | `/vehicles/{id}/cleaning-checklist`, `/vehicles/{id}/readiness-checks` (GET, C2, C4, C5, C6 do máy chủ tính) | `/vehicles/{id}/readiness-checks` (chỉ gửi C1, C3), `/readings`, `/send-to-cleaning`, `/send-to-maintenance` |
-| TN-17, QT-06, QT-07 | `/incidents/{id}`, `/proposal` | `/verify`, `/decision`, `/disputes/{disputeId}/resolve`, `/assignments/{id}/complete` |
+| TN-17, QT-06, QT-07 | `/incidents/{id}`, `/proposal` | `/verify`, `/decision`, `/resolve`, `/assignments/{id}/complete` |
 | TN-18, TN-10, QT-05 | `/assignable-users?role=ROM\|NVVH` (chọn quản lý đồng ý chuyển garage, người tiếp nhận ca; `[PROPOSED]`) | — |
 | TN-18, QT-08, QT-09 | `/maintenance-orders` | `/maintenance-orders`, `/assign`, `/start`, `/send-to-garage`, `/complete`, `/cancel` |
 | QT-01 | `/decision-inbox` (sáu nhóm mục, mỗi mục có `typeLabel` và `summary` tiếng Việt; bàn giao ca không vào hộp thư) | (theo loại mục) |

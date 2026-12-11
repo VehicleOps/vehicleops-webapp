@@ -1,0 +1,105 @@
+# 07. Kiểm thử và tích hợp front-end
+
+Trạng thái: DRAFT.
+
+## 1. Chiến lược kiểm thử
+
+Kiểm theo rủi ro, không theo phần trăm độ phủ.
+
+| Mức | Công cụ | Đối tượng | Chạy trên |
+|---|---|---|---|
+| Đơn vị | Vitest | Bảng FSM, guard, tính tiền, kiểm miền tham số và ràng buộc chéo, quyền, luật nền RP-01, Bonus-Malus | Không cần CSDL |
+| Tích hợp | Vitest + Testcontainers PostgreSQL 16 + MinIO | Giao dịch, ràng buộc, đồng thời, idempotency, phiên, IPN, tác vụ định thời, quyền xem tệp, lưu vết | CSDL thật; không dùng CSDL giả để khẳng định tính đúng đồng thời |
+| Hợp đồng | Vitest + `openapi.json` | Mỗi phản hồi trong test tích hợp được kiểm theo schema; snapshot OpenAPI so với bản đã duyệt | CI |
+| Đầu cuối | Playwright (bộ `frontend/e2e`, `e2e-pwa` hiện có) | Năm ứng dụng với back-end thật | Docker Compose môi trường test |
+| Hiệu năng | k6 hoặc autocannon | NFR-08 (100 xe, 10 người dùng đồng thời), NFR-14 | Phase 8 |
+
+Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp lệ; mỗi cặp (trạng thái, lệnh) không có trong bảng một ca 409 `[REPORT]` PT-3.
+
+## 2. Ma trận truy vết các kịch bản bắt buộc
+
+| Mã | Yêu cầu | API | Bất biến | Mức | Kỳ vọng |
+|---|---|---|---|---|---|
+| T-01 | BR-S02, S35, NFR-06 | `POST /rental-orders` × 50 song song, mẫu còn 1 xe | Không trùng lịch | Tích hợp | Đúng 1 `SUCCEEDED`; còn lại `REJECTED` kèm gợi ý cùng loại |
+| T-02 | `[REPORT]` idempotency | `POST /rental-orders` cùng khóa | Không tạo hai yêu cầu | Tích hợp | Cùng `requestId` |
+| T-03 | `[REPORT]` | Cùng khóa, thân khác | — | Tích hợp | 422 `IDEMPOTENCY_KEY_REUSED` |
+| T-04 | BR-S26, C-70 | Khách rủi ro 0,45 tự đặt và NVVH tạo hộ | Không giữ lịch | Tích hợp | Cả hai `PENDING_APPROVAL`, không có hold, không có cọc |
+| T-05 | FR-29 | ROM duyệt khi xe vừa bị giữ | Không trùng lịch | Tích hợp | Yêu cầu `REJECTED`, đơn vẫn `PENDING_APPROVAL` |
+| T-06 | NFR-06 | Hai NVVH cùng `POST /inspections/{id}/confirm` cùng ETag | Một lần V04, R07 | Tích hợp | Một 200, một 412 |
+| T-07 | NFR-06 | Hai ROM cùng `POST /incidents/{id}/decision` | Một quyết định | Tích hợp | Một 200, một 412 hoặc 409 |
+| T-08 | `[REPORT]` | Lệnh ghi thiếu `If-Match` | — | Tích hợp | 428 |
+| T-09 | `[REPORT]` | `If-Match` cũ | — | Tích hợp | 412 |
+| T-10 | NFR-02 | Khách đọc đơn, biên bản, tệp, sự cố của khách khác | — | Tích hợp | 403 |
+| T-11 | NFR-01 | NVVH CN-Q3 đọc, ghi đơn CN-Q1 | — | Tích hợp | 403; danh sách không chứa |
+| T-12 | BR-S14, BR-S38 | Người ghi nhận quyết định sự cố; người gửi tiếp nhận ca; gán IT Admin kiêm ROM | — | Tích hợp | 403; 422 và vai trò cũ giữ nguyên |
+| T-13 | FR-25 | IPN sai chữ ký | Không ghi nhận | Tích hợp | `RspCode 97` |
+| T-14 | FR-25 | IPN sai số tiền | Không ghi nhận | Tích hợp | `04` |
+| T-15 | FR-25 | IPN gọi lặp | Một payment | Tích hợp | `00` rồi `02` |
+| T-16 | BR-S36 | IPN thành công sau khi hết P | Đơn không phục hồi | Tích hợp | `00`; đơn `CANCELLED`; có payment OUT hoàn |
+| T-17 | NFR-05 | Lệnh thành công, client mất phản hồi, gửi lại cùng khóa | Không làm hai lần | Tích hợp | Cùng phản hồi, không 412 |
+| T-18 | `[REPORT]` pg-boss | Tiến trình dừng giữa tác vụ giữ lịch | Không có đơn dở dang | Tích hợp | Tác vụ chạy lại; kết quả duy nhất |
+| T-19 | NFR-07 | LLM quá thời gian chờ | I03 vẫn xảy ra | Tích hợp | Đề xuất chỉ có `baseline`, `ai = null` |
+| T-20 | BR-S15 | Giám đốc đổi H sau khi đơn chốt | Đơn cũ không đổi | Tích hợp | `cancellation-quote` dùng H của snapshot |
+| T-21 | NFR-05 | Gửi nhóm biên bản sau khi đã K02 | Không ghi đè | Tích hợp | 409 |
+| T-22 | NFR-03, C-61 | Khách xem ảnh giấy tờ của mình; khách xem ảnh biên bản nháp | — | Tích hợp | 403; 403 |
+| T-23 | BR-S34 | Sửa biên bản đã CONFIRMED | Bất biến | Tích hợp | 409 |
+| T-24 | C-58 | Khóa tài khoản khi phiên còn hạn | Mất quyền ngay | Tích hợp | Yêu cầu kế tiếp 401 |
+| T-25 | NFR-06 | Tác vụ hết hạn P và IPN cùng lúc | Một kết quả nhất quán | Tích hợp | Hoặc HELD và đơn CONFIRMED, hoặc CANCELLED kèm hoàn tiền |
+| T-26 | NFR-04 | `UPDATE`, `DELETE` trên `audit_event` | Bất biến | Tích hợp | Lỗi CSDL |
+| T-27 | ERD-05 | Hai lần gia hạn, đổi bảng giá giữa hai lần | Giá cũ không đổi | Tích hợp | Mỗi lần gia hạn có giá riêng, snapshot ban đầu giữ nguyên (TC-ORD-009) |
+| T-28 | NFR-08 | Truy vấn khả dụng, trạng thái xe, dòng thời gian | — | Hiệu năng | P95 ≤ 2 s |
+
+Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
+
+## 3. Test harness thay cho `/demo/*`
+
+E2E hiện dùng token cố định (`Authorization: Bearer kh1`), `POST /demo/reset`, `POST /demo/scenarios/{tên}` (`in-progress`, `pending-approval`, `incident-proposal`...), `/demo/vnpay/pay`.
+
+Đề xuất `[PROPOSED]`:
+
+- Module `test-support` chỉ nạp khi `NODE_ENV=test` **và** biến `ENABLE_TEST_SUPPORT=1`; không có trong image production (loại khỏi build bằng điều kiện nạp module và kiểm tra khởi động: nếu `NODE_ENV=production` mà biến bật thì dừng).
+- Giữ cùng đường dẫn `/demo/reset`, `/demo/scenarios/{tên}`, `/demo/vnpay/pay`, `/demo/clock/advance` trong môi trường test để không phải sửa `e2e/helpers.ts` ở bước đầu.
+- Kịch bản dựng dữ liệu bằng service nghiệp vụ thật (gọi lệnh), không chèn SQL thẳng, để dữ liệu luôn hợp lệ với FSM.
+- Token cố định: `helpers.ts` đổi sang đăng nhập `POST /auth/login` và giữ token trong bộ nhớ test; đây là thay đổi nhỏ ở test, không ở ứng dụng.
+- Giả lập VNPay: endpoint test tự ký IPN bằng khóa sandbox của môi trường test và gọi vào `/payments/vnpay/ipn` thật.
+- Đồng hồ: `Clock` giả của môi trường test, đẩy bằng `/demo/clock/advance`, đồng thời kích hoạt tác vụ định thời.
+
+## 4. Chuyển sang kiểu sinh từ OpenAPI
+
+| Bước | Việc | Thay đổi front-end |
+|---|---|---|
+| 1 | Back-end xuất `openapi.json` | Không |
+| 2 | `packages/api-client` thêm script `openapi-typescript` sinh `generated.ts`; `client.ts` giữ nguyên | Thêm tệp sinh |
+| 3 | Từng app thay kiểu viết tay trong `apps/*/src/types.ts` bằng kiểu sinh, theo từng màn | Đổi import; lỗi biên dịch chỉ ra chỗ lệch |
+| 4 | Xóa kiểu viết tay khi không còn dùng | Xóa |
+
+Không viết lại `api-client`: wrapper hiện có đã xử lý refresh một lần, `If-Match`, `Idempotency-Key`, Problem Details, SSE.
+
+## 5. Bảng thay thế mock
+
+| API, tính năng | Hành vi mock | Back-end thật | Ảnh hưởng front-end | Cách chuyển | Kiểm chứng |
+|---|---|---|---|---|---|
+| Đăng nhập, refresh | Cookie `refresh_token`, đồng hồ giả | Như mock, Argon2id, phiên trong CSDL | Không | Trỏ `VITE_API_BASE` | E2E đăng nhập, T-24 |
+| Định danh | `DT-1027`, `SC-089` | Mã nghiệp vụ (D-03) | Không | — | E2E |
+| Đặt xe | Xử lý trong bộ nhớ, tuần tự | pg-boss `key_strict_fifo`, exclusion | Không; `Retry-After` có thể khác | — | T-01, AC-01 |
+| Cọc dự phòng | 20%, 7 ngày | Tham số 30%, 15 ngày | Không; kịch bản `debt` (quá hạn 9 ngày) cần đổi mốc | Sửa kịch bản test | E2E công nợ |
+| Phí trễ | 10% giá ngày mỗi giờ | Theo BR-P03, Q-02 | Không | — | Test đơn vị |
+| IPN, VNPay | Trang giả lập | Sandbox VNPay; test dùng giả lập ký IPN | Không | — | T-13 đến T-16 |
+| Tệp | Kho giả lập `/demo/storage` | MinIO, URL ký sẵn | Không; URL có host khác, cần CORS ở MinIO | Cấu hình CORS bucket | E2E sự cố có ảnh |
+| `/incidents/{id}/resolve` | Có | Giữ (D-04) | Không | — | E2E QT-07 |
+| `If-Match` ở lệnh hàng đợi | Không bắt | Miễn theo D-05 | Không | — | `e2e-pwa` |
+| Ràng buộc chéo tham số | Kiểm từng khóa | Kiểm bộ giá trị | Không | — | Test GD-01b |
+| `paymentId` trong thân | Bí danh của `id` | Bỏ | Không (front-end đọc `id`) | — | E2E KH-08 |
+| Trang quay về từ VNPay | Mock tự thêm `?paymentId=` vào `returnUrl` | VNPay thật nối tham số `vnp_*` vào `vnp_ReturnUrl` | Trang quay về đang đọc tham số `paymentId` | Back-end đặt `vnp_ReturnUrl = returnUrl?paymentId={id}`; kiểm trên sandbox rằng chuỗi truy vấn được giữ. Nếu không giữ được: đặt `vnp_TxnRef` bằng `payment.id` và trang quay về đọc `vnp_TxnRef` (thay đổi nhỏ ở front-end, cần duyệt) | Sandbox VNPay, E2E KH-08 |
+| `X-Active-Role` | Ghi đè vai trò | Không có | Kiểm không có app nào gửi | — | Quét mã |
+| SSE | Hai loại sự kiện | Như mock | Không | — | `realtime.spec.ts` |
+
+Thay đổi phá vỡ chỉ thực hiện sau khi duyệt; mỗi thay đổi ghi file và nơi gọi bị ảnh hưởng.
+
+## 6. Thứ tự chuyển
+
+Một ứng dụng không thể dùng nửa mock nửa back-end thật vì dữ liệu ở hai nơi không khớp (đơn tạo ở mock không có ở CSDL). Vì vậy:
+
+1. Trong Phase 1 đến 7, mỗi Phase được kiểm bằng test tích hợp và test hợp đồng của back-end, với bảng hình dạng phản hồi lập ở Phase 0 làm chuẩn so sánh. Front-end vẫn chạy với mock.
+2. Một ứng dụng chuyển sang back-end thật khi mọi endpoint nó gọi đã xong: Quản trị hệ thống và Quản trị chính sách sau Phase 2 (trừ báo cáo, nhật ký đầy đủ ở Phase 7); Khách hàng sau Phase 4 và 6 (sự cố) và 7 (thông báo); Tác nghiệp và Quản trị sau Phase 7. Biến `VITE_API_BASE` chọn đích theo ứng dụng.
+3. Khi cả năm ứng dụng chạy E2E với back-end thật thì đóng băng `demo-api` (giữ cho demo báo cáo), không xóa.

@@ -580,7 +580,7 @@ async function handle(req, res) {
   // ---- Doc cong khai (khong can dang nhap): tim xe, mau xe, bang gia, chi nhanh, tham so hien thi, dieu khoan
   const isPublic = m === 'GET' && /^\/(availability|vehicle-models(\/[\w-]+)?|price-lists|branches(\/[\w-]+)?|policy-parameters(\/[\w-]+)?|terms-versions(\/[\w.-]+)?)$/.test(path);
   const u = isPublic && !req.headers.authorization ? null : auth(req, res);
-  if (!u && !isPublic) return;
+  if (!u && (!isPublic || req.headers.authorization)) return;
 
   // ---- Ho so ca nhan: GET/PATCH /me, doi mat khau, dong y du lieu ca nhan
   if (path === '/me' && (m === 'GET' || m === 'PATCH')) {
@@ -654,7 +654,7 @@ async function handle(req, res) {
       if (u.role !== 'IT_ADMIN') return problem(res, 403, 'FORBIDDEN', 'Chỉ IT Admin tạo chi nhánh');
       const b = await readBody(req) || {}; if (!b.name || !b.address) return invalid(res, [{ field: b.name ? 'address' : 'name', code: 'REQUIRED' }]);
       const id = 'CN-' + String(Object.keys(db.branches).length + 1).padStart(2, '0');
-      db.branches[id] = { id, name: b.name, address: b.address, openHours: b.openHours || '07:00-21:00', status: 'ACTIVE', version: 1 };
+      db.branches[id] = { id, name: b.name, address: b.address, openHours: b.openHours || '07:00-21:00', status: 'INACTIVE', version: 1 };
       return send(res, 201, branchView(db.branches[id], true), { ETag: etag(db.branches[id]) });
     }
   }
@@ -664,6 +664,8 @@ async function handle(req, res) {
     if (checkIfMatch(req, res, br, () => br)) return;
     const b = await readBody(req) || {};
     if (b.status !== undefined && !['ACTIVE', 'INACTIVE'].includes(b.status)) return invalid(res, [{ field: 'status', code: 'INVALID_VALUE' }]);
+    if (b.status === 'ACTIVE' && br.status !== 'ACTIVE' && !Object.values(USERS).some((x) => hasRole(x, 'ROM') && (x.branches || []).includes(br.id) && !db.accounts[x.id]?.locked))
+      return problem(res, 422, 'GUARD_FAILED', 'Chi nhánh chưa có quản lý vận hành', { errors: [{ code: 'BRANCH_WITHOUT_MANAGER', target: 'managers' }] });
     for (const k of ['name', 'address', 'openHours', 'status']) if (b[k] !== undefined) br[k] = b[k];
     br.version++; return send(res, 200, branchView(br, true), { ETag: etag(br) });
   }
@@ -933,7 +935,7 @@ async function handle(req, res) {
       if (u.role !== 'NVVH' || !canSeeOrder(u, o)) return problem(res, 403, null, 'Chi NVVH cua chi nhanh duoc lap bien ban');
       const existed = !!db.inspections[id];
       if (!existed) {
-        db.inspections[id] = { id, orderId: o.id, type: b.type || 'HANDOVER', status: 'IN_PROGRESS', version: 1, groups: b.groups || [] };
+        db.inspections[id] = { id, orderId: o.id, type: b.type || 'HANDOVER', status: 'IN_PROGRESS', version: 1, groups: b.groups || [], createdBy: u.id };
         audit('Inspection', id, 'K01', null, 'IN_PROGRESS', u.id);
       }
       const i = db.inspections[id];

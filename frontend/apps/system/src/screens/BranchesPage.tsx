@@ -59,7 +59,7 @@ function BranchDrawer({ branch, onClose, onDone }: { branch: Branch | null; onCl
       const body = { name: name.trim(), address: address.trim(), openHours: openHours.trim() };
       return branch ? internalApi.patch(`/branches/${branch.id}`, { body, ifMatch: branch.etag ?? `"v${branch.version}"` }) : internalApi.post('/branches', { body });
     },
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['branches'] }); onDone(branch ? 'Đã lưu thông tin chi nhánh.' : 'Đã thêm chi nhánh.'); onClose(); },
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['branches'] }); onDone(branch ? 'Đã lưu thông tin chi nhánh.' : 'Đã thêm chi nhánh ở trạng thái ngưng hoạt động. Gán quản lý vận hành cho chi nhánh rồi mở hoạt động.'); onClose(); },
   });
   const errors = fieldErrorsOf(save.error);
   return (

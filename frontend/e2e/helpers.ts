@@ -110,7 +110,7 @@ export async function fillGroup(page: Page, label: string, fill: () => Promise<v
   await fill();
   if (photos > 0) await section.locator('input[type=file]').setInputFiles(Array.from({ length: photos }, () => samplePng()));
   await section.getByRole('button', { name: 'Lưu nhóm' }).click();
-  await expect(section.getByText('Đã lưu').first()).toBeVisible();
+  await expect(head.getByText('Đã lưu', { exact: true })).toBeVisible();
 }
 
 export async function drawSignature(page: Page) {

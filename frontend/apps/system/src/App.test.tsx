@@ -170,6 +170,15 @@ describe('Quản trị hệ thống', () => {
     });
   });
 
+  it('HT-04: mở hoạt động chi nhánh chưa có quản lý vận hành bị chặn và hiện lý do', async () => {
+    setup('/chi-nhanh', (m) => (m === 'PATCH'
+      ? Response.json({ type: 'about:blank', title: 'Chi nhánh chưa có quản lý vận hành', status: 422, code: 'GUARD_FAILED', errors: [{ code: 'BRANCH_WITHOUT_MANAGER', target: 'managers' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } })
+      : undefined));
+    const row = (await screen.findByText('Chi nhánh Quận 1')).closest('tr')!;
+    await userEvent.click(within(row).getByRole('button', { name: 'Ngưng hoạt động' }));
+    expect(await screen.findByText('Chi nhánh đang hoạt động phải có ít nhất một quản lý vận hành')).toBeInTheDocument();
+  });
+
   it('HT-07: không hiển thị khóa bí mật, để trống thì không gửi, kiểm tra kết nối hiện kết quả', async () => {
     const cfg = { provider: 'vnpay', enabled: true, version: 1, merchantCode: 'VEHICLEOPS', ipnUrl: 'http://x/ipn', environment: 'SANDBOX', secretKeySet: true, updatedAt: null, lastTest: null };
     const calls = setup('/dich-vu/vnpay', (m, p) => {

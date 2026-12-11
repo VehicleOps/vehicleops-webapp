@@ -298,6 +298,7 @@ module.exports = (H) => {
         }
         if (m === 'PUT' && sub.startsWith('/sections/')) {              // idempotent, dung cho dong bo ngoai tuyen
           if (u.role !== 'NVVH') return problem(res, 403, 'FORBIDDEN', 'Chỉ NVVH ghi biên bản'), true;
+          if (i.createdBy && i.createdBy !== u.id) return problem(res, 403, 'FORBIDDEN', 'Chỉ người lập biên bản được ghi các nhóm thông tin'), true;
           const g = sub.split('/')[2]; if (!/^[A-Z_]+$/.test(g)) return invalid(res, [{ field: 'group', code: 'INVALID_VALUE' }]), true;
           if (i.status !== 'IN_PROGRESS') return problem(res, 409, 'INVALID_TRANSITION', `Biên bản đang ở ${i.status}, không sửa được`, { currentStatus: i.status }), true;
           const b = await body(); const errs = [];
