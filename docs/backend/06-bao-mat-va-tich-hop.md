@@ -9,18 +9,31 @@ Trạng thái: DRAFT.
 | Access token | JWT ký HS256 (một khóa) hoặc EdDSA; hạn 15 phút; claim `sub`, `aud` (`customer`, `internal`), `roles`, `activeRole`, `sid`, `iat`, `exp`, `iss` | `[REPORT]` |
 | Refresh token | Chuỗi ngẫu nhiên 256 bit, lưu băm trong `refresh_session`; cookie `refresh_token` httpOnly, `Secure` (trừ dev), `SameSite=Strict`, `Path=/api/v1/auth`; hạn 7 ngày với khách, 12 giờ với nội bộ `[PROPOSED]` | `[REPORT]`, 19.8 |
 | Xoay vòng | Mỗi lần refresh cấp token mới, đánh dấu token cũ đã thay; dùng lại token cũ thì thu hồi cả họ (`family_id`) | `[BEST_PRACTICE]` |
-| Refresh đồng thời | Client đã gom về một lần (`refreshOnce`); máy chủ cho phép token vừa bị thay dùng lại trong 10 giây và trả cùng token mới, để hai tab không tự thu hồi nhau `[PROPOSED]` | `[SOURCE]` `client.ts` |
-| Thu hồi tức thời | Guard kiểm mỗi yêu cầu: `account.status = ACTIVE` và `refresh_session(sid)` chưa thu hồi (một truy vấn có chỉ mục, cache 30 giây trong tiến trình). Khóa tài khoản, đổi vai trò, đổi mật khẩu thu hồi mọi phiên và trả `sessionsRevoked` (C-58) | `[PROPOSED]`; báo cáo không quy định |
+| Refresh đồng thời | Máy chủ không có thời gian châm chước. Trong một tab, `refreshOnce` gom các yêu cầu; giữa các tab cùng origin, `api-client` bọc refresh trong `navigator.locks.request('vehicleops-refresh', …)` để refresh lần lượt, tab sau gửi cookie mới (D-22) | `[DECISION]` D-22; Auth0, Okta có tùy chọn châm chước nhưng tắt mặc định ở Auth0 và bị IETF OAuth WG đánh giá là giảm bảo mật |
+| Thu hồi tức thời | Guard kiểm mỗi yêu cầu: `account.status = ACTIVE` và `refresh_session(sid)` chưa thu hồi (một truy vấn có chỉ mục, không cache, D-07). Khóa tài khoản, đổi vai trò, đổi mật khẩu thu hồi mọi phiên và trả `sessionsRevoked` (C-58) | `[PROPOSED]`; báo cáo không quy định |
 | Kiêm nhiệm | `POST /auth/switch-role` đổi `activeRole` trong phiên, cấp access token mới; quyền tính theo vai trò đang dùng; tách biệt nhiệm vụ tính theo người | 19.9, BR-S38 |
 | `aud` | Token `customer` không dùng được ở endpoint nội bộ và ngược lại; đăng nhập có `audience` không khớp trả 401 như sai mật khẩu | 19.8 |
 | Mật khẩu | Argon2id (m = 19 MiB, t = 2, p = 1 theo OWASP); khách ≥ 8, nội bộ ≥ 15, tối đa ≥ 64; chặn danh sách mật khẩu phổ biến; không quy tắc tổ hợp | `[REPORT]` C-16, AC-26 |
 | Đăng nhập sai | Đếm theo tài khoản: sai 5 lần liên tiếp thì 429 với `Retry-After` tăng dần; 10 lần thì khóa 15 phút (403 `ACCOUNT_LOCKED`, `lockedUntil`) và gửi email; thêm giới hạn theo IP ở Nginx | `[REPORT]`, 19.8 |
+| Đổi mật khẩu | Bắt buộc mật khẩu hiện tại; sai 5 lần liên tiếp trong một phiên thì thu hồi phiên đó, trả 401, không khóa tài khoản (D-25); thành công thì giữ phiên hiện tại, thu hồi mọi phiên khác | `[DECISION]` D-25; OWASP ASVS 2.1.6 |
+| Chưa có vai trò dùng được | Đăng nhập trả 200, `accessToken: null`, không cấp phiên (D-21) | UC-02 4b |
 | Đặt lại mật khẩu | Luôn 202; token một lần, băm, hạn 30 phút `[PROPOSED]`; dùng xong thu hồi mọi phiên | `[REPORT]` FR-21 |
 | CSRF | Chỉ `/auth/refresh`, `/auth/logout` dùng cookie; `SameSite=Strict` + kiểm `Origin` thuộc danh sách cho phép. Các endpoint khác dùng Bearer nên không bị CSRF | `[BEST_PRACTICE]` |
 | CORS | Danh sách origin theo môi trường, có credentials; không phản chiếu mọi `Origin` như mock | BE mock C10 |
 | Origin | Production: khách ở một host, bốn phân hệ nội bộ ở host khác, để cookie tách tự nhiên (CLAUDE.md 11.1) | `[PROPOSED]` |
 
 C-66 giữ nguyên: back-end không có phiên ngoại tuyến; ứng dụng mở lại khi mất mạng về trang đăng nhập.
+
+### 1.1. Chiếm tài khoản qua đổi liên hệ và rủi ro còn lại
+
+IT Admin sửa được email, điện thoại của tài khoản khác và gửi liên kết đặt lại mật khẩu, nên có thể chiếm tài khoản Giám đốc rồi đổi chính sách (trái BR-P10). Biện pháp đã hiện thực (12/12/2026, `account-security.service.ts`, `test/security.test.ts`):
+
+- Mỗi lần email hoặc điện thoại đổi (IT Admin sửa tài khoản nội bộ, hoặc khách tự sửa): hủy mọi liên kết đặt lại chưa dùng, thu hồi mọi phiên (khách tự đổi thì giữ phiên hiện tại), gửi thư báo về email cũ không nêu địa chỉ mới đầy đủ, ghi `audit_event` `CONTACT_CHANGE` với giá trị cũ và mới đã che bớt.
+- Mỗi lần gán vai trò Giám đốc (tạo tài khoản hoặc gán thêm): thông báo trong ứng dụng và thư cho các Giám đốc đang hoạt động khác.
+- `POST /accounts/{id}/password-reset`: tối đa 3 liên kết mỗi giờ cho mỗi tài khoản (429 kèm `Retry-After`).
+- Thư đặt lại mật khẩu mang token nguyên văn nên hàng đợi `email.send` và `identity.password-reset` chỉ giữ 30 phút (bằng hạn token), kể cả tác vụ đã xong hoặc lỗi; dữ liệu tác vụ không ghi log.
+
+Rủi ro còn lại: IT Admin vẫn có thể tạo tài khoản Giám đốc mới rồi gửi liên kết đặt mật khẩu về email do mình chọn; việc này chỉ được báo cho các Giám đốc khác và ghi lưu vết, không bị chặn. Chặn hẳn cần hai người cùng duyệt (IT Admin đề xuất, Giám đốc xác nhận), nằm ngoài phạm vi đồ án. Dữ liệu tác vụ vẫn còn trong bản sao lưu cơ sở dữ liệu trong 30 phút gần nhất.
 
 ## 2. Phân quyền
 
@@ -97,7 +110,7 @@ Thứ tự kiểm `[REPORT]`: chữ ký (97) → tồn tại giao dịch (01) �
 
 ### 3.3. Hoàn tiền
 
-Báo cáo yêu cầu "hoàn toàn bộ về kênh đã thanh toán" nhưng không quy định thực hiện tự động qua API hoàn tiền của VNPay hay thủ công (Q-04). Thiết kế: mọi khoản hoàn là `payment` OUT trạng thái `PENDING` → `SUCCEEDED`/`FAILED`, có `reversal_of_payment_id`; adapter VNPay có hàm hoàn tiền, nhưng Phase 4 mặc định đánh dấu "chờ hoàn thủ công" cho ROM xác nhận nếu nhóm chưa quyết định. Không gọi cổng thanh toán trong giao dịch CSDL; hoàn tiền là tác vụ pg-boss có khóa idempotency theo `payment.id`.
+Hoàn tiền tự động qua API hoàn tiền của VNPay (Q-04): mọi khoản hoàn là `payment` OUT trạng thái `PENDING` → `SUCCEEDED`/`FAILED`, có `reversal_of_payment_id`; adapter VNPay gửi hoàn toàn phần hoặc một phần theo số tiền. Khoản `FAILED` được báo cho ROM và giữ nguyên (FR-33: không sửa giao dịch gốc); ROM hoàn bằng chuyển khoản và ghi mã chứng từ ở QT-15, tạo một `payment` OUT mới `method = 'BANK_TRANSFER'`, `gateway_txn_ref` = mã chứng từ, `SUCCEEDED` (khớp `ck_payment_gateway_ref` của nhóm; trigger `trg_payment_before` cần bỏ khoản `FAILED` khỏi tổng hoàn tác, ERD-26). Cọc thu bằng tiền mặt hoàn tại quầy (TN-04, TN-08) và ghi khoản chi vào Cash Float; lệnh bắt buộc `Idempotency-Key`. Khả năng hoàn một phần nhiều lần trên cùng giao dịch và giới hạn thời gian hoàn phải được thử trên sandbox ở WI-20. Không gọi cổng thanh toán trong giao dịch CSDL; hoàn tiền là tác vụ pg-boss có khóa idempotency theo `payment.id`.
 
 ### 3.4. Tiền mặt
 
@@ -107,12 +120,12 @@ Báo cáo yêu cầu "hoàn toàn bộ về kênh đã thanh toán" nhưng khôn
 
 | Bước | Thiết kế |
 |---|---|
-| Xin tải lên | `POST /uploads { purpose, contentType, sizeBytes }`; kiểm quyền theo mục đích; JPEG, PNG, WebP, PDF; ≤ 10 MB; tạo `stored_file` `PENDING_UPLOAD`; trả URL PUT ký sẵn hạn 10 phút `[PROPOSED]` với `Content-Type` và `Content-Length` bị ràng trong chữ ký |
-| Gắn vào nghiệp vụ | Lệnh nghiệp vụ nhận `fileId`; trong giao dịch kiểm tệp thuộc người gọi, đúng mục đích, đã tồn tại trên kho (HEAD), đọc 12 byte đầu để kiểm chữ ký tệp; đặt `ATTACHED` |
+| Xin tải lên | `POST /uploads { purpose, contentType, sizeBytes }`; kiểm quyền theo mục đích; JPEG, PNG, WebP, PDF; ≤ 10 MB; tạo `stored_file` `PENDING_UPLOAD`; trả URL PUT ký sẵn hạn 10 phút `[PROPOSED]` với `Content-Type` và `Content-Length` bị ràng trong chữ ký. `purpose` thuộc `INSPECTION_PHOTO`, `SIGNATURE`, `INCIDENT_PHOTO`, `GARAGE_PHOTO`, `IDENTITY_DOCUMENT`, `VEHICLE_DOCUMENT`, `CONTRACT` (CHECK trong CSDL); API và CSDL dùng chung một danh sách, giao diện và mock đã gửi đúng `INCIDENT_PHOTO` |
+| Gắn vào nghiệp vụ | Lệnh nghiệp vụ nhận `fileId`; trong giao dịch kiểm tệp thuộc người gọi, đúng mục đích, đã tồn tại trên kho (HEAD), đọc 12 byte đầu để kiểm chữ ký tệp; đặt `ATTACHED`; ghi `object_key` của tệp vào cột của bảng nghiệp vụ theo ERD (khóa ngoại tới `stored_file.object_key`, ERD-11) |
 | Đọc | `GET /files/{id}` kiểm quyền theo bảng 2.2, trả `downloadUrl` hạn 5 phút; tệp giấy tờ tùy thân ghi `audit_event` mỗi lần cấp (NFR-03) |
-| Dọn | `PENDING_UPLOAD` hoặc `UPLOADED` chưa gắn sau 24 giờ thì xóa (11.9) |
+| Dọn | `PENDING_UPLOAD` quá 24 giờ chưa gắn thì xóa (11.9) |
 | Bucket | `general` (ảnh biên bản, sự cố, chữ ký, garage), `identity` (giấy tờ tùy thân); cả hai private, mã hóa phía máy chủ; khóa đối tượng dạng `{purpose}/{yyyy}/{mm}/{fileId}`, không chứa tên người |
-| Xóa theo thời hạn | Tác vụ hằng ngày xóa đối tượng và đặt `DELETED`, giữ bản ghi lưu vết; bỏ qua đơn có khiếu nại hoặc sự cố chưa đóng (BR-P13) |
+| Xóa theo thời hạn | Tác vụ hằng ngày đọc view `v_identity_document_retention` của nhóm, xóa đối tượng có `delete_after` đã qua và đặt `DELETED`, giữ bản ghi lưu vết; view tự hoãn khi còn khiếu nại chưa giải quyết thuộc các đơn liên kết (BR-P13, ERD-04) |
 
 Không lưu ảnh dạng Base64 trong JSON hay CSDL. Kết luận về tuân thủ Luật 91/2025/QH15 và Nghị định 356/2025/NĐ-CP không nằm trong phạm vi kế hoạch kỹ thuật này; các biện pháp trên là tối thiểu theo báo cáo.
 
@@ -125,7 +138,7 @@ Không lưu ảnh dạng Base64 trong JSON hay CSDL. Kết luận về tuân th�
 | Vòng đời | Chèn `IN_PROGRESS` trong cùng giao dịch của lệnh; lưu mã HTTP, header cần thiết (`ETag`, `Location`, `Retry-After`) và thân phản hồi trước khi cam kết; giao dịch hủy thì bản ghi cũng hủy |
 | Gửi lại cùng khóa, cùng thân | Trả phản hồi đã lưu; **không** kiểm lại `If-Match`, để client mất phản hồi sau khi giao dịch đã cam kết vẫn nhận kết quả cũ |
 | Cùng khóa, thân khác | 422 `IDEMPOTENCY_KEY_REUSED` |
-| Hai yêu cầu trùng khóa cùng lúc | Chỉ mục duy nhất; yêu cầu sau chờ khóa dòng rồi đọc kết quả, hoặc trả 409 nếu yêu cầu đầu còn chạy quá 10 giây `[PROPOSED]` |
+| Hai yêu cầu trùng khóa cùng lúc | `INSERT … ON CONFLICT DO NOTHING` trong giao dịch của lệnh: yêu cầu sau chờ yêu cầu đầu cam kết rồi trả phản hồi đã lưu; yêu cầu đầu hủy thì yêu cầu sau tự chạy. Không có mã 409 (D-26) |
 | Hạn | 24 giờ `[REPORT]`; dọn hằng ngày. Tính duy nhất của giao dịch tiền không dựa vào hạn này mà dựa vào `gateway_txn_ref` và `payment.id` |
 
 ## 6. Tích hợp AI
@@ -143,7 +156,7 @@ Không lưu ảnh dạng Base64 trong JSON hay CSDL. Kết luận về tuân th�
 
 - Điểm rủi ro: bộ xử lý `reservation` gọi `ml` `POST /risk-score` với timeout `RP02_TIMEOUT` (≤ 3 s, mặc định 1 s) trước khi mở giao dịch giữ lịch; lỗi hoặc tắt thì dùng Bonus-Malus tính trong lõi `[REPORT]`. Lưu `risk_score` (`method`, `model_version`, yếu tố) và gắn vào đơn.
 - Chưa đủ dữ liệu thì `customerRisk = null`, đơn không bị chuyển chờ duyệt (R02) `[REPORT]`.
-- Dự báo nhu cầu: `ml` chạy định kỳ, ghi qua `/internal/ml/demand-forecasts` bằng token dịch vụ; endpoint này không mở qua Nginx `[REPORT]`. Dạng lưu phụ thuộc ERD-03.
+- Dự báo nhu cầu: `ml` chạy định kỳ, ghi qua `/internal/ml/demand-forecasts` bằng token dịch vụ; endpoint này không mở qua Nginx `[REPORT]`. Lưu theo ERD mới: hai mức loại xe và mẫu xe, mỗi dòng đúng một mức (ERD-03).
 - Không thêm vector database, RAG hay framework agent.
 - Đồng ý `AI_PERSONALIZATION`: khách không đồng ý thì không dùng dữ liệu của khách cho gợi ý; điểm rủi ro vẫn tính theo căn cứ hợp đồng hay không là câu hỏi pháp lý mở (Q-08).
 

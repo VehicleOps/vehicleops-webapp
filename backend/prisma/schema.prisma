@@ -1,0 +1,1510 @@
+// =============================================================================
+// VehicleOps – Prisma schema (PostgreSQL 15+)
+// Ánh xạ đúng 7 lược đồ quan hệ (Mapping 1–7) của báo cáo.
+//   • Tên bảng = snake_case của tên quan hệ (@@map), tên cột giữ nguyên như mapping.
+//   • Khóa chính đơn là UUID (gen_random_uuid()), khóa ghép dùng @@id.
+//   • Các ràng buộc Prisma không biểu diễn được (CHECK, partial unique,
+//     NULLS NOT DISTINCT, EXCLUDE, trigger, view dẫn xuất) nằm trong migration
+//     sql/02_integrity_constraints.sql (chép vào một migration --create-only, xem README).
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7+: bỏ dòng url này và khai báo DATABASE_URL trong prisma.config.ts
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// Enums (miền giá trị có trong khung ràng buộc của các mapping)
+// -----------------------------------------------------------------------------
+
+enum RoleScope {
+  SYSTEM
+  BRANCH
+
+  @@map("role_scope")
+}
+
+enum PolicyVersionStatus {
+  draft
+  published
+  archived
+
+  @@map("policy_version_status")
+}
+
+/// xe gắn máy / mô tô hai bánh / ô tô chở người (≤ 8 chỗ, không kể người lái)
+enum VehicleType {
+  MOPED
+  MOTORCYCLE
+  CAR
+
+  @@map("vehicle_type")
+}
+
+/// xe xăng / xe điện
+enum EnergySource {
+  GASOLINE
+  ELECTRIC
+
+  @@map("energy_source")
+}
+
+enum InspectionType {
+  PICKUP
+  RETURN
+
+  @@map("inspection_type")
+}
+
+/// sửa nội bộ / sửa tại garage ngoài
+enum MaintenanceMode {
+  INTERNAL
+  GARAGE
+
+  @@map("maintenance_mode")
+}
+
+/// giao xe / nhận xe tại garage
+enum GarageDirection {
+  HANDOVER
+  RECEIVE
+
+  @@map("garage_direction")
+}
+
+enum PaymentPurpose {
+  DEPOSIT
+  DEPOSIT_REFUND
+  DEBT_PAYMENT
+  CHARGE_PAYMENT
+
+  @@map("payment_purpose")
+}
+
+enum PaymentDirection {
+  IN
+  OUT
+
+  @@map("payment_direction")
+}
+
+/// căn cứ của khoản phí: SL (sai lệch) / SC (sự cố) / GH (gia hạn) / không căn cứ
+enum ChargeType {
+  DISCREPANCY
+  INCIDENT
+  EXTENSION
+  OTHER
+
+  @@map("charge_type")
+}
+
+// =============================================================================
+// MAPPING 1 – Phân quyền & khách hàng
+// =============================================================================
+
+model Account {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email         String?    @unique @db.VarChar(255)
+  phone         String    @unique @db.VarChar(20)
+  password_hash String?    @db.VarChar(255)
+  full_name     String    @db.VarChar(150)
+  date_of_birth DateTime? @db.Date
+  sex           String?   @db.VarChar(10)
+  address       String?   @db.VarChar(255)
+  status        String    @default("ACTIVE") @db.VarChar(20)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  // --- cột kỹ thuật: khóa đăng nhập (AC-26) và OCC ---
+  failed_login_count Int       @default(0)
+  locked_until       DateTime? @db.Timestamptz(6)
+  last_login_at      DateTime? @db.Timestamptz(6)
+  version            Int       @default(1)
+
+  staff         StaffAccount?
+  customer      CustomerAccount?
+  notifications Notification[]
+  audit_events  AuditEvent[]
+
+  idempotency_records   IdempotencyRecord[]
+  refresh_sessions      RefreshSession[]
+  password_reset_tokens PasswordResetToken[]
+  uploaded_files        StoredFile[]
+  reservation_requests  ReservationRequest[]
+
+  @@map("account")
+}
+
+model StaffAccount {
+  account_id     String  @id @db.Uuid
+  home_branch_id String? @db.Uuid
+  /// mã nhân viên (FR-18) – khóa ứng viên
+  staff_code     String  @unique @db.VarChar(20)
+
+  account     Account @relation(fields: [account_id], references: [id])
+  home_branch Branch? @relation(fields: [home_branch_id], references: [id])
+
+  role_assignments            RoleAssignment[]
+  authored_policy_versions    PolicyVersion[]
+  captured_identity_documents IdentityDocument[]
+  rental_orders_created       RentalOrder[]           @relation("RentalOrderCreatedBy")
+  rental_orders_approved      RentalOrder[]           @relation("RentalOrderApprovedBy")
+  renter_verifications        RenterVerification[]
+  inspections                 Inspection[]
+  readiness_checks            ReadinessCheck[]
+  incidents_recorded          Incident[]              @relation("IncidentRecordedBy")
+  incidents_verified          Incident[]              @relation("IncidentVerifiedBy")
+  incidents_approved          Incident[]              @relation("IncidentApprovedBy")
+  incident_assignments        IncidentAssignment[]
+  ai_proposals_decided        AiProposal[]
+  complaints_resolved         Complaint[]
+  maintenance_orders_created  MaintenanceOrder[]
+  maintenance_assignments     MaintenanceAssignment[]
+  garage_handovers            GarageHandover[]
+  deposits_written_off        Deposit[]
+  shifts                      Shift[]
+  payments_collected          Payment[]
+  handovers_acknowledged      ShiftHandover[]         @relation("HandoverAcknowledgedBy")
+  handovers_resolved          ShiftHandover[]         @relation("HandoverResolvedBy")
+  handover_assignments        HandoverAssignee[]
+  policy_parameters           PolicyParameter[]
+  integration_settings        IntegrationSetting[]
+
+  @@index([home_branch_id])
+  @@map("staff_account")
+}
+
+model CustomerAccount {
+  account_id String @id @db.Uuid
+
+  account            Account            @relation(fields: [account_id], references: [id])
+  consent_records    ConsentRecord[]
+  identity_documents IdentityDocument[]
+  rental_orders      RentalOrder[]
+  incidents_reported Incident[]
+  complaints         Complaint[]
+  risk_scores        RiskScore[]
+  reservation_requests ReservationRequest[]
+
+  @@map("customer_account")
+}
+
+model Branch {
+  id        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String  @db.VarChar(150)
+  address   String  @db.VarChar(255)
+  phone     String  @db.VarChar(20)
+  /// chỉ được bật khi đã có BRANCH_MANAGER (trigger kiểm tra trễ)
+  is_active Boolean @default(false)
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version   Int     @default(1)
+
+  home_staff           StaffAccount[]
+  role_assignments     RoleAssignment[]
+  vehicles             Vehicle[]
+  rental_orders_pickup RentalOrder[]    @relation("PickupBranch")
+  rental_orders_return RentalOrder[]    @relation("ReturnBranch")
+  inspections          Inspection[]
+  incidents            Incident[]
+  shifts               Shift[]
+  audit_events         AuditEvent[]
+  demand_forecasts     DemandForecast[]
+  domain_events        DomainEvent[]
+  reservation_requests_pickup ReservationRequest[] @relation("ReservationPickupBranch")
+  reservation_requests_return ReservationRequest[] @relation("ReservationReturnBranch")
+
+  @@map("branch")
+}
+
+model Role {
+  id    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// ví dụ: DIRECTOR (Giám đốc, SYSTEM), IT_ADMIN (SYSTEM), BRANCH_MANAGER (ROM, BRANCH), ...
+  name  String    @unique @db.VarChar(50)
+  scope RoleScope
+
+  role_permissions RolePermission[]
+  role_assignments RoleAssignment[]
+
+  @@map("role")
+}
+
+model Permission {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  object_type String @db.VarChar(50)
+  action      String @db.VarChar(50)
+
+  role_permissions RolePermission[]
+
+  @@unique([object_type, action])
+  @@map("permission")
+}
+
+model RolePermission {
+  role_id       String @db.Uuid
+  permission_id String @db.Uuid
+
+  role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+  @@index([permission_id])
+  @@map("role_permission")
+}
+
+model RoleAssignment {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staff_id    String    @db.Uuid
+  role_id     String    @db.Uuid
+  /// NULL với vai trò scope = SYSTEM
+  branch_id   String?   @db.Uuid
+  assigned_at DateTime  @default(now()) @db.Timestamptz(6)
+  revoked_at  DateTime? @db.Timestamptz(6)
+
+  staff  StaffAccount @relation(fields: [staff_id], references: [account_id])
+  role   Role         @relation(fields: [role_id], references: [id])
+  branch Branch?      @relation(fields: [branch_id], references: [id])
+
+  @@index([staff_id])
+  @@index([role_id])
+  @@index([branch_id])
+  @@map("role_assignment")
+}
+
+model Policy {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String @db.VarChar(200)
+  policy_type String @db.VarChar(50)
+
+  versions PolicyVersion[]
+
+  @@map("policy")
+}
+
+/// Thực thể yếu của Policy – PK (policy_id, version_no)
+model PolicyVersion {
+  policy_id       String              @db.Uuid
+  /// do trigger tự sinh = MAX(version_no) + 1 theo policy_id (giá trị truyền vào bị bỏ qua)
+  version_no      Int                 @default(0)
+  content         String
+  change_note     String?
+  status          PolicyVersionStatus @default(draft)
+  created_at      DateTime            @default(now()) @db.Timestamptz(6)
+  effective_from  DateTime?           @db.Timestamptz(6)
+  published_at    DateTime?           @db.Timestamptz(6)
+  author_staff_id String              @db.Uuid
+  /// OCC (ETag / If-Match) – cột kỹ thuật, khác version_no (số phiên bản nghiệp vụ)
+  version         Int                 @default(1)
+
+  policy           Policy           @relation(fields: [policy_id], references: [id], onDelete: Restrict)
+  author           StaffAccount     @relation(fields: [author_staff_id], references: [account_id])
+  consent_records  ConsentRecord[]
+  rental_contracts RentalContract[]
+
+  @@id([policy_id, version_no])
+  @@index([author_staff_id])
+  @@map("policy_version")
+}
+
+model ConsentRecord {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id  String    @db.Uuid
+  policy_id    String    @db.Uuid
+  version_no   Int
+  granted_at   DateTime  @default(now()) @db.Timestamptz(6)
+  withdrawn_at DateTime? @db.Timestamptz(6)
+
+  customer       CustomerAccount @relation(fields: [customer_id], references: [account_id])
+  policy_version PolicyVersion   @relation(fields: [policy_id, version_no], references: [policy_id, version_no])
+
+  @@index([customer_id])
+  @@index([policy_id, version_no])
+  @@map("consent_record")
+}
+
+model IdentityDocument {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id          String    @db.Uuid
+  captured_by_staff_id String    @db.Uuid
+  doc_type             String    @db.VarChar(30)
+  doc_number_enc       String
+  issuing_country      String?   @db.VarChar(2)
+  issue_date           DateTime? @db.Date
+  issue_place          String?   @db.VarChar(150)
+  expiry_date          DateTime? @db.Date
+  /// hạng GPLX (A1, A, B1, B, C1, ... hoặc A2/B2 cũ); NULL nếu không phải GPLX
+  license_class        String?   @db.VarChar(5)
+  object_key           String    @db.VarChar(500)
+  captured_at          DateTime  @default(now()) @db.Timestamptz(6)
+
+  customer                     CustomerAccount              @relation(fields: [customer_id], references: [account_id])
+  file                         StoredFile                   @relation(fields: [object_key], references: [object_key])
+  captured_by                  StaffAccount                 @relation(fields: [captured_by_staff_id], references: [account_id])
+  rental_order_documents       RentalOrderDocument[]
+  renter_verification_documents RenterVerificationDocument[]
+
+  @@index([customer_id])
+  @@index([captured_by_staff_id])
+  @@map("identity_document")
+}
+
+/// M:N "lưu hồ sơ"
+model RentalOrderDocument {
+  rental_order_id      String @db.Uuid
+  identity_document_id String @db.Uuid
+
+  rental_order      RentalOrder      @relation(fields: [rental_order_id], references: [id], onDelete: Cascade)
+  identity_document IdentityDocument @relation(fields: [identity_document_id], references: [id])
+
+  @@id([rental_order_id, identity_document_id])
+  @@index([identity_document_id])
+  @@map("rental_order_document")
+}
+
+// =============================================================================
+// MAPPING 2 – Phương tiện & bảng giá
+// =============================================================================
+
+model VehicleModel {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  brand            String       @db.VarChar(80)
+  model_name       String       @db.VarChar(120)
+  model_year       Int
+  vehicle_type     VehicleType
+  energy_source    EnergySource
+  /// số chỗ không kể chỗ người lái
+  seating_capacity Int
+  engine_cc        Int?
+  motor_power_kw   Decimal?     @db.Decimal(6, 2)
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version          Int          @default(1)
+
+  vehicles              Vehicle[]
+  price_lists           PriceList[]
+  deposit_rates         DepositRate[]
+  rental_orders         RentalOrder[]
+  accessory_type_models AccessoryTypeModel[]
+  demand_forecasts      DemandForecast[]
+  reservation_requests  ReservationRequest[]
+
+  @@map("vehicle_model")
+}
+
+model Vehicle {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vin                String    @unique @db.VarChar(17)
+  plate_number       String    @unique @db.VarChar(15)
+  color              String?   @db.VarChar(40)
+  status             String    @db.VarChar(20)
+  odometer           Int       @default(0)
+  commissioned_at    DateTime  @db.Timestamptz(6)
+  /// lần đầu chuyển sang AVAILABLE – trigger tự gán, không ghi đè
+  activated_at       DateTime? @db.Timestamptz(6)
+  retired_at         DateTime? @db.Timestamptz(6)
+  managing_branch_id String    @db.Uuid
+  model_id           String    @db.Uuid
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version            Int       @default(1)
+
+  managing_branch    Branch                @relation(fields: [managing_branch_id], references: [id])
+  model              VehicleModel          @relation(fields: [model_id], references: [id])
+  documents          VehicleDocument[]
+  schedule_holds     VehicleScheduleHold[]
+  rental_orders      RentalOrder[]
+  inspections        Inspection[]
+  readiness_checks   ReadinessCheck[]
+  incidents          Incident[]
+  maintenance_orders MaintenanceOrder[]
+
+  @@index([managing_branch_id, status])
+  @@index([model_id])
+  @@map("vehicle")
+}
+
+model VehicleDocument {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicle_id  String    @db.Uuid
+  /// REGISTRATION (đăng ký xe) / TECHNICAL_INSPECTION (đăng kiểm, bắt buộc với ô tô) / LIABILITY_INSURANCE (BH TNDS) / ...
+  /// Lưu lịch sử nhiều kỳ; điều kiện sẵn sàng xét bản còn hiệu lực của từng loại (fn_vehicle_docs_valid).
+  doc_type    String    @db.VarChar(40)
+  doc_number  String    @db.VarChar(60)
+  issued_at   DateTime? @db.Date
+  valid_until DateTime? @db.Date
+  object_key  String?   @db.VarChar(500)
+
+  vehicle Vehicle     @relation(fields: [vehicle_id], references: [id])
+  file    StoredFile? @relation(fields: [object_key], references: [object_key])
+
+  @@index([vehicle_id])
+  @@map("vehicle_document")
+}
+
+model PriceList {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  model_id       String    @db.Uuid
+  hourly_rate    Decimal   @db.Decimal(14, 2)
+  daily_rate     Decimal   @db.Decimal(14, 2)
+  effective_from DateTime  @db.Timestamptz(6)
+  effective_to   DateTime? @db.Timestamptz(6)
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version        Int       @default(1)
+
+  model           VehicleModel    @relation(fields: [model_id], references: [id])
+  price_snapshots PriceSnapshot[]
+
+  @@index([model_id])
+  @@map("price_list")
+}
+
+model DepositRate {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  model_id       String    @db.Uuid
+  amount         Decimal   @db.Decimal(14, 2)
+  effective_from DateTime  @db.Timestamptz(6)
+  effective_to   DateTime? @db.Timestamptz(6)
+
+  model           VehicleModel    @relation(fields: [model_id], references: [id])
+  price_snapshots PriceSnapshot[]
+
+  @@index([model_id])
+  @@map("deposit_rate")
+}
+
+// =============================================================================
+// MAPPING 3 – Đơn thuê
+// =============================================================================
+
+model RentalOrder {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id          String    @db.Uuid
+  model_id             String    @db.Uuid
+  vehicle_id           String?   @db.Uuid
+  pickup_branch_id     String    @db.Uuid
+  return_branch_id     String    @db.Uuid
+  created_by_staff_id  String?   @db.Uuid
+  approved_by_staff_id String?   @db.Uuid
+  channel              String    @db.VarChar(20)
+  status               String    @db.VarChar(30)
+  pickup_at            DateTime  @db.Timestamptz(6)
+  return_at            DateTime  @db.Timestamptz(6)
+  actual_pickup_at     DateTime? @db.Timestamptz(6)
+  actual_return_at     DateTime? @db.Timestamptz(6)
+  hold_expires_at      DateTime? @db.Timestamptz(6)
+  approved_at          DateTime? @db.Timestamptz(6)
+  settled_at           DateTime? @db.Timestamptz(6)
+  cancel_reason        String?
+  created_at           DateTime  @default(now()) @db.Timestamptz(6)
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version              Int       @default(1)
+
+  customer      CustomerAccount @relation(fields: [customer_id], references: [account_id])
+  model         VehicleModel    @relation(fields: [model_id], references: [id])
+  vehicle       Vehicle?        @relation(fields: [vehicle_id], references: [id])
+  pickup_branch Branch          @relation("PickupBranch", fields: [pickup_branch_id], references: [id])
+  return_branch Branch          @relation("ReturnBranch", fields: [return_branch_id], references: [id])
+  created_by    StaffAccount?   @relation("RentalOrderCreatedBy", fields: [created_by_staff_id], references: [account_id])
+  approved_by   StaffAccount?   @relation("RentalOrderApprovedBy", fields: [approved_by_staff_id], references: [account_id])
+
+  documents            RentalOrderDocument[]
+  schedule_holds       VehicleScheduleHold[]
+  renter_verifications RenterVerification[]
+  price_snapshot       PriceSnapshot?
+  contract             RentalContract?
+  extensions           RentalExtension[]
+  service_review       ServiceReview?
+  inspections          Inspection[]
+  readiness_checks     ReadinessCheck[]
+  incidents            Incident[]
+  deposit              Deposit?
+  order_charges        OrderCharge[]
+  payments             Payment[]
+  reservation_request  ReservationRequest? @relation("ReservationResult")
+  targeting_requests   ReservationRequest[] @relation("ReservationTarget")
+
+  @@index([customer_id, created_at])
+  @@index([model_id])
+  @@index([vehicle_id])
+  @@index([pickup_branch_id, status])
+  @@index([return_branch_id])
+  @@index([created_by_staff_id])
+  @@index([approved_by_staff_id])
+  @@map("rental_order")
+}
+
+model VehicleScheduleHold {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicle_id           String   @db.Uuid
+  rental_order_id      String?  @db.Uuid
+  maintenance_order_id String?  @db.Uuid
+  start_at             DateTime @db.Timestamptz(6)
+  end_at               DateTime @db.Timestamptz(6)
+  is_active            Boolean  @default(true)
+
+  vehicle           Vehicle           @relation(fields: [vehicle_id], references: [id])
+  rental_order      RentalOrder?      @relation(fields: [rental_order_id], references: [id])
+  maintenance_order MaintenanceOrder? @relation(fields: [maintenance_order_id], references: [id])
+
+  @@index([vehicle_id])
+  @@index([rental_order_id])
+  @@index([maintenance_order_id])
+  @@map("vehicle_schedule_hold")
+}
+
+model RenterVerification {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id       String   @db.Uuid
+  verified_by_staff_id  String   @db.Uuid
+  identity_match        Boolean
+  age_ok                Boolean
+  license_class_checked Boolean
+  result                String   @db.VarChar(20)
+  verified_at           DateTime @default(now()) @db.Timestamptz(6)
+
+  rental_order RentalOrder                  @relation(fields: [rental_order_id], references: [id])
+  verified_by  StaffAccount                 @relation(fields: [verified_by_staff_id], references: [account_id])
+  documents    RenterVerificationDocument[]
+
+  @@index([rental_order_id])
+  @@index([verified_by_staff_id])
+  @@map("renter_verification")
+}
+
+/// M:N "đối chiếu"
+model RenterVerificationDocument {
+  verification_id      String @db.Uuid
+  identity_document_id String @db.Uuid
+
+  verification      RenterVerification @relation(fields: [verification_id], references: [id], onDelete: Cascade)
+  identity_document IdentityDocument   @relation(fields: [identity_document_id], references: [id])
+
+  @@id([verification_id, identity_document_id])
+  @@index([identity_document_id])
+  @@map("renter_verification_document")
+}
+
+model PriceSnapshot {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id String   @unique @db.Uuid
+  price_list_id   String   @db.Uuid
+  deposit_rate_id String   @db.Uuid
+  hourly_rate     Decimal  @db.Decimal(14, 2)
+  daily_rate      Decimal  @db.Decimal(14, 2)
+  rental_amount   Decimal  @db.Decimal(14, 2)
+  deposit_amount  Decimal  @db.Decimal(14, 2)
+  one_way_fee     Decimal  @default(0) @db.Decimal(14, 2)
+  policy_values   Json
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  rental_order RentalOrder @relation(fields: [rental_order_id], references: [id])
+  price_list   PriceList   @relation(fields: [price_list_id], references: [id])
+  deposit_rate DepositRate @relation(fields: [deposit_rate_id], references: [id])
+
+  @@index([price_list_id])
+  @@index([deposit_rate_id])
+  @@map("price_snapshot")
+}
+
+model RentalContract {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id String    @unique @db.Uuid
+  policy_id       String    @db.Uuid
+  version_no      Int
+  content_hash    String    @db.VarChar(128)
+  object_key      String    @db.VarChar(500)
+  effective_from  DateTime  @db.Timestamptz(6)
+  effective_to    DateTime  @db.Timestamptz(6)
+  confirmed_at    DateTime? @db.Timestamptz(6)
+
+  rental_order   RentalOrder       @relation(fields: [rental_order_id], references: [id])
+  file           StoredFile        @relation(fields: [object_key], references: [object_key])
+  policy_version PolicyVersion     @relation(fields: [policy_id, version_no], references: [policy_id, version_no])
+  extensions     RentalExtension[]
+
+  @@index([policy_id, version_no])
+  @@map("rental_contract")
+}
+
+model RentalExtension {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id  String   @db.Uuid
+  contract_id      String   @db.Uuid
+  old_return_at    DateTime @db.Timestamptz(6)
+  new_return_at    DateTime @db.Timestamptz(6)
+  extension_amount Decimal  @db.Decimal(14, 2)
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  rental_order  RentalOrder    @relation(fields: [rental_order_id], references: [id])
+  contract      RentalContract @relation(fields: [contract_id], references: [id])
+  order_charges OrderCharge[]
+
+  @@index([rental_order_id])
+  @@index([contract_id])
+  @@map("rental_extension")
+}
+
+model ServiceReview {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id String   @unique @db.Uuid
+  overall_rating  Int
+  vehicle_rating  Int?
+  staff_rating    Int?
+  comment         String?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  rental_order RentalOrder @relation(fields: [rental_order_id], references: [id])
+
+  @@map("service_review")
+}
+
+// =============================================================================
+// MAPPING 4 – Kiểm tra & sẵn sàng
+// =============================================================================
+
+model AccessoryType {
+  id              String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String  @unique @db.VarChar(100)
+  replacement_fee Decimal @db.Decimal(14, 2)
+
+  models           AccessoryTypeModel[]
+  inspection_items InspectionItem[]
+
+  @@map("accessory_type")
+}
+
+/// M:N "áp dụng cho"
+model AccessoryTypeModel {
+  accessory_type_id String @db.Uuid
+  model_id          String @db.Uuid
+
+  accessory_type AccessoryType @relation(fields: [accessory_type_id], references: [id], onDelete: Cascade)
+  model          VehicleModel  @relation(fields: [model_id], references: [id], onDelete: Cascade)
+
+  @@id([accessory_type_id, model_id])
+  @@index([model_id])
+  @@map("accessory_type_model")
+}
+
+model Inspection {
+  id                    String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id       String         @db.Uuid
+  vehicle_id            String         @db.Uuid
+  branch_id             String         @db.Uuid
+  performed_by_staff_id String         @db.Uuid
+  inspection_type       InspectionType
+  odometer              Int
+  energy_level          Int
+  status                String         @db.VarChar(20)
+  started_at            DateTime       @default(now()) @db.Timestamptz(6)
+  recorded_at           DateTime?      @db.Timestamptz(6)
+  confirmed_at          DateTime?      @db.Timestamptz(6)
+  void_reason           String?
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version               Int            @default(1)
+
+  rental_order RentalOrder  @relation(fields: [rental_order_id], references: [id])
+  vehicle      Vehicle      @relation(fields: [vehicle_id], references: [id])
+  branch       Branch       @relation(fields: [branch_id], references: [id])
+  performed_by StaffAccount @relation(fields: [performed_by_staff_id], references: [account_id])
+
+  items                  InspectionItem[]
+  photos                 InspectionPhoto[]
+  discrepancies_baseline InspectionDiscrepancy[] @relation("DiscrepancyBaseline")
+  discrepancies_detected InspectionDiscrepancy[] @relation("DiscrepancyDetected")
+
+  @@index([rental_order_id])
+  @@index([vehicle_id])
+  @@index([branch_id, status])
+  @@index([performed_by_staff_id])
+  @@map("inspection")
+}
+
+/// Thực thể yếu của Inspection – PK (inspection_id, item_code)
+model InspectionItem {
+  inspection_id     String  @db.Uuid
+  item_code         String  @db.VarChar(50)
+  accessory_type_id String? @db.Uuid
+  result            String  @db.VarChar(20)
+  note              String?
+
+  inspection     Inspection     @relation(fields: [inspection_id], references: [id], onDelete: Cascade)
+  accessory_type AccessoryType? @relation(fields: [accessory_type_id], references: [id])
+  photos InspectionPhoto[]
+
+  @@id([inspection_id, item_code])
+  @@index([accessory_type_id])
+  @@map("inspection_item")
+}
+
+/// FK phức hợp (inspection_id, item_code) → InspectionItem được kiểm tra bằng
+model InspectionPhoto {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  inspection_id String    @db.Uuid
+  item_code     String   @db.VarChar(50)
+  object_key    String    @db.VarChar(500)
+  taken_at      DateTime? @db.Timestamptz(6)
+  uploaded_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  inspection Inspection            @relation(fields: [inspection_id], references: [id])
+  file       StoredFile            @relation(fields: [object_key], references: [object_key])
+  item   InspectionItem @relation(fields: [inspection_id, item_code], references: [inspection_id, item_code])
+  evidences  DiscrepancyEvidence[]
+
+  @@index([inspection_id, item_code])
+  @@map("inspection_photo")
+}
+
+model InspectionDiscrepancy {
+  id                     String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  baseline_inspection_id String  @db.Uuid
+  detected_inspection_id String  @db.Uuid
+  incident_id            String? @db.Uuid
+  description            String
+
+  baseline      Inspection            @relation("DiscrepancyBaseline", fields: [baseline_inspection_id], references: [id])
+  detected      Inspection            @relation("DiscrepancyDetected", fields: [detected_inspection_id], references: [id])
+  incident      Incident?             @relation(fields: [incident_id], references: [id])
+  evidences     DiscrepancyEvidence[]
+  order_charges OrderCharge[]
+
+  @@index([baseline_inspection_id])
+  @@index([detected_inspection_id])
+  @@index([incident_id])
+  @@map("inspection_discrepancy")
+}
+
+/// M:N "bằng chứng"
+model DiscrepancyEvidence {
+  discrepancy_id String @db.Uuid
+  photo_id       String @db.Uuid
+
+  discrepancy InspectionDiscrepancy @relation(fields: [discrepancy_id], references: [id], onDelete: Cascade)
+  photo       InspectionPhoto       @relation(fields: [photo_id], references: [id])
+
+  @@id([discrepancy_id, photo_id])
+  @@index([photo_id])
+  @@map("discrepancy_evidence")
+}
+
+model ReadinessCheck {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicle_id             String   @db.Uuid
+  rental_order_id        String?  @db.Uuid
+  confirmed_by_staff_id  String   @db.Uuid
+  c1_cleaning_safety     Boolean
+  c2_energy              Boolean
+  c3_accessories         Boolean
+  c4_no_open_incident    Boolean
+  c5_no_maintenance_flag Boolean
+  c6_legal_docs          Boolean
+  ai_signals             Json?
+  confirmed_at           DateTime @default(now()) @db.Timestamptz(6)
+
+  vehicle            Vehicle            @relation(fields: [vehicle_id], references: [id])
+  rental_order       RentalOrder?       @relation(fields: [rental_order_id], references: [id])
+  confirmed_by       StaffAccount       @relation(fields: [confirmed_by_staff_id], references: [account_id])
+  maintenance_orders MaintenanceOrder[]
+
+  @@index([vehicle_id])
+  @@index([rental_order_id])
+  @@map("readiness_check")
+}
+
+// =============================================================================
+// MAPPING 5 – Sự cố & bảo dưỡng
+// =============================================================================
+
+model Incident {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id               String    @db.Uuid
+  vehicle_id              String    @db.Uuid
+  rental_order_id         String?   @db.Uuid
+  reported_by_customer_id String?   @db.Uuid
+  recorded_by_staff_id    String?   @db.Uuid
+  verified_by_staff_id    String?   @db.Uuid
+  approved_by_staff_id    String?   @db.Uuid
+  incident_type           String    @db.VarChar(40)
+  source                  String    @db.VarChar(30)
+  severity                String    @db.VarChar(20)
+  priority                String    @db.VarChar(20)
+  status                  String    @db.VarChar(30)
+  description             String
+  occurred_at             DateTime  @db.Timestamptz(6)
+  recorded_at             DateTime  @default(now()) @db.Timestamptz(6)
+  verified_at             DateTime? @db.Timestamptz(6)
+  approved_at             DateTime? @db.Timestamptz(6)
+  resolution_plan         String?
+  processed_at            DateTime? @db.Timestamptz(6)
+  closed_at               DateTime? @db.Timestamptz(6)
+  version                 Int       @default(1)
+
+  branch       Branch           @relation(fields: [branch_id], references: [id])
+  vehicle      Vehicle          @relation(fields: [vehicle_id], references: [id])
+  rental_order RentalOrder?     @relation(fields: [rental_order_id], references: [id])
+  reported_by  CustomerAccount? @relation(fields: [reported_by_customer_id], references: [account_id])
+  recorded_by  StaffAccount?    @relation("IncidentRecordedBy", fields: [recorded_by_staff_id], references: [account_id])
+  verified_by  StaffAccount?    @relation("IncidentVerifiedBy", fields: [verified_by_staff_id], references: [account_id])
+  approved_by  StaffAccount?    @relation("IncidentApprovedBy", fields: [approved_by_staff_id], references: [account_id])
+
+  traffic_violation  TrafficViolation?
+  evidences          IncidentEvidence[]
+  assignments        IncidentAssignment[]
+  ai_proposals       AiProposal[]
+  complaints         Complaint[]
+  maintenance_orders MaintenanceOrder[]
+  discrepancies      InspectionDiscrepancy[]
+  order_charges      OrderCharge[]
+
+  @@index([branch_id, status])
+  @@index([vehicle_id])
+  @@index([rental_order_id])
+  @@index([reported_by_customer_id])
+  @@map("incident")
+}
+
+/// Chuyên biệt hóa không toàn phần của Incident – dùng chung khóa incident_id
+model TrafficViolation {
+  incident_id    String   @id @db.Uuid
+  license_plate  String   @db.VarChar(15)
+  violation_at   DateTime @db.Timestamptz(6)
+  location       String   @db.VarChar(255)
+  violation_code String   @db.VarChar(50)
+  fine_amount    Decimal  @db.Decimal(14, 2)
+  due_at         DateTime @db.Timestamptz(6)
+  source_ref     String?  @db.VarChar(100)
+
+  incident Incident @relation(fields: [incident_id], references: [id], onDelete: Cascade)
+
+  @@map("traffic_violation")
+}
+
+model IncidentEvidence {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  incident_id String   @db.Uuid
+  object_key  String   @db.VarChar(500)
+  uploaded_at DateTime @default(now()) @db.Timestamptz(6)
+
+  incident Incident   @relation(fields: [incident_id], references: [id])
+  file     StoredFile @relation(fields: [object_key], references: [object_key])
+
+  @@index([incident_id])
+  @@map("incident_evidence")
+}
+
+/// M:N "phân công xử lý"
+model IncidentAssignment {
+  incident_id String   @db.Uuid
+  staff_id    String   @db.Uuid
+  status      String   @db.VarChar(20)
+  assigned_at DateTime @default(now()) @db.Timestamptz(6)
+
+  incident Incident     @relation(fields: [incident_id], references: [id])
+  staff    StaffAccount @relation(fields: [staff_id], references: [account_id])
+
+  @@id([incident_id, staff_id])
+  @@index([staff_id])
+  @@map("incident_assignment")
+}
+
+model AiProposal {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  incident_id         String    @db.Uuid
+  decided_by_staff_id String?   @db.Uuid
+  model_version       String    @db.VarChar(50)
+  input_snapshot      Json
+  output              Json
+  result_source       String    @db.VarChar(30)
+  processed_at        DateTime  @default(now()) @db.Timestamptz(6)
+  decision            String?   @db.VarChar(20)
+  decided_at          DateTime? @db.Timestamptz(6)
+
+  incident   Incident      @relation(fields: [incident_id], references: [id])
+  decided_by StaffAccount? @relation(fields: [decided_by_staff_id], references: [account_id])
+
+  @@index([incident_id])
+  @@index([decided_by_staff_id])
+  @@map("ai_proposal")
+}
+
+model Complaint {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id          String    @db.Uuid
+  incident_id          String?   @db.Uuid
+  order_charge_id      String?   @db.Uuid
+  resolved_by_staff_id String?   @db.Uuid
+  content              String
+  submitted_at         DateTime  @default(now()) @db.Timestamptz(6)
+  decision             String?   @db.VarChar(20)
+  decided_at           DateTime? @db.Timestamptz(6)
+
+  customer     CustomerAccount @relation(fields: [customer_id], references: [account_id])
+  incident     Incident?       @relation(fields: [incident_id], references: [id])
+  order_charge OrderCharge?    @relation(fields: [order_charge_id], references: [id])
+  resolved_by  StaffAccount?   @relation(fields: [resolved_by_staff_id], references: [account_id])
+
+  @@index([customer_id])
+  @@index([incident_id])
+  @@index([order_charge_id])
+  @@map("complaint")
+}
+
+model MaintenanceOrder {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  vehicle_id          String          @db.Uuid
+  created_by_staff_id String          @db.Uuid
+  incident_id         String?         @db.Uuid
+  readiness_check_id  String?         @db.Uuid
+  /// "lệnh trước" – đệ quy 1:N
+  previous_order_id   String?         @db.Uuid
+  reason              String
+  mode                MaintenanceMode
+  garage_name         String?         @db.VarChar(150)
+  garage_contact      String?         @db.VarChar(150)
+  status              String          @db.VarChar(20)
+  result              String?
+  cost                Decimal?        @db.Decimal(14, 2)
+  cancel_reason       String?
+  opened_at           DateTime        @default(now()) @db.Timestamptz(6)
+  completed_at        DateTime?       @db.Timestamptz(6)
+  completed_odometer  Int?
+  updated_at          DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  version             Int             @default(1)
+
+  vehicle         Vehicle           @relation(fields: [vehicle_id], references: [id])
+  created_by      StaffAccount      @relation(fields: [created_by_staff_id], references: [account_id])
+  incident        Incident?         @relation(fields: [incident_id], references: [id])
+  readiness_check ReadinessCheck?   @relation(fields: [readiness_check_id], references: [id])
+  previous_order  MaintenanceOrder? @relation("MaintenanceChain", fields: [previous_order_id], references: [id])
+  next_orders     MaintenanceOrder[] @relation("MaintenanceChain")
+
+  work_items       MaintenanceWorkItem[]
+  assignments      MaintenanceAssignment[]
+  garage_handovers GarageHandover[]
+  schedule_holds   VehicleScheduleHold[]
+
+  @@index([vehicle_id])
+  @@index([incident_id])
+  @@index([readiness_check_id])
+  @@map("maintenance_order")
+}
+
+/// Thuộc tính đa trị work_items
+model MaintenanceWorkItem {
+  maintenance_order_id String @db.Uuid
+  work_item            String @db.VarChar(200)
+
+  maintenance_order MaintenanceOrder @relation(fields: [maintenance_order_id], references: [id], onDelete: Cascade)
+
+  @@id([maintenance_order_id, work_item])
+  @@map("maintenance_work_item")
+}
+
+/// M:N "phân công TH"
+model MaintenanceAssignment {
+  maintenance_order_id String   @db.Uuid
+  staff_id             String   @db.Uuid
+  status               String   @db.VarChar(20)
+  assigned_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  maintenance_order MaintenanceOrder @relation(fields: [maintenance_order_id], references: [id])
+  staff             StaffAccount     @relation(fields: [staff_id], references: [account_id])
+
+  @@id([maintenance_order_id, staff_id])
+  @@index([staff_id])
+  @@map("maintenance_assignment")
+}
+
+/// Thực thể yếu của MaintenanceOrder – PK (maintenance_order_id, direction)
+model GarageHandover {
+  maintenance_order_id String          @db.Uuid
+  direction            GarageDirection
+  staff_id             String          @db.Uuid
+  performed_at         DateTime        @db.Timestamptz(6)
+
+  maintenance_order MaintenanceOrder      @relation(fields: [maintenance_order_id], references: [id], onDelete: Cascade)
+  staff             StaffAccount          @relation(fields: [staff_id], references: [account_id])
+  photos            GarageHandoverPhoto[]
+
+  @@id([maintenance_order_id, direction])
+  @@index([staff_id])
+  @@map("garage_handover")
+}
+
+/// Thuộc tính đa trị photo_keys của GarageHandover
+model GarageHandoverPhoto {
+  maintenance_order_id String          @db.Uuid
+  direction            GarageDirection
+  photo_key            String          @db.VarChar(500)
+
+  garage_handover GarageHandover @relation(fields: [maintenance_order_id, direction], references: [maintenance_order_id, direction], onDelete: Cascade)
+  file            StoredFile     @relation(fields: [photo_key], references: [object_key])
+
+  @@id([maintenance_order_id, direction, photo_key])
+  @@map("garage_handover_photo")
+}
+
+// =============================================================================
+// MAPPING 6 – Tài chính & bàn giao ca
+// =============================================================================
+
+model Deposit {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id         String    @unique @db.Uuid
+  written_off_by_staff_id String?   @db.Uuid
+  status                  String    @db.VarChar(20)
+  required_amount         Decimal   @db.Decimal(14, 2)
+  held_amount             Decimal   @default(0) @db.Decimal(14, 2)
+  deducted_amount         Decimal   @default(0) @db.Decimal(14, 2)
+  holdback_amount         Decimal   @default(0) @db.Decimal(14, 2)
+  holdback_until          DateTime? @db.Timestamptz(6)
+  refunded_amount         Decimal   @default(0) @db.Decimal(14, 2)
+  debt_amount             Decimal   @default(0) @db.Decimal(14, 2)
+  written_off_amount      Decimal   @default(0) @db.Decimal(14, 2)
+  writeoff_reason         String?
+  closed_at               DateTime? @db.Timestamptz(6)
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version                 Int       @default(1)
+
+  rental_order RentalOrder  @relation(fields: [rental_order_id], references: [id])
+  written_off_by StaffAccount? @relation(fields: [written_off_by_staff_id], references: [account_id])
+  payments       Payment[]
+
+  @@map("deposit")
+}
+
+model OrderCharge {
+  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id String     @db.Uuid
+  discrepancy_id  String?    @db.Uuid
+  incident_id     String?    @db.Uuid
+  extension_id    String?    @db.Uuid
+  charge_type     ChargeType
+  amount          Decimal    @db.Decimal(14, 2)
+  status          String     @db.VarChar(20)
+  created_at      DateTime   @default(now()) @db.Timestamptz(6)
+
+  rental_order RentalOrder            @relation(fields: [rental_order_id], references: [id])
+  discrepancy  InspectionDiscrepancy? @relation(fields: [discrepancy_id], references: [id])
+  incident     Incident?              @relation(fields: [incident_id], references: [id])
+  extension    RentalExtension?       @relation(fields: [extension_id], references: [id])
+  payments     Payment[]
+  complaints   Complaint[]
+
+  @@index([rental_order_id])
+  @@index([discrepancy_id])
+  @@index([incident_id])
+  @@index([extension_id])
+  @@map("order_charge")
+}
+
+model Shift {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id  String    @db.Uuid
+  staff_id   String    @db.Uuid
+  started_at DateTime  @db.Timestamptz(6)
+  ended_at   DateTime? @db.Timestamptz(6)
+
+  branch        Branch         @relation(fields: [branch_id], references: [id])
+  staff         StaffAccount   @relation(fields: [staff_id], references: [account_id])
+  cash_float    CashFloat?
+  handover_from ShiftHandover? @relation("FromShift")
+  handover_to   ShiftHandover? @relation("ToShift")
+
+  @@index([branch_id])
+  @@index([staff_id])
+  @@map("shift")
+}
+
+model CashFloat {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shift_id        String   @unique @db.Uuid
+  opening_balance Decimal  @db.Decimal(14, 2)
+  closing_balance Decimal? @db.Decimal(14, 2)
+
+  shift    Shift     @relation(fields: [shift_id], references: [id])
+  payments Payment[]
+
+  @@map("cash_float")
+}
+
+model Payment {
+  id                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rental_order_id        String           @db.Uuid
+  deposit_id             String?          @db.Uuid
+  order_charge_id        String?          @db.Uuid
+  cash_float_id          String?          @db.Uuid
+  collected_by_staff_id  String?          @db.Uuid
+  reversal_of_payment_id String?          @db.Uuid
+  purpose                PaymentPurpose
+  direction              PaymentDirection
+  /// 'CASH' hoặc phương thức qua cổng thanh toán
+  method                 String           @db.VarChar(20)
+  amount                 Decimal          @db.Decimal(14, 2)
+  status                 String           @db.VarChar(20)
+  gateway_txn_ref        String?          @unique @db.VarChar(100)
+  created_at             DateTime         @default(now()) @db.Timestamptz(6)
+
+  rental_order RentalOrder   @relation(fields: [rental_order_id], references: [id])
+  deposit      Deposit?      @relation(fields: [deposit_id], references: [id])
+  order_charge OrderCharge?  @relation(fields: [order_charge_id], references: [id])
+  cash_float   CashFloat?    @relation(fields: [cash_float_id], references: [id])
+  collected_by StaffAccount? @relation(fields: [collected_by_staff_id], references: [account_id])
+  reversal_of  Payment?      @relation("PaymentReversal", fields: [reversal_of_payment_id], references: [id])
+  reversals    Payment[]     @relation("PaymentReversal")
+
+  @@index([rental_order_id])
+  @@index([deposit_id])
+  @@index([order_charge_id])
+  @@index([cash_float_id])
+  @@index([reversal_of_payment_id])
+  @@map("payment")
+}
+
+model ShiftHandover {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  from_shift_id            String    @unique @db.Uuid
+  to_shift_id              String?   @unique @db.Uuid
+  acknowledged_by_staff_id String?   @db.Uuid
+  resolved_by_staff_id     String?   @db.Uuid
+  status                   String    @db.VarChar(20)
+  summary                  Json?
+  handover_note            String?
+  submitted_at             DateTime  @default(now()) @db.Timestamptz(6)
+  acknowledged_at          DateTime? @db.Timestamptz(6)
+  resolution_note          String?
+  /// OCC (ETag / If-Match) – cột kỹ thuật
+  version                  Int       @default(1)
+
+  from_shift      Shift                 @relation("FromShift", fields: [from_shift_id], references: [id])
+  to_shift        Shift?                @relation("ToShift", fields: [to_shift_id], references: [id])
+  acknowledged_by StaffAccount?         @relation("HandoverAcknowledgedBy", fields: [acknowledged_by_staff_id], references: [account_id])
+  resolved_by     StaffAccount?         @relation("HandoverResolvedBy", fields: [resolved_by_staff_id], references: [account_id])
+  assignees       HandoverAssignee[]
+  discrepancies   HandoverDiscrepancy[]
+
+  @@map("shift_handover")
+}
+
+/// M:N "chỉ định nhận"
+model HandoverAssignee {
+  handover_id String   @db.Uuid
+  staff_id    String   @db.Uuid
+  assigned_at DateTime @default(now()) @db.Timestamptz(6)
+
+  handover ShiftHandover @relation(fields: [handover_id], references: [id], onDelete: Cascade)
+  staff    StaffAccount  @relation(fields: [staff_id], references: [account_id])
+
+  @@id([handover_id, staff_id])
+  @@index([staff_id])
+  @@map("handover_assignee")
+}
+
+model HandoverDiscrepancy {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  handover_id    String  @db.Uuid
+  kind           String  @db.VarChar(40)
+  expected_value Decimal @db.Decimal(14, 2)
+  actual_value   Decimal @db.Decimal(14, 2)
+  note           String?
+
+  handover ShiftHandover @relation(fields: [handover_id], references: [id], onDelete: Cascade)
+
+  @@index([handover_id])
+  @@map("handover_discrepancy")
+}
+
+// =============================================================================
+// MAPPING 7 – AI, cấu hình & lưu vết
+// =============================================================================
+
+model RiskScore {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id   String   @db.Uuid
+  score         Decimal  @db.Decimal(5, 2)
+  method        String   @db.VarChar(30)
+  model_version String?  @db.VarChar(50)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  customer CustomerAccount   @relation(fields: [customer_id], references: [account_id])
+  factors  RiskScoreFactor[]
+
+  @@index([customer_id])
+  @@map("risk_score")
+}
+
+/// Thuộc tính đa trị factors
+model RiskScoreFactor {
+  risk_score_id String @db.Uuid
+  factor        String @db.VarChar(200)
+
+  risk_score RiskScore @relation(fields: [risk_score_id], references: [id], onDelete: Cascade)
+
+  @@id([risk_score_id, factor])
+  @@map("risk_score_factor")
+}
+
+model Notification {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipient_account_id String    @db.Uuid
+  notif_type           String    @db.VarChar(40)
+  channel              String    @db.VarChar(20)
+  content              String
+  /// tham chiếu đa hình (kiểm tra bằng trigger)
+  ref_type             String?   @db.VarChar(50)
+  ref_id               String?   @db.VarChar(100)
+  sent_at              DateTime? @db.Timestamptz(6)
+  read_at              DateTime? @db.Timestamptz(6)
+
+  recipient Account @relation(fields: [recipient_account_id], references: [id])
+
+  @@index([recipient_account_id, read_at])
+  @@map("notification")
+}
+
+model PolicyParameter {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  changed_by_staff_id String   @db.Uuid
+  /// ví dụ: ONE_WAY_FEE, DOCUMENT_RETENTION_DAYS, COMPLAINT_WINDOW_DAYS, HANDOVER_ACK_MINUTES
+  param_key           String   @db.VarChar(60)
+  value               String
+  effective_from      DateTime @db.Timestamptz(6)
+  changed_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  changed_by StaffAccount @relation(fields: [changed_by_staff_id], references: [account_id])
+
+  @@unique([param_key, effective_from])
+  @@index([changed_by_staff_id])
+  @@map("policy_parameter")
+}
+
+model AuditEvent {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// NULL khi sự kiện do hệ thống sinh ra
+  actor_account_id String?  @db.Uuid
+  /// NULL với thao tác cấp toàn hệ thống ("tại CN" để trống)
+  branch_id        String?  @db.Uuid
+  actor_role       String?  @db.VarChar(50)
+  action           String   @db.VarChar(40)
+  /// tham chiếu đa hình (kiểm tra bằng trigger)
+  entity_type      String   @db.VarChar(50)
+  entity_id        String?  @db.VarChar(100)
+  entity_version   Int?
+  from_state       String?  @db.VarChar(40)
+  to_state         String?  @db.VarChar(40)
+  payload          Json?
+  occurred_at      DateTime @default(now()) @db.Timestamptz(6)
+  /// mã yêu cầu HTTP (truy vết theo request) – cột kỹ thuật
+  request_id       String?  @db.VarChar(64)
+
+  actor  Account? @relation(fields: [actor_account_id], references: [id])
+  branch Branch?  @relation(fields: [branch_id], references: [id])
+
+  @@index([actor_account_id])
+  @@index([branch_id])
+  @@index([entity_type, entity_id, occurred_at])
+  @@map("audit_event")
+}
+
+/// Hai mức dự báo, mỗi bản ghi thuộc đúng một mức (CHECK ck_demand_forecast_level):
+///   mức loại xe: vehicle_type NOT NULL, model_id NULL
+///   mức mẫu xe : model_id NOT NULL, vehicle_type NULL (loại xe suy ra qua VehicleModel)
+/// Khóa duy nhất cần NULLS NOT DISTINCT nên khai báo trong SQL (ux_demand_forecast).
+model DemandForecast {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branch_id        String       @db.Uuid
+  /// cùng miền giá trị với VehicleModel.vehicle_type (dùng chung enum)
+  vehicle_type     VehicleType?
+  /// mối kết hợp "dự báo theo mẫu"
+  model_id         String?      @db.Uuid
+  forecast_date    DateTime     @db.Date
+  predicted_demand Decimal      @db.Decimal(10, 2)
+  /// phiên bản mô hình AI (RP-02), không phải mẫu xe
+  model_version    String       @db.VarChar(50)
+  created_at       DateTime     @default(now()) @db.Timestamptz(6)
+
+  branch        Branch        @relation(fields: [branch_id], references: [id])
+  vehicle_model VehicleModel? @relation(fields: [model_id], references: [id])
+
+  @@index([branch_id])
+  @@index([model_id])
+  @@map("demand_forecast")
+}
+
+// =============================================================================
+// BẢNG KỸ THUẬT – không thuộc ERD nghiệp vụ, phục vụ API và yêu cầu phi chức năng
+// (Lược đồ hàng đợi pg-boss do thư viện tự tạo trong schema riêng "pgboss", không khai báo ở đây.)
+// =============================================================================
+
+/// Khóa Idempotency-Key của các API đã đăng nhập
+model IdempotencyRecord {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key             String   @db.VarChar(100)
+  /// NOT NULL: idempotency chỉ áp dụng cho API đã đăng nhập, để UNIQUE (key, account_id) chặt chẽ
+  account_id      String   @db.Uuid
+  /// phương thức + mẫu đường dẫn (vd. "POST /rental-orders") – cùng key khác route thì từ chối
+  route           String   @db.VarChar(300)
+  /// băm nội dung yêu cầu – cùng key khác body thì từ chối
+  fingerprint     String   @db.VarChar(128)
+  /// phản hồi đã lưu để trả lại nguyên vẹn; NULL khi yêu cầu đầu tiên còn đang xử lý
+  status_code     Int?
+  /// header cần phát lại, vd. ETag, Location
+  headers         Json?
+  body            Json?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  expires_at      DateTime @db.Timestamptz(6)
+
+  account Account @relation(fields: [account_id], references: [id])
+
+  @@unique([key, account_id])
+  @@index([account_id])
+  @@index([expires_at])
+  @@map("idempotency_record")
+}
+
+/// Phiên làm mới (Refresh Token Rotation). Mỗi lần làm mới tạo một bản ghi mới cùng family_id và
+/// trỏ bản cũ sang bản mới qua replaced_by; token đã bị thay mà được dùng lại → thu hồi cả family.
+model RefreshSession {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id              String    @db.Uuid
+  /// chuỗi xoay vòng bắt nguồn từ một lần đăng nhập – dùng để phát hiện tái sử dụng token
+  family_id               String    @db.Uuid
+  token_hash              String    @unique @db.VarChar(128)
+  /// audience của JWT: phân biệt phiên khách hàng và phiên tài khoản nội bộ
+  aud                     String    @db.VarChar(30)
+  /// vai trò đang dùng trong phiên (nhân viên có nhiều vai trò); NULL với khách hàng
+  active_role             String?   @db.VarChar(50)
+  /// số lần nhập sai mật khẩu khi xác nhận lại trong phiên – vượt ngưỡng thì khóa phiên
+  password_check_failures Int       @default(0)
+  user_agent              String?   @db.VarChar(500)
+  ip                      String?   @db.VarChar(45)
+  created_at              DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at              DateTime  @db.Timestamptz(6)
+  revoked_at              DateTime? @db.Timestamptz(6)
+  /// phiên thay thế khi xoay vòng token
+  replaced_by             String?   @unique @db.Uuid
+
+  account          Account         @relation(fields: [account_id], references: [id])
+  replacement      RefreshSession? @relation("RefreshRotation", fields: [replaced_by], references: [id])
+  replaces         RefreshSession? @relation("RefreshRotation")
+
+  @@index([account_id])
+  @@index([family_id])
+  @@map("refresh_session")
+}
+
+model PasswordResetToken {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String    @db.Uuid
+  token_hash String    @unique @db.VarChar(128)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at DateTime  @db.Timestamptz(6)
+  used_at    DateTime? @db.Timestamptz(6)
+
+  account Account @relation(fields: [account_id], references: [id])
+
+  @@index([account_id])
+  @@map("password_reset_token")
+}
+
+/// Tệp trong kho đối tượng (MinIO). Các cột object_key / photo_key nghiệp vụ trỏ khóa ngoại tới đây.
+/// Xóa tệp theo BR-P13 chỉ đặt deleted_at, giữ dòng để khóa ngoại và lưu vết không gãy.
+model StoredFile {
+  object_key             String    @id @db.VarChar(500)
+  /// fileId trên API
+  id                     String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// mục đích tải lên (INSPECTION_PHOTO, SIGNATURE, INCIDENT_PHOTO, GARAGE_PHOTO, IDENTITY_DOCUMENT, VEHICLE_DOCUMENT, CONTRACT): quyết định quyền và bucket
+  purpose                String    @db.VarChar(30)
+  /// PENDING_UPLOAD / ATTACHED (CHECK trong SQL); đã xóa thì xem deleted_at
+  status                 String    @default("PENDING_UPLOAD") @db.VarChar(20)
+  content_type           String    @db.VarChar(100)
+  size_bytes             BigInt
+  /// NULL khi tệp chưa tải lên xong
+  checksum               String?   @db.VarChar(128)
+  /// NULL với tệp do hệ thống tự sinh (vd. PDF hợp đồng)
+  uploaded_by_account_id String?   @db.Uuid
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  deleted_at             DateTime? @db.Timestamptz(6)
+
+  uploaded_by Account? @relation(fields: [uploaded_by_account_id], references: [id])
+
+  identity_documents     IdentityDocument[]
+  vehicle_documents      VehicleDocument[]
+  rental_contracts       RentalContract[]
+  inspection_photos      InspectionPhoto[]
+  incident_evidences     IncidentEvidence[]
+  garage_handover_photos GarageHandoverPhoto[]
+
+  @@index([uploaded_by_account_id])
+  @@index([status, created_at])
+  @@map("stored_file")
+}
+
+/// Nguồn sự kiện cho SSE – id tăng dần dùng làm Last-Event-ID
+model DomainEvent {
+  id             BigInt   @id @default(autoincrement())
+  event_type     String   @db.VarChar(60)
+  aggregate_type String   @db.VarChar(50)
+  aggregate_id   String   @db.VarChar(100)
+  /// NULL với sự kiện cấp toàn hệ thống
+  branch_id      String?  @db.Uuid
+  payload        Json
+  occurred_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  branch Branch? @relation(fields: [branch_id], references: [id])
+
+  @@index([branch_id, id])
+  @@index([aggregate_type, aggregate_id])
+  @@map("domain_event")
+}
+
+/// Yêu cầu đặt xe được xếp hàng (pg-boss, khóa theo mẫu xe – BR-S35); trả mã yêu cầu để giao diện theo dõi
+model ReservationRequest {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id      String    @db.Uuid
+  model_id         String    @db.Uuid
+  pickup_branch_id String    @db.Uuid
+  return_branch_id String    @db.Uuid
+  pickup_at        DateTime  @db.Timestamptz(6)
+  return_at        DateTime  @db.Timestamptz(6)
+  /// QUEUED / PROCESSING / SUCCEEDED / REJECTED (CHECK trong SQL)
+  status           String    @default("QUEUED") @db.VarChar(20)
+  rental_order_id  String?   @unique @db.Uuid
+  reject_reason    String?
+  /// CREATE / APPROVE / EXTEND (CHECK trong SQL)
+  kind             String    @db.VarChar(10)
+  /// người gửi yêu cầu (khách, NVVH hoặc ROM)
+  created_by_account_id String @db.Uuid
+  /// đơn cần duyệt / gia hạn; NULL với CREATE (đơn do yêu cầu tạo ra nằm ở rental_order_id)
+  target_order_id  String?   @db.Uuid
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  processed_at     DateTime? @db.Timestamptz(6)
+
+  customer      CustomerAccount @relation(fields: [customer_id], references: [account_id])
+  model         VehicleModel    @relation(fields: [model_id], references: [id])
+  pickup_branch Branch          @relation("ReservationPickupBranch", fields: [pickup_branch_id], references: [id])
+  return_branch Branch          @relation("ReservationReturnBranch", fields: [return_branch_id], references: [id])
+  rental_order  RentalOrder?    @relation("ReservationResult", fields: [rental_order_id], references: [id])
+  target_order  RentalOrder?    @relation("ReservationTarget", fields: [target_order_id], references: [id])
+  created_by    Account         @relation(fields: [created_by_account_id], references: [id])
+
+  @@index([customer_id, created_at])
+  @@index([model_id, status])
+  @@index([created_by_account_id])
+  @@index([target_order_id])
+  @@map("reservation_request")
+}
+
+/// Cấu hình tích hợp (VNPay, email, MinIO, AI…). Giá trị bí mật lưu dạng mã hóa, không lưu bản rõ.
+model IntegrationSetting {
+  key                 String   @id @db.VarChar(100)
+  value               Json
+  is_secret           Boolean  @default(false)
+  updated_by_staff_id String?  @db.Uuid
+  updated_at          DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  version             Int      @default(1)
+
+  updated_by StaffAccount? @relation(fields: [updated_by_staff_id], references: [account_id])
+
+  @@map("integration_setting")
+}

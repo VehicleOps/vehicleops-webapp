@@ -74,18 +74,18 @@ Theo `[REPORT]` Bảng `tab:module` (mười module nghiệp vụ và hai module
 
 | Module | Trách nhiệm | Thực thể sở hữu | FSM | Phụ thuộc (gọi qua service công khai) |
 |---|---|---|---|---|
-| `identity` | Đăng ký, đăng nhập, phiên, mật khẩu, tài khoản nội bộ và khách, vai trò, kiêm nhiệm, chi nhánh, sự đồng ý, giấy tờ tùy thân, ca làm việc, phân công | account, staff_account, customer_account, branch, role, role_assignment, consent_record, identity_document, shift, assignment (bảng liên kết phân công) | — | `policy` (phiên bản điều khoản), `files`, `audit`, `notification` |
+| `identity` | Đăng ký, đăng nhập, phiên, mật khẩu, tài khoản nội bộ và khách, vai trò, kiêm nhiệm, chi nhánh, sự đồng ý, giấy tờ tùy thân, ca làm việc | account, staff_account, customer_account, branch, role, role_assignment, consent_record, identity_document, shift | — | `policy` (phiên bản điều khoản), `files`, `audit`, `notification` |
 | `policy` | Tham số chính sách và AI, văn bản điều khoản, cấu hình dịch vụ bên ngoài | policy_parameter, policy, policy_version, integration_setting | — | `audit` |
 | `fleet` | Mẫu xe, phương tiện, giấy tờ xe, bảng giá, mức cọc, lịch xe, chỉ số ODO và năng lượng | vehicle_model, vehicle, vehicle_document, price_list, deposit_rate | Vehicle | `policy`, `audit` |
 | `rental` | Báo giá, yêu cầu giữ lịch, đơn thuê, giữ lịch, Price Snapshot, hợp đồng, gia hạn, hủy, quá hạn, one-way, chờ duyệt, đổi xe, đánh giá | rental_order, reservation_request, vehicle_schedule_hold, price_snapshot, rental_contract, rental_extension, renter_verification, service_review | RentalOrder | `fleet`, `finance`, `ai` (điểm rủi ro), `policy`, `identity` |
 | `inspection` | Biên bản, nhóm thông tin, ảnh, Diff, vệ sinh, kiểm tra sẵn sàng C1–C6, phụ kiện | inspection, inspection_item, inspection_photo, inspection_discrepancy, readiness_check, accessory_type | Inspection | `rental`, `fleet`, `incident`, `maintenance`, `files` |
-| `incident` | Sự cố, bằng chứng, khiếu nại, vi phạm giao thông, đối soát | incident, incident_evidence, complaint, traffic_violation | Incident | `ai` (đề xuất), `finance` (khấu trừ), `fleet` |
-| `maintenance` | Lệnh bảo dưỡng, garage, cờ bảo dưỡng, hẹn ngày | maintenance_order, maintenance_work_item, garage_handover, garage_handover_photo | MaintenanceOrder | `fleet`, `rental` (giữ lịch bảo dưỡng) |
+| `incident` | Sự cố, bằng chứng, khiếu nại, vi phạm giao thông, đối soát | incident, incident_evidence, complaint, traffic_violation, incident_assignment | Incident | `ai` (đề xuất), `finance` (khấu trừ), `fleet` |
+| `maintenance` | Lệnh bảo dưỡng, garage, cờ bảo dưỡng, hẹn ngày | maintenance_order, maintenance_work_item, garage_handover, garage_handover_photo, maintenance_assignment | MaintenanceOrder | `fleet`, `rental` (giữ lịch bảo dưỡng) |
 | `finance` | Cọc, khoản phí, thanh toán VNPay, tiền mặt, Cash Float, hoàn tiền, công nợ, nhắc nợ, đối soát | deposit, order_charge, payment, cash_float, deposit_reminder | Deposit | `policy`, `identity` (ca) |
 | `shift` | Bản bàn giao ca, chênh lệch, quá hạn | shift_handover, handover_discrepancy, handover_assignee | ShiftHandover | `rental`, `incident`, `finance` (đọc tóm tắt ca), `identity` |
 | `notification` | Thông báo trong ứng dụng, email, luồng SSE | notification, domain_event | — | — |
 | `ai` | RP-01 (luật nền + LLM), gọi RP-02, lưu đề xuất, điểm rủi ro, dự báo, API nội bộ cho `ml` | ai_proposal, risk_score, risk_score_factor, demand_forecast | — | `policy` |
-| `reporting` | Truy vấn chỉ đọc: báo cáo vận hành, đánh giá, dòng thời gian, lịch sử thuê, Hộp thư quyết định, Việc hôm nay | — | — | Đọc qua view hoặc service đọc của các module |
+| `reporting` | Truy vấn chỉ đọc: báo cáo vận hành, đánh giá, dòng thời gian, lịch sử thuê, Hộp thư quyết định, Việc hôm nay, `GET /assignments` (hợp hai bảng phân công, ERD-10); lệnh phân công thuộc module sở hữu bảng | — | — | Đọc qua view hoặc service đọc của các module |
 | `files` | Cấp URL tải lên, xác minh tệp, cấp URL đọc, dọn tệp mồ côi, xóa theo thời hạn | stored_file | — | `audit` |
 | Nền `platform` | Giao dịch, OCC, idempotency, Problem Details, `Clock`, cấu hình, kiểm tra quyền, lưu vết, hàng đợi | idempotency_record, audit_event | — | — |
 
@@ -170,6 +170,7 @@ function applyTransition(table, entity, command, ctx): { to, code } | GuardFailu
 
 - Mỗi lệnh ghi là một giao dịch `READ COMMITTED`. Bản ghi bị đổi được nạp bằng `SELECT ... FOR UPDATE` theo thứ tự khóa toàn cục ở [05](05-fsm-va-nghiep-vu.md#9-giao-dịch-liên-thực-thể-và-thứ-tự-khóa), sau đó so `version` với `If-Match`; lệch thì 412.
 - Cập nhật tăng `version` và ETag là `"v<version>"` (C-57).
+- Đầu mỗi giao dịch có người thực hiện, bộ quản lý giao dịch đặt `set_config('app.staff_id', <account id>, true)` vì một số trigger của nhóm đọc biến này. Việc ghi nào do trigger, việc nào do service chốt sau khi nhóm xem lại SQL (ERD-19); service không ghi lại những gì trigger đã ghi. Lỗi do trigger chỉ kiểm của nhóm (`check_violation`) không phải lỗi nghiệp vụ dự kiến: ứng dụng đã kiểm trước, nên ghi log có `requestId` và trả 500; `23P01` của exclusion vẫn ánh xạ 409 `SCHEDULE_CONFLICT`.
 - Lý do khóa bi quan trong giao dịch kết hợp OCC qua HTTP: OCC của báo cáo phát hiện lost update giữa hai lần đọc của người dùng; khóa dòng trong giao dịch ngắn loại bỏ cửa sổ giữa kiểm tra guard và cập nhật khi lệnh chạm nhiều bảng. Không dùng `SERIALIZABLE` vì phải viết vòng thử lại ở mọi lệnh.
 - Giao dịch không gọi dịch vụ ngoài (VNPay, LLM, S3, ML trừ điểm rủi ro, xem dưới). Tác vụ phát sinh vào pg-boss trong cùng giao dịch.
 - Ngoại lệ có chủ ý: điểm rủi ro RP-02 được tính đồng bộ (timeout 1 s) **trước** khi mở giao dịch giữ lịch, trong bộ xử lý tác vụ, không trong giao dịch.

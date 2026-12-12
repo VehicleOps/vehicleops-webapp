@@ -1,0 +1,13 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { FleetModule } from './modules/fleet/fleet.module';
+import { IdentityModule } from './modules/identity/identity.module';
+import { PolicyModule } from './modules/policy/policy.module';
+import { PlatformModule } from './platform/platform.module';
+
+@Module({ imports: [PlatformModule, PolicyModule, IdentityModule, FleetModule] })
+export class AppModule {
+  // test-support chỉ vào qua đây từ điểm khởi động riêng của môi trường test, không bao giờ từ main.ts.
+  static with(extra: DynamicModule['imports'] = []): DynamicModule {
+    return { module: AppModule, imports: [PlatformModule, PolicyModule, IdentityModule, FleetModule, ...(extra ?? [])] };
+  }
+}

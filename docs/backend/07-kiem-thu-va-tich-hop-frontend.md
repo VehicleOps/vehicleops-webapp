@@ -46,8 +46,12 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-24 | C-58 | Khóa tài khoản khi phiên còn hạn | Mất quyền ngay | Tích hợp | Yêu cầu kế tiếp 401 |
 | T-25 | NFR-06 | Tác vụ hết hạn P và IPN cùng lúc | Một kết quả nhất quán | Tích hợp | Hoặc HELD và đơn CONFIRMED, hoặc CANCELLED kèm hoàn tiền |
 | T-26 | NFR-04 | `UPDATE`, `DELETE` trên `audit_event` | Bất biến | Tích hợp | Lỗi CSDL |
-| T-27 | ERD-05 | Hai lần gia hạn, đổi bảng giá giữa hai lần | Giá cũ không đổi | Tích hợp | Mỗi lần gia hạn có giá riêng, snapshot ban đầu giữ nguyên (TC-ORD-009) |
+| T-27 | FR-32, ERD-05 | Hai lần gia hạn, đổi bảng giá giữa hai lần | Giá đã chốt không đổi | Tích hợp | Mỗi lần gia hạn có một `rental_extension` với giờ trả cũ, mới và `extension_amount` bằng giá đã báo; `price_snapshot` của đơn không đổi (TC-ORD-009) |
 | T-28 | NFR-08 | Truy vấn khả dụng, trạng thái xe, dòng thời gian | — | Hiệu năng | P95 ≤ 2 s |
+| T-29 | ERD-19 | Mỗi trigger chỉ kiểm được giữ lại: một ca ghi vi phạm thẳng bằng SQL, một ca qua API | Bị chặn | Tích hợp | SQL: lỗi CSDL; API: ứng dụng chặn trước với mã nghiệp vụ, không ra 500 |
+| T-30 | ERD-21, BR-S13, BR-S30 | Ghi vi phạm giao thông sau khi xe đã đổi chi nhánh nhờ đơn one-way | Ghi được | Tích hợp | Chi nhánh của sự cố là chi nhánh nhận của đơn |
+| T-31 | ERD-06 | Công bố điều khoản có hiệu lực từ ngày mai, rồi đăng ký và ký hợp đồng hôm nay | Dùng bản hiện hành | Tích hợp | Sự đồng ý, hợp đồng tham chiếu bản hiện hành; ngày mai tham chiếu bản mới |
+| T-32 | Q-04, ERD-19 | Hoàn qua VNPay trả `FAILED`, ROM hoàn thủ công cùng số tiền | Được | Tích hợp | Hai `payment` OUT; tổng hoàn tác thành công không vượt giao dịch gốc |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 
@@ -83,7 +87,7 @@ Không viết lại `api-client`: wrapper hiện có đã xử lý refresh một
 | Định danh | `DT-1027`, `SC-089` | Mã nghiệp vụ (D-03) | Không | — | E2E |
 | Đặt xe | Xử lý trong bộ nhớ, tuần tự | pg-boss `key_strict_fifo`, exclusion | Không; `Retry-After` có thể khác | — | T-01, AC-01 |
 | Cọc dự phòng | 20%, 7 ngày | Tham số 30%, 15 ngày | Không; kịch bản `debt` (quá hạn 9 ngày) cần đổi mốc | Sửa kịch bản test | E2E công nợ |
-| Phí trễ | 10% giá ngày mỗi giờ | Theo BR-P03, Q-02 | Không | — | Test đơn vị |
+| Phí trễ | Theo BR-P03, Q-02 | Theo BR-P03, Q-02 | Không | — | Test đơn vị |
 | IPN, VNPay | Trang giả lập | Sandbox VNPay; test dùng giả lập ký IPN | Không | — | T-13 đến T-16 |
 | Tệp | Kho giả lập `/demo/storage` | MinIO, URL ký sẵn | Không; URL có host khác, cần CORS ở MinIO | Cấu hình CORS bucket | E2E sự cố có ảnh |
 | `/incidents/{id}/resolve` | Có | Giữ (D-04) | Không | — | E2E QT-07 |

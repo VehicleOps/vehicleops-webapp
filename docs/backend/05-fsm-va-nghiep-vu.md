@@ -8,7 +8,7 @@ Quy ước cột "Lỗi": `409` là `INVALID_TRANSITION` khi trạng thái ngu�
 
 | Mã | Từ → Đến | Kích hoạt | Actor | Guard | Hệ quả | Lỗi |
 |---|---|---|---|---|---|---|
-| V01 | [*] → AVAILABLE | `POST /vehicles/{id}/activate` | ROM | Loại xe thuộc phạm vi (BR-L05); có đăng ký; đăng kiểm và BH TNDS còn hiệu lực (BR-L07) | Lịch nhắc hạn giấy tờ | 422 `VEHICLE_DOCUMENTS_INVALID` |
+| V01 | [*] → AVAILABLE | `POST /vehicles/{id}/activate` | ROM | Loại xe thuộc phạm vi (BR-L05); mỗi loại giấy tờ bắt buộc có một bản còn hiệu lực: đăng ký, BH TNDS, thêm đăng kiểm với ô tô (BR-L07, D-29) | Lịch nhắc hạn giấy tờ | 422 `VEHICLE_DOCUMENTS_INVALID` |
 | V02 | AVAILABLE → RESERVED | Tác vụ định thời: đến cửa sổ chuẩn bị của đơn CONFIRMED | Hệ thống | Đúng mẫu, không trùng lịch | Khóa xe cho đơn | — |
 | V03 | RESERVED → AVAILABLE | Trong R05, R06 hoặc đổi xe | Hệ thống, NVVH, ROM | — | Giải phóng | — |
 | V04 | RESERVED → IN_USE | Trong K04 của biên bản bàn giao | NVVH, khách | Biên bản bàn giao CONFIRMED; giấy tờ người thuê đạt; hợp đồng đã xác nhận; cọc HELD (BR-S08, S28, L01–L04) | Bắt đầu tính thời gian thuê | 422 |
@@ -21,11 +21,11 @@ Quy ước cột "Lỗi": `409` là `INVALID_TRANSITION` khi trạng thái ngu�
 | V11 | AVAILABLE → MAINTENANCE | `POST /maintenance-orders` (định kỳ) | ROM | Không có đơn phân bổ trong khoảng bảo dưỡng | M01, hold bảo dưỡng | 409 `SCHEDULE_CONFLICT` |
 | V12 | MAINTENANCE → CLEANING | Trong M05, M06, M07 | NVVH, ROM | — | Kiểm tra lại | — |
 | V13 | AVAILABLE, RESERVED, CLEANING → OUT_OF_SERVICE | Tác vụ hằng ngày hoặc C6 không đạt | Hệ thống | Giấy tờ hết hạn | Đánh dấu đơn đã phân bổ cần đổi xe; báo ROM | — |
-| V14 | OUT_OF_SERVICE → CLEANING | `POST /vehicles/{id}/restore` | ROM | Giấy tờ đã gia hạn hoặc xe được giải phóng | — | 422 |
+| V14 | OUT_OF_SERVICE → CLEANING | `POST /vehicles/{id}/restore` | ROM | Giấy tờ hợp lệ theo D-29 hoặc xe được giải phóng | — | 422 |
 | V15 | MAINTENANCE → RETIRED | Trong M08 | ROM | — | Thanh lý | — |
 | V16 | OUT_OF_SERVICE → RETIRED | `POST /vehicles/{id}/retire` | ROM | — | Thanh lý | 409 |
 
-Xe mới tạo (`POST /vehicles`) không có mã chuyển trạng thái trong báo cáo; mock tạo ở `OUT_OF_SERVICE` rồi `activate`. Báo cáo ghi V01 là `[*] → AVAILABLE`. Đề xuất: bản ghi mới có trạng thái khởi tạo `OUT_OF_SERVICE` với nhật ký `-` như mock, để mọi xe vào khai thác đều qua V01 (Q-07).
+Xe mới tạo (`POST /vehicles`) không có mã chuyển trạng thái trong báo cáo; mock tạo ở `OUT_OF_SERVICE` rồi `activate`. Báo cáo ghi V01 là `[*] → AVAILABLE`. Đề xuất: bản ghi mới có trạng thái khởi tạo `OUT_OF_SERVICE` với nhật ký `-` như mock, để mọi xe vào khai thác đều qua V01 (Q-07). `schema.prisma` của nhóm đặt mặc định `'INACTIVE'`, không thuộc tập trạng thái Vehicle; theo D-09 khi nhóm chốt (ERD-20).
 
 ### 1.1. Kiểm tra sẵn sàng (guard V09)
 
@@ -36,9 +36,9 @@ Xe mới tạo (`POST /vehicles`) không có mã chuyển trạng thái trong b�
 | C3 Phụ kiện đủ | NVVH gửi | — | 19.11 |
 | C4 Không còn sự cố `RECORDED`, `VERIFIED`, `PROPOSAL` ảnh hưởng khai thác của xe; đề xuất RP-01 liên quan đã được ROM xử lý | — | Truy vấn `incident` | BR-S05 |
 | C5 Không có cờ bảo dưỡng chưa quyết định (lệnh liên tiếp chạm L; đến hạn chưa hẹn ngày) | — | Truy vấn `maintenance_order`, `vehicle.maintenance_deferred_until` | 19.16 |
-| C6 Đăng kiểm, BH TNDS còn hiệu lực đến hết lượt thuê kế tiếp | — | Từ `vehicle_document` và hold kế tiếp | `[REPORT]` |
+| C6 Đăng kiểm, BH TNDS còn hiệu lực đến hết lượt thuê kế tiếp | — | Từ `vehicle_document` (mỗi loại bắt buộc một bản còn hiệu lực đến ngày trả; bản cấp ở tương lai không tính, D-29) và hold kế tiếp | `[REPORT]` |
 
-Giá trị client gửi cho C2, C4, C5, C6 bị bỏ qua. Kết quả: tất cả đạt → V09; C1, C4 hoặc C5 không đạt → V10 + M01; C6 không đạt → V13; C2 hoặc C3 không đạt → 422, xe giữ `CLEANING`. Bản ghi `readiness_check` lưu cả sáu kết quả tại thời điểm xác nhận (ERD-07).
+NVVH gửi đủ C1–C6 (C-81); máy chủ tính lại C2, C4, C5, C6, giá trị gửi trái dữ liệu thì 422 `READINESS_CHECK_MISMATCH`. Kết quả: tất cả đạt → V09; C1, C4 hoặc C5 không đạt → V10 + M01; C6 không đạt → V13; C2 hoặc C3 không đạt → 422, xe giữ `CLEANING`. Bản ghi `readiness_check` lưu cả sáu kết quả tại thời điểm xác nhận (ERD-07).
 
 ## 2. RentalOrder
 
@@ -51,7 +51,7 @@ Giá trị client gửi cho C2, C4, C5, C6 bị bỏ qua. Kết quả: tất c�
 | R05 | CONFIRMED → CANCELLED | `POST /cancel`; tác vụ hết hạn P; giấy tờ không đạt | Khách, NVVH, ROM, Hệ thống | — | D03, D04 hoặc D11; hold `is_active = false`; K06 nếu có biên bản | 409 |
 | R06 | CONFIRMED → NO_SHOW | Tác vụ: quá giờ nhận + W | Hệ thống | — | D04 hoặc D11; giải phóng | — |
 | R07 | CONFIRMED → IN_PROGRESS | Trong K04 bàn giao | NVVH | Như V04 | `actual_pickup_at` | — |
-| R08 | IN_PROGRESS → IN_PROGRESS | `POST /extend` (202) | Khách, NVVH | Không trùng đơn kế tiếp (kể cả đệm); giấy tờ xe còn hạn đến giờ trả mới | Kéo dài hold; ghi gia hạn và giá (ERD-05) | Yêu cầu `REJECTED`; 422 `ORDER_OVERDUE` |
+| R08 | IN_PROGRESS → IN_PROGRESS | `POST /extend` (202) | Khách, NVVH | Không trùng đơn kế tiếp (kể cả đệm); giấy tờ xe còn hạn đến giờ trả mới | Kéo dài hold; ghi `rental_extension` (giờ trả cũ, mới, `extension_amount`); Price Snapshot không đổi (FR-32) | Yêu cầu `REJECTED`; 422 `ORDER_OVERDUE` |
 | R09 | IN_PROGRESS → OVERDUE | Tác vụ: quá giờ trả + G | Hệ thống | — | Thông báo; bắt đầu tính phí trễ | — |
 | R10 | IN_PROGRESS → RETURNED | `POST /return` | NVVH | — | V05 | 409 |
 | R11 | OVERDUE → RETURNED | `POST /return` | NVVH | — | V05; chốt phí trễ (BR-P03) | 409 |
@@ -170,7 +170,7 @@ Thứ tự khóa toàn cục (để tránh deadlock): `rental_order` → `deposi
 | K04 nhận lại | inspection (K04, K05), incident (I01 cho mỗi sai lệch), order_charge, rental_order (R12), deposit (D05 → D06, D07 hoặc D10), payment hoàn | `[REPORT]`, 19.9 |
 | Nhận lại xe | rental_order (R10, R11), vehicle (V05), hold (thu hẹp), order_charge phí trễ | `[REPORT]` |
 | Hủy đơn | rental_order (R05), deposit (D03, D04, D11), hold, inspection (K06), vehicle (V03 nếu RESERVED), payment hoàn | `[REPORT]` |
-| I04 | incident, ai_proposal (quyết định), assignment, order_charge, deposit (D08, D13 nếu đang giữ) | `[REPORT]` |
+| I04 | incident, ai_proposal (quyết định), incident_assignment, order_charge, deposit (D08, D13 nếu đang giữ) | `[REPORT]` |
 | Kiểm tra sẵn sàng | vehicle (V09, V10, V13), readiness_check, maintenance_order (M01), hold bảo dưỡng | `[REPORT]` |
 | M05, M06, M07, M08 | maintenance_order, vehicle (V12, V15), hold bảo dưỡng | `[REPORT]` |
 | IPN | payment, deposit (D02, D12, D14), rental_order (R13 nếu D14) | `[REPORT]` |
@@ -185,15 +185,17 @@ Không thực thể nào được ở trạng thái trung gian: lỗi ở bất 
 | Tham số | Áp dụng | Lưu ở đâu |
 |---|---|---|
 | H, mức mất cọc, W, G, M, X, tỷ lệ và thời gian giữ cọc dự phòng, khoảng đệm, phí one-way, P | Chốt khi đơn CONFIRMED | `price_snapshot.policy_values` |
-| K | Chốt khi sự cố chuyển PROCESSED | `incident.dispute_deadline_at` |
-| V | Chốt khi sự cố RECORDED | `incident.verify_deadline_at` |
-| T | Chốt khi bản bàn giao SUBMITTED | `shift_handover.deadline_at` (báo cáo coi là dẫn xuất; lưu để không đổi khi tham số đổi) |
+| K | Chốt khi sự cố chuyển PROCESSED (khoản phí không căn cứ sự cố: khi tạo khoản phí) | Đọc tham số có hiệu lực tại `incident.processed_at` hoặc `order_charge.created_at`; không thêm cột |
+| V | Chốt khi sự cố RECORDED | Đọc tham số có hiệu lực tại `incident.recorded_at` |
+| T | Chốt khi bản bàn giao SUBMITTED | View `v_shift_handover_deadline` của nhóm (tham số có hiệu lực tại `submitted_at`) |
 | N, L, ngưỡng năng lượng, thời hạn lưu ảnh, θ, bật tắt và thời gian chờ RP-01, RP-02 | Áp dụng tức thời tại thời điểm dùng | Đọc `policy_parameter` có hiệu lực |
+
+`policy_parameter` chỉ thêm, không hồi tố (`effective_from ≥ changed_at`, trigger của nhóm), nên giá trị có hiệu lực tại một mốc đã qua không bao giờ đổi. Vì vậy "chốt" K, V, T bằng cách đọc tham số tại mốc (`fn_param(key, at)`), khớp ERD mới coi các hạn này là thuộc tính dẫn xuất; kế hoạch bỏ các cột `incident.dispute_deadline_at`, `incident.verify_deadline_at`, `shift_handover.deadline_at` đã đề xuất trước. Nhóm tham số chốt khi đơn CONFIRMED vẫn lưu `price_snapshot.policy_values` như ERD.
 
 Ràng buộc chéo khi Giám đốc lưu (GD-01b): G ≤ khoảng đệm; M < X; K ≤ thời gian giữ cọc dự phòng; thời gian giữ ≥ K `[REPORT]` `tab:thamso`. Kiểm trên **bộ giá trị sau khi lưu** (khác mock vốn kiểm từng khóa một); nếu lưu nhiều khóa một lần thì kiểm tổng thể. Đổi tham số tạo bản ghi mới, không sửa bản cũ, ghi lưu vết trong cùng giao dịch.
 
 ## 11. Tiền
 
 - Mọi số tiền do máy chủ tính; client chỉ hiển thị. Báo giá (`/rental-orders/quote`) trả `priceListVersion` để giao diện phát hiện giá đổi (KH-06b); tạo đơn kèm `quoteId` hoặc phiên bản bảng giá đã xem, lệch thì 422 `[REPORT]`.
-- Công thức tiền thuê, phí trễ, phí bù năng lượng và phụ kiện chưa được báo cáo quy định chi tiết (Q-01, Q-02). Đặt trong `rental/pricing.policy.ts` dạng hàm thuần, có test theo bảng.
+- Công thức tiền thuê và phí trễ theo Q-01, Q-02 (FR-05, BR-P03); phí bù năng lượng và phụ kiện theo biểu công bố. Đặt trong `rental/pricing.policy.ts` dạng hàm thuần, có test theo bảng.
 - Số dư cọc lưu sẵn trên `deposit` phải bằng tổng `payment` tương ứng `[REPORT]`; kiểm trong test tích hợp sau mỗi lệnh tiền.

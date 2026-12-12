@@ -1,0 +1,72 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { PageQuery } from '../../platform/pagination';
+
+export const DOCUMENT_TYPES = ['REGISTRATION', 'TECHNICAL_INSPECTION', 'LIABILITY_INSURANCE'] as const;
+export const EXPIRING_TYPES: readonly string[] = ['TECHNICAL_INSPECTION', 'LIABILITY_INSURANCE'];
+const PLATE = /^[0-9A-Za-z][0-9A-Za-z .-]{4,13}$/;
+const VIN = /^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$/;
+
+export class VehicleDocumentView {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: DOCUMENT_TYPES }) docType!: string;
+  @ApiProperty() docNumber!: string;
+  @ApiProperty({ nullable: true, type: String }) issuedAt!: string | null;
+  @ApiProperty({ nullable: true, type: String }) validUntil!: string | null;
+}
+
+export class VehicleView {
+  @ApiProperty() id!: string;
+  @ApiProperty() plate!: string;
+  @ApiProperty() vin!: string;
+  @ApiProperty({ nullable: true, type: String }) color!: string | null;
+  @ApiProperty() modelId!: string;
+  @ApiProperty() modelName!: string;
+  @ApiProperty() branchId!: string;
+  @ApiProperty({ description: 'Trạng thái FSM; giao diện hiển thị nhãn tiếng Việt' }) status!: string;
+  @ApiProperty() odo!: number;
+  @ApiProperty() commissionedAt!: string;
+  @ApiProperty({ nullable: true, type: String }) retiredAt!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Ngày hết hạn sớm nhất của các giấy tờ có thời hạn' }) docsExpireAt!: string | null;
+  @ApiProperty({ type: [VehicleDocumentView] }) documents!: VehicleDocumentView[];
+  @ApiProperty() version!: number;
+  @ApiProperty() etag!: string;
+}
+
+export class VehiclePage {
+  @ApiProperty({ type: [VehicleView] }) items!: VehicleView[];
+  @ApiProperty() meta!: { total: number; page: number; pageSize: number };
+}
+
+export class ListVehiclesQuery extends PageQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) status?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() branchId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() modelId?: string;
+  @ApiPropertyOptional({ description: 'Tìm theo biển số' }) @IsOptional() @IsString() @MaxLength(20) q?: string;
+}
+
+export class CreateVehicleDto {
+  @ApiProperty() @IsUUID() modelId!: string;
+  @ApiProperty() @IsUUID() branchId!: string;
+  @ApiProperty() @IsString() @Matches(PLATE) plate!: string;
+  @ApiProperty({ description: 'Số khung 17 ký tự, bắt buộc theo ERD (vehicle.vin NOT NULL)' }) @IsString() @Matches(VIN) vin!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) color?: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) odo?: number;
+}
+
+export class UpdateVehicleDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(PLATE) plate?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(VIN) vin?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) color?: string;
+}
+
+export class AddDocumentDto {
+  @ApiProperty({ enum: DOCUMENT_TYPES }) @IsIn(DOCUMENT_TYPES) docType!: string;
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(60) docNumber!: string;
+  @ApiPropertyOptional({ description: 'YYYY-MM-DD' }) @IsOptional() @IsString() issuedAt?: string;
+  @ApiPropertyOptional({ description: 'YYYY-MM-DD; bắt buộc với đăng kiểm, BH TNDS; bỏ trống nghĩa là không có hạn' }) @IsOptional() @IsString() validUntil?: string;
+}
+
+export class RetireDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(5) @MaxLength(300) reason?: string;
+}

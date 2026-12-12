@@ -1,0 +1,22 @@
+--- a/schema.prisma
++++ b/schema.prisma
+@@ -1403,7 +1403,7 @@
+   object_key             String    @id @db.VarChar(500)
+   /// fileId trên API
+   id                     String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+-  /// mục đích tải lên (INSPECTION_PHOTO, SIGNATURE, INCIDENT_EVIDENCE, GARAGE_PHOTO, IDENTITY_DOCUMENT, VEHICLE_DOCUMENT, CONTRACT): quyết định quyền và bucket
++  /// mục đích tải lên (INSPECTION_PHOTO, SIGNATURE, INCIDENT_PHOTO, GARAGE_PHOTO, IDENTITY_DOCUMENT, VEHICLE_DOCUMENT, CONTRACT): quyết định quyền và bucket
+   purpose                String    @db.VarChar(30)
+   /// PENDING_UPLOAD / ATTACHED (CHECK trong SQL); đã xóa thì xem deleted_at
+   status                 String    @default("PENDING_UPLOAD") @db.VarChar(20)
+--- a/02_integrity_constraints.sql
++++ b/02_integrity_constraints.sql
+@@ -1379,7 +1379,7 @@
+   ADD CONSTRAINT ck_stored_file_size CHECK (size_bytes >= 0),
+   ADD CONSTRAINT ck_stored_file_status CHECK (status IN ('PENDING_UPLOAD', 'ATTACHED')),
+   ADD CONSTRAINT ck_stored_file_purpose CHECK (purpose IN (
+-      'INSPECTION_PHOTO', 'SIGNATURE', 'INCIDENT_EVIDENCE', 'GARAGE_PHOTO',
++      'INSPECTION_PHOTO', 'SIGNATURE', 'INCIDENT_PHOTO', 'GARAGE_PHOTO',
+       'IDENTITY_DOCUMENT', 'VEHICLE_DOCUMENT', 'CONTRACT')),
+   ADD CONSTRAINT ck_stored_file_checksum CHECK (checksum IS NOT NULL OR status = 'PENDING_UPLOAD');
+ 

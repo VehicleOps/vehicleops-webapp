@@ -1,0 +1,71 @@
+{
+  "name": "@vehicleops/backend",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "build:test-env": "prisma generate && tsc -p tsconfig.json --outDir dist-test",
+    "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:migrate": "prisma migrate deploy && node dist/scripts/install-queue.js",
+    "start": "node dist/src/main.js",
+    "openapi": "cross-env UPDATE_OPENAPI=1 vitest run test/contract.test.ts",
+    "start:test-env": "NODE_ENV=test ENABLE_TEST_SUPPORT=1 node dist-test/src/test-support/main.js",
+    "seed:dev": "node dist-test/src/test-support/seed-cli.js"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "@swc/core",
+      "argon2",
+      "esbuild"
+    ]
+  },
+  "dependencies": {
+    "@casl/ability": "^7.1.4",
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/jwt": "^11.0.2",
+    "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/swagger": "^11.4.8",
+    "@prisma/client": "^6.19.3",
+    "argon2": "^0.45.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "cookie-parser": "^1.4.7",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.41.0",
+    "pino": "^10.4.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@nestjs/testing": "^11.2.12",
+    "@swc/core": "^1.16.30",
+    "@testcontainers/postgresql": "^12.2.2",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "cross-env": "^10.1.0",
+    "eslint": "^10.17.0",
+    "prisma": "^6.19.3",
+    "supertest": "^7.3.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

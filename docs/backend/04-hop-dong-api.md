@@ -37,16 +37,16 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | POST | `/auth/password-reset`, `/auth/password-reset/confirm` | KH | PL | OK | 1 |
 | GET, PATCH | `/me` | Tất cả | PL | OK | 1 |
 | POST | `/me/password` | KH, nội bộ | PL | OK | 1 |
-| GET, POST | `/me/consents`; POST `/me/consents/{purpose}/withdraw` | KH | PL | OK | 2 |
+| GET, POST | `/me/consents`; POST `/me/consents/{purpose}/withdraw` | KH | PL | Đổi thân (C-79): mỗi mục đích là một văn bản điều khoản riêng, gửi `versionNo` theo mục đích | 2 |
 | GET, POST | `/customer-accounts` | TN (tìm theo `phone`, tạo tại quầy), HT (tìm `q`) | PL | OK | 5 |
 | POST | `/customer-accounts/{id}/identity-documents` | TN | PL | OK | 5 |
 | GET, POST | `/accounts`; GET, PATCH `/accounts/{id}` | HT | PL | OK | 2 |
 | POST | `/accounts/{id}/lock`, `/unlock` | HT | PL | OK | 2 |
 | POST, DELETE | `/accounts/{id}/role-assignments` | HT | PL | OK | 2 |
 | POST | `/accounts/{id}/password-reset` | HT | M, C-56 | Bổ sung | 2 |
-| GET, POST, PATCH | `/branches`, `/branches/{id}` | Công khai (đọc), HT (ghi), QT | PL, C-54, C-57 | OK (`GET /{id}` Bổ sung) | 2 |
+| GET, POST, PATCH | `/branches`, `/branches/{id}`; PUT `/branches/{id}/manager` | Công khai (đọc), HT (ghi), QT | PL, C-57, C-75 | Đổi (C-75): `manager` (một ROM hoặc `null`) thay `managers[]`; thêm lệnh thay ROM | 2 |
 | GET, POST | `/shifts` | QT, TN | PL | OK | 7 |
-| GET, POST | `/assignments`; POST `/assignments/{id}/complete` | QT, TN | PL | OK | 6 |
+| GET, POST | `/assignments`; POST `/assignments/{id}/complete` | QT, TN | PL | Đổi (C-77): bỏ `kind`, `dueAt`, `note`; POST `{ targetType, targetId, staffId }`; `id` là chuỗi ghép từ khóa ERD | 6 |
 | GET | `/assignable-users?role&branchId` | TN, QT | M, 19.12 | Bổ sung | 6 |
 
 ### 2.2. Phương tiện, bảng giá, khả dụng
@@ -54,15 +54,17 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | Phương thức | Đường dẫn | Ứng dụng | Nguồn | Trạng thái | Phase |
 |---|---|---|---|---|---|
 | GET | `/availability` | KH, TN (công khai) | PL | OK | 3 |
-| GET, POST, PATCH | `/vehicle-models`, `/vehicle-models/{id}` | Công khai (đọc), QT | PL | OK (`GET /{id}` Bổ sung) | 2 |
+| GET, POST, PATCH | `/vehicle-models`, `/vehicle-models/{id}` | Công khai (đọc), QT | PL | Đổi (C-80): thuộc tính theo ERD, thêm `requiredLicenseClass` (dẫn xuất) | 2 |
 | GET, POST, PATCH | `/price-lists` (`PATCH /price-lists/{id}`) | Công khai (đọc), QT | PL | OK | 2 |
+
+`hourlyRate` bắt buộc khi tạo bảng giá, kể cả giá đầu tiên trong `POST /vehicle-models` (D-32).
 | GET, POST, PATCH | `/vehicles`, `/vehicles/{id}` | QT, TN (đọc) | PL | OK | 2 |
 | POST | `/vehicles/{id}/activate` (V01), `/restore` (V14), `/retire` (V16), `/out-of-service` (V06) | QT, TN (V06) | PL | OK | 2 (V06 ở 5) |
 | GET, POST | `/vehicles/{id}/documents` | QT | PL | OK | 2 |
 | GET | `/vehicles/{id}/timeline` | TN, QT | PL | OK | 7 |
 | PATCH | `/vehicles/{id}/readings` | TN | PL | OK | 5 |
 | GET | `/vehicles/schedule` | QT | PL | OK | 7 |
-| POST | `/vehicles/{id}/maintenance-deferral` | QT | M, 19.16 | Bổ sung | 6 |
+| — | ~~`/vehicles/{id}/maintenance-deferral`~~ | QT | M, 19.16 | Bỏ (C-82): hẹn ngày là `POST /maintenance-orders` có `scheduledStartAt` (lệnh `OPEN` kèm giữ lịch bảo dưỡng) | 6 |
 
 ### 2.3. Đơn thuê
 
@@ -76,7 +78,7 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | GET | `/rental-orders/{id}/cancellation-quote` | KH, TN | PL | OK | 3 |
 | POST | `/rental-orders/{id}/approve` (202, R03), `/reject` (R04) | QT | PL | OK | 3 |
 | POST | `/rental-orders/{id}/cancel` (R05) | KH, TN, QT | PL | OK | 3 |
-| POST | `/rental-orders/{id}/extend` (202, R08) | KH, TN | PL | OK; thân phụ thuộc ERD-05 | 3 |
+| POST | `/rental-orders/{id}/extend` (202, R08) | KH, TN | PL | OK | 3 |
 | POST | `/rental-orders/{id}/return` (R10, R11, V05) | TN | PL | OK | 5 |
 | POST | `/rental-orders/{id}/reviews` | KH | PL | OK | 7 |
 | GET | `/rental-orders/{id}/handover-readiness` | TN | PL | OK | 5 |
@@ -100,9 +102,9 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | POST | `/inspections/{id}/confirm-with-objection` (K07), `/request-revision` (K03) | QT | PL | OK | 5 |
 | GET | `/inspections/{id}/diff` | KH, TN, QT | PL | OK | 5 |
 | POST | `/vehicles/{id}/send-to-cleaning` (V07), `/send-to-maintenance` (V08 + M01) | TN, QT | PL | OK | 5 |
-| GET, PUT | `/vehicles/{id}/cleaning-checklist` | TN | PL (PUT), M (GET) | OK | 5 |
+| — | ~~`/vehicles/{id}/cleaning-checklist`~~ | TN | PL, M | Bỏ (C-82): danh sách vệ sinh chỉ giữ trên thiết bị, kết quả là C1 | 5 |
 | GET | `/vehicles/{id}/readiness-checks` | TN | M, 19.11 | Bổ sung | 5 |
-| POST | `/vehicles/{id}/readiness-checks` (V09, V10, V13) | TN | PL, 19.11 | OK | 5 |
+| POST | `/vehicles/{id}/readiness-checks` (V09, V10, V13) | TN | PL, 19.11 | Đổi (C-81): gửi đủ `c1` đến `c6`; giá trị C2, C4–C6 trái dữ liệu thì 422 | 5 |
 
 ### 2.5. Sự cố, vi phạm, bảo dưỡng
 
@@ -132,7 +134,7 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | POST | `/payments/cash` | TN | PL | OK | 4 |
 | GET | `/deposits`, `/deposits/{id}` | QT | PL (danh sách), M (chi tiết) | OK | 4 |
 | POST | `/deposits/{id}/write-off` (D15) | QT | PL | OK | 4 |
-| POST | `/deposits/{id}/reminders` | QT | M, 19.16 | Bổ sung | 7 |
+| POST | `/deposits/{id}/reminders` | QT | M, 19.16 | OK; lưu là `notification` gửi khách có `ref_type = 'Deposit'` (ERD), hình dạng không đổi | 7 |
 | GET | `/me/deductions` | KH | PL | Chưa dùng | 7 |
 
 ### 2.7. Bàn giao ca
@@ -153,11 +155,13 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | GET | `/reports/operations?compareTo`, `/reports/service-reviews` | QT, GD | PL | OK | 7 |
 | GET | `/notifications`; POST `/notifications/{id}/read`, `/unread`, `/read-all` | Tất cả | PL | OK | 7 |
 | GET | `/events/stream` | Tất cả | PL, C-64 | OK | 7 |
-| GET | `/demand-forecasts?branchId&days` | QT | PL, 19.18 | OK; dạng phụ thuộc ERD-03 | 7 |
+| GET | `/demand-forecasts?branchId&days` | QT | PL, 19.18 | OK; giữ dạng hiện có, cộng các dòng mức loại xe (ERD-03 đã xử lý) | 7 |
 | POST | `/internal/ml/demand-forecasts`, `/internal/ml/risk-scores` | `ml` | PL | Chưa dùng (chỉ dịch vụ nội bộ) | 7 |
 | GET | `/policy-parameters` (`group=AI`), GET, PUT `/policy-parameters/{key}` | Tất cả đọc theo vai trò, GD ghi | PL, 19.9 | OK | 2 |
-| GET, POST | `/terms-versions`; GET, PUT `/terms-versions/{id}`; POST `/{id}/publish` | GD, công khai đọc | PL, C-44 (19.24) | OK | 2 |
-| GET | `/terms-versions/current` | KH (chưa đăng nhập) | M, C-68 | Bổ sung | 1 |
+
+Khóa theo SQL của nhóm (D-31): `COMPLAINT_WINDOW_DAYS` (K, ngày), `HANDOVER_ACK_MINUTES` (T, phút); các khóa khác giữ ký hiệu.
+| GET, POST | `/terms-versions`; GET, PUT `/terms-versions/{id}`; POST `/{id}/publish` | GD, công khai đọc | PL, C-44 (19.24), C-79 | Đổi (C-79): `kind` gồm `RENTAL_TERMS` và bốn mục đích; `versionNo` số nguyên; `id` = `{policyId}:{versionNo}` | 2 |
+| GET | `/terms-versions/current` | KH (chưa đăng nhập) | M, C-68, C-79 | Bổ sung; thêm `consentDocuments[]` (C-79) | 1 |
 | GET | `/integrations`; GET, PUT `/integrations/{provider}`; POST `/{provider}/test` | HT | PL, 19.9 | OK (`GET /integrations` Bổ sung) | 7 |
 | GET | `/audit-events` | HT, GD, QT | PL, C-55 | OK | 2 |
 
@@ -185,7 +189,7 @@ Nếu client gửi `If-Match` ở các lệnh miễn thì máy chủ vẫn kiể
 
 ### 3.3. `Idempotency-Key`
 
-Bắt buộc: `POST /rental-orders`, `POST /rental-orders/{id}/extend` (khi NVVH gọi), `POST /payments`, `POST /payments/cash`, `POST /incidents`, mọi lệnh ghi do Phân hệ Tác nghiệp gửi qua hàng đợi (`PUT /inspections/*`), `POST /inspections/{id}/confirm`, `POST /shift-handovers/{id}/acknowledge` `[REPORT]`, `[SOURCE]`. Tùy chọn ở các lệnh khác; nếu có thì máy chủ tôn trọng.
+Bắt buộc: `POST /rental-orders`, `POST /rental-orders/{id}/extend` (khi NVVH gọi), `POST /payments`, `POST /payments/cash`, `POST /incidents`, mọi lệnh ghi do Phân hệ Tác nghiệp gửi qua hàng đợi (`PUT /inspections/*`), `POST /inspections/{id}/confirm`, `POST /shift-handovers/{id}/acknowledge` `[REPORT]`, `[SOURCE]`. Tùy chọn ở các lệnh khác; nếu có thì máy chủ tôn trọng. Khóa dài tối đa 100 ký tự (cột `idempotency_record.key`).
 
 ### 3.4. Bộ nhớ đệm và đăng xuất
 
@@ -213,14 +217,16 @@ Mã `code` cấp trên cùng (đúng như mock đang trả, `[SOURCE]`):
 | 401 | `UNAUTHENTICATED` | Thiếu token, hết hạn, sai `aud` |
 | 403 | `FORBIDDEN`, `ACCOUNT_LOCKED` | Sai vai trò, ngoài phạm vi, tách biệt nhiệm vụ; tài khoản khóa |
 | 404 | `NOT_FOUND` | Không tồn tại |
-| 409 | `INVALID_TRANSITION`, `SCHEDULE_CONFLICT`, `ACCOUNT_ALREADY_EXISTS`, `MODEL_ALREADY_EXISTS`, `PLATE_ALREADY_EXISTS`, `ALREADY_REVIEWED`, `NO_VEHICLE_AVAILABLE` | Trạng thái không có lệnh; trùng lịch; trùng |
+| 409 | `INVALID_TRANSITION`, `SCHEDULE_CONFLICT`, `ACCOUNT_ALREADY_EXISTS`, `MODEL_ALREADY_EXISTS`, `PLATE_ALREADY_EXISTS`, `VIN_ALREADY_EXISTS`, `ALREADY_REVIEWED`, `NO_VEHICLE_AVAILABLE` | Trạng thái không có lệnh; trùng lịch; trùng |
 | 412 | `VERSION_CONFLICT` | `If-Match` lệch |
 | 422 | `GUARD_FAILED`, `IDEMPOTENCY_KEY_REUSED` | Điều kiện nghiệp vụ chưa thỏa; cùng khóa khác thân `[REPORT]` |
 | 428 | `PRECONDITION_REQUIRED` | Thiếu `If-Match` |
 | 429 | `RATE_LIMITED` + `Retry-After` | Đăng nhập, đăng ký, tìm xe công khai, đặt lại mật khẩu |
 | 5xx | `INTERNAL` | Lỗi nội bộ hoặc dịch vụ ngoài |
 
-Mã chi tiết trong `errors[].code` (danh mục hiện có ở mock, phải giữ): `REQUIRED`, `INVALID_FORMAT`, `INVALID_VALUE`, `INVALID_DATE`, `INVALID_URL`, `TOO_SHORT`, `TOO_LONG`, `TOO_MANY`, `TOO_COMMON`, `OUT_OF_RANGE`, `LESS_THAN_PREVIOUS`, `MUST_NOT_BE_PAST`, `MUST_BE_FUTURE`, `IN_PAST`, `BEFORE_FROM`, `BEFORE_PICKUP`, `BEFORE_CURRENT_RETURN`, `DEPOSIT_NOT_HELD`, `DEPOSIT_HELD`, `DEPOSIT_ALREADY_SETTLED`, `CONTRACT_NOT_ACCEPTED`, `CONTRACT_ACCEPTED`, `RENTER_DOCUMENTS_INVALID`, `RENTER_DOCUMENTS_VALID`, `VEHICLE_DOCUMENTS_INVALID`, `DOCUMENT_EXPIRED`, `INSPECTION_INCOMPLETE`, `INSPECTION_RECORDED`, `INSPECTION_NOT_COMPARED`, `HANDOVER_INSPECTION_MISSING`, `HANDOVER_REPORT_REQUIRED`, `READINESS_CHECK_FAILED`, `ROM_APPROVAL_REQUIRED`, `NOT_ASSIGNED`, `ASSIGNEE_NOT_ELIGIBLE`, `NOT_ELIGIBLE`, `NOT_EDITABLE`, `CONFLICT_OF_DUTY`, `ROLE_NOT_ASSIGNED`, `NOT_ALLOWED_FOR_ROLE`, `IT_ADMIN_CANNOT_COMBINE`, `ROLE_COMBINATION_NOT_ALLOWED`, `CANNOT_LOCK_SELF`, `CANNOT_CHANGE_SELF`, `DEBT_WITHIN_HOLD_PERIOD`, `PENDING_INCIDENTS`, `OUTSTANDING_DEBT`, `NO_OUTSTANDING_DEBT`, `AMOUNT_MISMATCH`, `AMOUNT_INCREASE_NOT_ALLOWED`, `CROSS_CONSTRAINT`, `CURRENT_PASSWORD_INCORRECT`, `TERMS_VERSION_OUTDATED`, `ACTIVE_ORDERS_EXIST`, `ORDER_NOT_ACTIVE`, `ORDER_OVERDUE`, `ORDER_NOT_RETURNED`, `DISPUTE_WINDOW_EXPIRED`, `NO_EMAIL`, `INVALID_OR_EXPIRED`, `UNKNOWN_FILE`, `UNSUPPORTED`, `WRONG_KIND`, `DIFFERENT_TYPE`.
+Mã mới theo mục 7: `BRANCH_MANAGER_EXISTS`, `ALREADY_ASSIGNED`, `READINESS_CHECK_MISMATCH`.
+
+Mã chi tiết trong `errors[].code` (danh mục hiện có ở mock, phải giữ): `REQUIRED`, `INVALID_FORMAT`, `INVALID_VALUE`, `INVALID_DATE`, `INVALID_URL`, `TOO_SHORT`, `TOO_LONG`, `TOO_MANY`, `TOO_COMMON`, `OUT_OF_RANGE`, `LESS_THAN_PREVIOUS`, `MUST_NOT_BE_PAST`, `MUST_BE_FUTURE`, `IN_PAST`, `BEFORE_FROM`, `BEFORE_PICKUP`, `BEFORE_CURRENT_RETURN`, `DEPOSIT_NOT_HELD`, `DEPOSIT_HELD`, `DEPOSIT_ALREADY_SETTLED`, `CONTRACT_NOT_ACCEPTED`, `CONTRACT_ACCEPTED`, `RENTER_DOCUMENTS_INVALID`, `RENTER_DOCUMENTS_VALID`, `VEHICLE_DOCUMENTS_INVALID`, `DOCUMENT_EXPIRED`, `INSPECTION_INCOMPLETE`, `INSPECTION_RECORDED`, `INSPECTION_NOT_COMPARED`, `HANDOVER_INSPECTION_MISSING`, `HANDOVER_REPORT_REQUIRED`, `READINESS_CHECK_FAILED`, `ROM_APPROVAL_REQUIRED`, `NOT_ASSIGNED`, `ASSIGNEE_NOT_ELIGIBLE`, `NOT_ELIGIBLE`, `NOT_EDITABLE`, `CONFLICT_OF_DUTY`, `ROLE_NOT_ASSIGNED`, `NOT_ALLOWED_FOR_ROLE`, `IT_ADMIN_CANNOT_COMBINE`, `ROLE_COMBINATION_NOT_ALLOWED`, `CANNOT_LOCK_SELF`, `CANNOT_CHANGE_SELF`, `DEBT_WITHIN_HOLD_PERIOD`, `PENDING_INCIDENTS`, `OUTSTANDING_DEBT`, `NO_OUTSTANDING_DEBT`, `AMOUNT_MISMATCH`, `AMOUNT_INCREASE_NOT_ALLOWED`, `CROSS_CONSTRAINT`, `BRANCH_WITHOUT_MANAGER`, `CURRENT_PASSWORD_INCORRECT`, `TERMS_VERSION_OUTDATED`, `ACTIVE_ORDERS_EXIST`, `ORDER_NOT_ACTIVE`, `ORDER_OVERDUE`, `ORDER_NOT_RETURNED`, `DISPUTE_WINDOW_EXPIRED`, `NO_EMAIL`, `INVALID_OR_EXPIRED`, `UNKNOWN_FILE`, `UNSUPPORTED`, `WRONG_KIND`, `DIFFERENT_TYPE`.
 
 Danh mục phải khớp `frontend/packages/domain/src/errors.ts`. Mã mới thêm ở back-end phải thêm nhãn ở đó trong cùng PR. Tách biệt nhiệm vụ: HTTP 403 `FORBIDDEN` với `errors[].code = CONFLICT_OF_DUTY`; GET bản ghi báo trước qua `blockedActions`.
 
@@ -250,3 +256,21 @@ Xem ADR-06 ở [09](09-quyet-dinh-va-van-de-mo.md). Tóm tắt:
 5. Front-end sinh kiểu bằng `openapi-typescript` vào `packages/api-client/src/generated.ts`, thay dần kiểu viết tay (xem [07](07-kiem-thu-va-tich-hop-frontend.md)).
 
 Swagger UI chỉ bật ở môi trường phát triển `[REPORT]`.
+
+## 7. Thay đổi hợp đồng theo ERD (nhóm duyệt 11/12/2026, 23:14)
+
+Nhóm quyết định lược đồ theo ERD và chỉnh API, báo cáo khi cần. Các thay đổi dưới đây là hợp đồng mới; ghi ở `docs/uiux/lich-su-thong-nhat.md` mục 19.34 (C-74 đến C-82) để front-end và mock cập nhật. Báo cáo đã sửa phần liên quan ngày 11/12/2026.
+
+| Mã | ERD | Thay đổi | Trước | Báo cáo |
+|---|---|---|---|---|
+| C-74 | ERD-15 | Mọi `id` của thực thể mạnh là UUID; bỏ mã dạng `DT-…`, `SC-…`, `XE-…`, `CN-…`. Biên bản và sự cố ghi ngoại tuyến: thiết bị sinh UUID, gửi trong thân lệnh tạo. `staffCode` (`NV-0001`) giữ | Mã nghiệp vụ `text` (D-03) | Chương 5 "Định danh" |
+| C-75 | ERD-08 | `GET /branches*` trả `manager` (`{ id, staffCode, fullName }` hoặc `null`); `PUT /branches/{id}/manager { staffId }` thay ROM trong một giao dịch; gán `ROM` thứ hai cho cùng chi nhánh qua `role-assignments` trả 422 `BRANCH_MANAGER_EXISTS`; mở hoạt động khi chưa có ROM trả 422 `BRANCH_WITHOUT_MANAGER` | `managers[]`, nhiều ROM | Chương 4 (UC-27), Phụ lục API và `tab:rangbuoc-csdl` |
+| C-76 | ERD-09 | `riskScore` và tham số θ theo phần trăm 0–100 (θ mặc định 30, miền 10–90) | 0–1 (0,30) | `tab:thamso`, TC-ORD-001 đến 003, 025, 031, 032 |
+| C-77 | ERD-10 | `POST /assignments { targetType: INCIDENT \| SHIFT_HANDOVER, targetId, staffId }`; mỗi cặp (nhân viên, việc) một lần, lặp lại trả 409 `ALREADY_ASSIGNED`; bỏ `kind`, `dueAt`, `note`; `id` = `{targetType}:{targetId}:{staffId}`; phân công lệnh bảo dưỡng qua `POST /maintenance-orders/{id}/assign` | `kind`, `dueAt`, `note`, `id` riêng | Phụ lục API |
+| C-78 | ERD-12 | `type` của biên bản là `PICKUP`, `RETURN`; trường đơn `handoverInspectionId` đổi tên `pickupInspectionId` | `HANDOVER` | Không có trong báo cáo |
+| C-79 | ERD-13 | Mỗi mục đích xử lý dữ liệu là một văn bản (`Policy`, `policyType` = mục đích) có phiên bản riêng, như UC-31. Chi tiết: (1) `TermsVersion` có `kind` ∈ {`RENTAL_TERMS`, `SERVICE_PROCESSING`, `IDENTITY_DOCUMENTS`, `MARKETING`, `AI_PERSONALIZATION`}, `versionNo` (số nguyên, tăng 1 theo từng văn bản) thay `version` dạng chuỗi, `id` = `{policyId}:{versionNo}` vì PolicyVersion là thực thể yếu (cần nhóm xác nhận); `POST /terms-versions` nhận đủ năm `kind`. (2) `GET /terms-versions/current` giữ nguyên các trường của bản `RENTAL_TERMS` hiện hành và thêm `consentDocuments[]`: mỗi phần tử là một `TermsVersion` (cùng schema, `kind` là mục đích) kèm `required`, `title`, `content`. (3) `POST /auth/register` nhận `consents: [{ purpose, versionNo }]`; `POST /me/consents { items: [{ purpose, versionNo }] }`; `versionNo` không phải bản hiện hành của mục đích đó trả 422 `TERMS_VERSION_OUTDATED`, `target` = `consents[i].versionNo` (hoặc `items[i].versionNo`); thiếu mục đích bắt buộc trả 400 `REQUIRED`. (4) `GET /me/consents` trả mỗi mục `{ purpose, title, required, accepted, versionNo, currentVersionNo, acceptedAt, withdrawnAt, needsReaccept }`; bỏ `meta.currentTermsVersion`, giữ `meta.requiresAction`. (5) Bản hiện hành của một văn bản là bản đã công bố mới nhất có `effectiveFrom` không muộn hơn hôm nay (không dựa vào cột trạng thái, xem ERD-19). (6) Hợp đồng thuê tham chiếu phiên bản `RENTAL_TERMS`. Dữ liệu seed phải có ít nhất một bản đã công bố cho mỗi mục đích bắt buộc | Một `termsVersion` dạng chuỗi cho mọi mục đích | Báo cáo đã đúng (UC-31) |
+| C-80 | ERD-16 | Mẫu xe: `brand`, `modelName`, `modelYear`, `vehicleType` (`MOPED`, `MOTORCYCLE`, `CAR`), `energySource` (`GASOLINE`, `ELECTRIC`), `seatingCapacity`, `engineCc` (xe xăng) hoặc `motorPowerKw` (xe điện); đọc thêm `requiredLicenseClass` (`NONE`, `A1`, `A`, `B`). Bỏ `name`, `type` (`XE_MAY`…), `seats`, `fuel`, `transmission`. `/availability` lọc theo `vehicleType`, `energySource` | Tập mã 12.3a | Báo cáo đã đúng (BR-L02, L03, L05) |
+| C-81 | ERD-07 | `POST /vehicles/{id}/readiness-checks` gửi đủ `c1` đến `c6` (NVVH xác nhận cả sáu; `GET` điền sẵn C2, C4–C6 từ dữ liệu); giá trị gửi trái dữ liệu trả 422 `READINESS_CHECK_MISMATCH` với `errors[].target` | Chỉ gửi C1, C3 | Không đổi |
+| C-82 | ERD-14 | Bỏ `PUT/GET /vehicles/{id}/cleaning-checklist` (danh sách vệ sinh chỉ giữ trên thiết bị, kết quả là C1); bỏ `/vehicles/{id}/maintenance-deferral`, hẹn ngày bảo dưỡng là `POST /maintenance-orders { …, scheduledStartAt }`; nhắc nợ giữ đường dẫn, lưu là thông báo | Bảng riêng | Phụ lục API (bỏ dòng `cleaning-checklist`), Chương 5 (kiến trúc ngoại tuyến) |
+
+Không đổi hợp đồng: tiền vẫn là số nguyên đồng (CSDL `numeric(14,2)`, ERD-18); mã vai trò trên API giữ `GIAM_DOC`, `ROM`, `NVVH`, `IT_ADMIN` (CSDL theo ERD `DIRECTOR`, `BRANCH_MANAGER`, ánh xạ một chỗ, ERD-20); ETag giữ cột `version` kỹ thuật (ERD-17, chờ nhóm).

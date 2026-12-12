@@ -1,0 +1,1465 @@
+######## 1. Phân quyền & khách hàng
+[X] Role
+[X] Permission
+[X] RoleAssignment
+[X] Branch
+[X] StaffAccount
+[X] PolicyVersion
+[X] Policy
+[X] Account
+[X] CustomerAccount
+[X] IdentityDocument
+[X] RentalOrder
+[X] ConsentRecord
+[R] có quyền
+[R] theo vai trò
+[R] nhận vai trò
+[R] tại chi nhánh
+[R] thuộc chi nhánh gốc
+[R] có phiên bản
+[R] biên soạn
+[R] chụp
+[R] sở hữu
+[R] lưu hồ sơ
+[R] áp dụng
+[R] đồng ý
+[E] d
+[E] name
+[E] id
+[E] scope
+[E] object_type
+[E] id
+[E] action
+[E] revoked_at
+[E] assigned_at
+[E] id
+[E] is_active
+[E] id
+[E] name
+[E] address
+[E] phone
+[E] content
+[E] created_at
+[E] effective_from
+[E] change_note
+[E] version_no
+[E] status
+[E] published_at
+[E] id
+[E] title
+[E] policy_type
+[E] email
+[E] address
+[E] date_of_birth
+[E] id
+[E] created_at
+[E] status
+[E] phone
+[E] full_name
+[E] password_hash
+[E] sex
+[E] expiry_date
+[E] issue_place
+[E] issue_date
+[E] id
+[E] license_class
+[E] issuing_country
+[E] doc_number_enc
+[E] captured_at
+[E] object_key
+[E] doc_type
+[E] id
+[E] withdrawn_at
+[E] id
+[E] granted_at
+[E] staff_code
+[X] M
+[X] N
+[X] 1
+[X] N
+[X] 1
+[X] N
+[X] N
+[X] 1
+[X] N
+[X] 1
+[X] N
+[X] 1
+[X] N
+[X] 1
+[X] 1
+[X] N
+[X] 1
+[X] N
+[X] N
+[X] M
+[X] 1
+[X] 1
+[X] N
+[X] N
+[X] ⊂
+[X] ⊂
+[T] Kiểu thực thể RentalOrder được trình bày chi tiết ở hình Đơn thuê
+[T] Ràng buộc nghiệp vụ
+• Role.scope ∈ {SYSTEM, BRANCH}. Vai trò cấp hệ thống (Giám đốc (DIRECTOR), IT Admin) không gắn Branch; vai trò cấp chi nhánh (vd. BRANCH_MANAGER – ROM) bắt buộc gắn đúng 1 Branch. Giám đốc và ROM là hai vai trò riêng; một StaffAccount có thể được gán cả hai (BR-S38).
+• Mỗi bộ (StaffAccount, Role, Branch) có tối đa 1 RoleAssignment còn hiệu lực (revoked_at trống), kể cả khi Branch rỗng (vai trò cấp hệ thống).
+• StaffAccount có thể chưa có chi nhánh gốc (nhân sự trụ sở khi chưa tồn tại chi nhánh nào hoặc làm việc toàn hệ thống); nếu có thì Branch đó phải tồn tại.
+• staff_code (mã nhân viên) là khóa ứng viên của StaffAccount: bắt buộc và duy nhất (FR-18).
+• Mỗi Branch đang hoạt động (is_active = true) phải có đúng 1 RoleAssignment còn hiệu lực với vai trò BRANCH_MANAGER tại chi nhánh đó (kiểm tra trễ để cho phép tạo Branch trước rồi gán quản lý sau).
+• Chỉ StaffAccount có RoleAssignment còn hiệu lực với vai trò Giám đốc (DIRECTOR) mới được tạo Policy, biên soạn PolicyVersion và chuyển PolicyVersion sang published; việc công bố được lưu vết tại AuditEvent.
+• PolicyVersion đã published là bất biến: không được sửa nội dung, chỉ được chuyển sang archived khi có phiên bản mới; không được xóa bản ghi published hoặc archived; version_no của phiên bản mới = giá trị lớn nhất hiện có của Policy đó + 1.
+• Quan hệ áp dụng chỉ trỏ tới PolicyVersion có status = published.
+• Thời điểm tự động xóa ảnh giấy tờ của IdentityDocument = thời điểm tất toán (settled_at) muộn nhất trong các RentalOrder có lưu hồ sơ giấy tờ đó + thời hạn lưu giữ trong Chính sách lưu trữ dữ liệu đang hiệu lực (tối đa 03 năm, BR-P13); nếu còn khiếu nại hoặc tranh chấp chưa giải quyết liên quan các đơn đó thì giữ đến khi giải quyết xong. Chỉ xóa tệp ảnh, bản ghi lưu vết được giữ (không lưu thuộc tính trên từng IdentityDocument).
+######## Mapping của 1. Phân quyền & khách hàng 
+[T] Account
+[X] id
+[X] email
+[X] phone
+[X] password_hash
+[X] full_name
+[X] date_of_birth
+[X] sex
+[X] address
+[X] status
+[X] created_at
+[T] StaffAccount
+[X] account_id
+[X] home_branch_id
+[X] staff_code
+[T] CustomerAccount
+[X] account_id
+[T] Branch
+[X] id
+[X] name
+[X] address
+[X] phone
+[X] is_active
+[T] Role
+[X] id
+[X] name
+[X] scope
+[T] Permission
+[X] id
+[X] object_type
+[X] action
+[T] RolePermission
+[X] role_id
+[X] permission_id
+[T] RoleAssignment
+[X] id
+[X] staff_id
+[X] role_id
+[X] branch_id
+[X] assigned_at
+[X] revoked_at
+[T] Policy
+[X] id
+[X] title
+[X] policy_type
+[T] PolicyVersion
+[X] policy_id
+[X] version_no
+[X] content
+[X] change_note
+[X] status
+[X] created_at
+[X] effective_from
+[X] published_at
+[X] author_staff_id
+[T] ConsentRecord
+[X] id
+[X] customer_id
+[X] policy_id
+[X] version_no
+[X] granted_at
+[X] withdrawn_at
+[T] IdentityDocument
+[X] id
+[X] customer_id
+[X] captured_by_staff_id
+[X] doc_type
+[X] doc_number_enc
+[X] issuing_country
+[X] issue_date
+[X] issue_place
+[X] expiry_date
+[X] license_class
+[X] object_key
+[X] captured_at
+[T] RentalOrderDocument
+[X] rental_order_id
+[X] identity_document_id
+[T] RentalOrder (xem hình Đơn thuê)
+[X] id
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. Account phân rã disjoint, total → mỗi Account.id xuất hiện ở đúng một trong StaffAccount / CustomerAccount (trigger kiểm tra, DEFERRABLE).
+2. Role: CHECK (scope IN ('SYSTEM','BRANCH')). RoleAssignment: UNIQUE NULLS NOT DISTINCT (staff_id, role_id, branch_id) WHERE revoked_at IS NULL (partial unique index, PostgreSQL 15+) – chặn trùng cả khi branch_id IS NULL; trigger: branch_id IS NULL khi Role.scope = 'SYSTEM', branch_id IS NOT NULL khi Role.scope = 'BRANCH'; CHECK (revoked_at IS NULL OR revoked_at >= assigned_at).
+3. StaffAccount.home_branch_id cho phép NULL (nhân sự trụ sở / toàn hệ thống); nếu NOT NULL thì tham chiếu Branch hợp lệ (FK). StaffAccount.staff_code (mã nhân viên, FR-18) là khóa ứng viên → UNIQUE NOT NULL.
+4. Branch: trigger DEFERRABLE INITIALLY DEFERRED bảo đảm mỗi Branch có is_active = TRUE có đúng 1 RoleAssignment còn hiệu lực với Role 'BRANCH_MANAGER' tại chi nhánh đó.
+5. PolicyVersion: thực thể yếu, PK = (policy_id, version_no), FK policy_id → Policy ON DELETE RESTRICT; CHECK (status IN ('draft','published','archived')); CHECK (status <> 'published' OR published_at IS NOT NULL); version_no mới = MAX(version_no) + 1 theo policy_id (trigger).
+6. PolicyVersion bất biến sau công bố: trigger chặn UPDATE khi OLD.status = 'published' (trừ chuyển sang 'archived'); chặn DELETE bản ghi 'published'/'archived'.
+7. Chỉ StaffAccount có RoleAssignment còn hiệu lực với Role Giám đốc (DIRECTOR) mới được tạo Policy, làm author_staff_id hoặc chuyển status sang 'published' (trigger); việc công bố được lưu vết tại AuditEvent.
+8. ConsentRecord: FK (policy_id, version_no) → PolicyVersion; phiên bản được tham chiếu phải có status = 'published' (trigger); CHECK (withdrawn_at IS NULL OR withdrawn_at >= granted_at).
+9. IdentityDocument: CHECK (expiry_date IS NULL OR issue_date IS NULL OR expiry_date > issue_date). Thời điểm xóa ảnh giấy tờ không lưu thành cột – tính khi truy vấn = MAX(RentalOrder.settled_at) của các đơn qua RentalOrderDocument + thời hạn lưu giữ của Chính sách lưu trữ dữ liệu đang hiệu lực (BR-P13); nếu còn Complaint chưa giải quyết (decided_at IS NULL) thuộc các đơn đó thì hoãn đến khi giải quyết xong. Khi xóa chỉ xóa tệp ảnh trong kho đối tượng (object_key), bản ghi lưu vết được giữ (NFR-03).
+10. RentalOrderDocument ánh xạ mối kết hợp M:N lưu hồ sơ; RentalOrder chi tiết ở hình Đơn thuê.
+Khóa ngoại cho phép NULL (tham gia không toàn phần): StaffAccount.home_branch_id, RoleAssignment.branch_id; các khóa ngoại còn lại NOT NULL. Mọi mũi tên FK → PK vẽ nét liền.
+######## 2. Phương tiện & bảng giá
+[X] VehicleDocument
+[X] Vehicle
+[X] Branch
+[X] VehicleModel
+[X] DepositRate
+[X] PriceList
+[R] có giấy tờ
+[R] quản lý
+[R] thuộc mẫu
+[R] quy định cọc
+[R] niêm yết
+[E] id
+[E] object_key
+[E] doc_type
+[E] valid_until
+[E] doc_number
+[E] issued_at
+[E] commissioned_at
+[E] id
+[E] vin
+[E] plate_number
+[E] status
+[E] color
+[E] last_maintenance_at
+[E] odometer
+[E] retired_at
+[E] last_maintenance_odo
+[E] id
+[E] motor_power_kw
+[E] id
+[E] brand
+[E] engine_cc
+[E] model_name
+[E] seating_capacity
+[E] required_license_class
+[E] model_year
+[E] energy_source
+[E] vehicle_type
+[E] id
+[E] effective_from
+[E] effective_to
+[E] amount
+[E] effective_to
+[E] id
+[E] effective_from
+[E] daily_rate
+[E] hourly_rate
+[X] 1
+[X] N
+[X] 1
+[X] N
+[X] N
+[X] 1
+[X] 1
+[X] N
+[X] 1
+[X] N
+[T] Kiểu thực thể Branch được trình bày chi tiết ở hình Phân quyền và khách hàng
+[T] Ràng buộc nghiệp vụ
+• vin, plate_number là khóa ứng viên (duy nhất).
+• required_license_class là thuộc tính dẫn xuất (không lưu trữ), xác định tự động từ (vehicle_type, seating_capacity, engine_cc, motor_power_kw) theo Điều 57 Luật Trật tự, an toàn giao thông đường bộ 2024:
+ – xe gắn máy (engine_cc ≤ 50 hoặc motor_power_kw ≤ 4) → NONE (không yêu cầu GPLX; khách phải đủ 16 tuổi);
+ – mô tô hai bánh có 50 125 hoặc motor_power_kw > 11 → A;
+ – ô tô chở người đến 8 chỗ (không kể chỗ của người lái) → B.
+ VehicleModel không thuộc các nhóm trên không được đưa vào cho thuê.
+• Khách chỉ được thuê khi hạng GPLX (IdentityDocument.license_class) bao hàm hạng yêu cầu: A1 ← {A1, A, B1}; A ← {A}; B ← {B, C1, C, D1, D2, D}; GPLX cấp trước 01/01/2025 được quy đổi theo Điều 89 (vd. A2 → A, B2 → B). Không so sánh kiểu "cao hơn" vì hạng B không bao gồm mô tô.
+• engine_cc / motor_power_kw có giá trị tùy theo energy_source.
+• Mỗi VehicleModel tại một thời điểm có tối đa 1 PriceList và 1 DepositRate hiệu lực (khoảng effective_from–effective_to không chồng nhau; effective_to trống = đang áp dụng). Giá và mức cọc áp dụng chung cho mọi chi nhánh.
+• Vehicle chỉ sẵn sàng cho thuê khi đủ giấy tờ còn hạn (valid_until).
+• last_maintenance_at, last_maintenance_odo dẫn xuất từ MaintenanceOrder hoàn thành gần nhất (hình Sự cố và bảo dưỡng).
+• quản lý: chi nhánh quản lý của Vehicle chỉ thay đổi khi (a) xe được nhận lại tại chi nhánh trả khác chi nhánh nhận của đơn one-way (BR-S30), hoặc (b) ROM đổi chi nhánh quản lý cho xe đang AVAILABLE và không có lịch giữ (VehicleScheduleHold) hiệu lực trong tương lai; mọi thay đổi được lưu vết trong AuditEvent.
+######## Mapping của 2. Phương tiện & bảng giá
+[T] Branch (xem hình Phân quyền và khách hàng)
+[X] id
+[T] VehicleModel
+[X] id
+[X] brand
+[X] model_name
+[X] model_year
+[X] vehicle_type
+[X] energy_source
+[X] seating_capacity
+[X] engine_cc
+[X] motor_power_kw
+[T] Vehicle
+[X] id
+[X] vin
+[X] plate_number
+[X] color
+[X] status
+[X] odometer
+[X] commissioned_at
+[X] retired_at
+[X] managing_branch_id
+[X] model_id
+[T] VehicleDocument
+[X] id
+[X] vehicle_id
+[X] doc_type
+[X] doc_number
+[X] issued_at
+[X] valid_until
+[X] object_key
+[T] PriceList
+[X] id
+[X] model_id
+[X] hourly_rate
+[X] daily_rate
+[X] effective_from
+[X] effective_to
+[T] DepositRate
+[X] id
+[X] model_id
+[X] amount
+[X] effective_from
+[X] effective_to
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. Vehicle: vin, plate_number là khóa ứng viên → UNIQUE NOT NULL; CHECK (odometer >= 0); CHECK (retired_at IS NULL OR retired_at >= commissioned_at).
+2. Thuộc tính dẫn xuất last_maintenance_at, last_maintenance_odo (Vehicle) và required_license_class (VehicleModel) không lưu thành cột – tính bằng view/hàm. last_maintenance_* lấy từ MaintenanceOrder hoàn thành gần nhất. required_license_class theo Điều 57 Luật TTATGTĐB 2024: xe gắn máy (engine_cc ≤ 50 hoặc motor_power_kw ≤ 4) → NONE; mô tô hai bánh 50 125 hoặc motor_power_kw > 11 → A; ô tô chở người đến 8 chỗ (không kể chỗ người lái) → B.
+3. Khi tạo đơn thuê (trigger/hàm kiểm tra): IdentityDocument.license_class phải bao hàm required_license_class – A1 ← {A1, A, B1}; A ← {A}; B ← {B, C1, C, D1, D2, D}; GPLX cấp trước 01/01/2025 quy đổi theo Điều 89 (vd. A2 → A, B2 → B); với NONE khách phải đủ 16 tuổi.
+4. VehicleModel: CHECK theo energy_source – xe xăng: engine_cc NOT NULL, motor_power_kw IS NULL; xe điện: motor_power_kw NOT NULL, engine_cc IS NULL. CHECK (seating_capacity > 0). CHECK vehicle_type chỉ thuộc {xe gắn máy, mô tô hai bánh, ô tô chở người} và ô tô có seating_capacity ≤ 8 (không kể chỗ người lái) – các loại khác không được đưa vào cho thuê.
+5. PriceList, DepositRate: mỗi model_id tối đa 1 bản ghi hiệu lực tại một thời điểm – EXCLUDE USING gist (model_id WITH =, tstzrange(effective_from, effective_to) WITH &&); effective_to NULL = đang áp dụng; CHECK (effective_to IS NULL OR effective_to > effective_from); CHECK (hourly_rate, daily_rate, amount >= 0). Áp dụng chung mọi chi nhánh.
+6. VehicleDocument: Vehicle chỉ sẵn sàng cho thuê khi mọi giấy tờ còn hạn (valid_until >= ngày hiện tại) – kiểm tra bằng trigger khi chuyển status sang AVAILABLE / tạo đơn; CHECK (valid_until IS NULL OR issued_at IS NULL OR valid_until >= issued_at).
+7. Vehicle.managing_branch_id chỉ đổi khi (a) xe được nhận lại tại chi nhánh trả khác chi nhánh nhận của đơn one-way (BR-S30), hoặc (b) ROM đổi cho xe đang AVAILABLE và không có VehicleScheduleHold hiệu lực trong tương lai – trigger kiểm tra; mọi thay đổi ghi vào AuditEvent.
+Khóa ngoại cho phép NULL (tham gia không toàn phần): không có; các khóa ngoại còn lại NOT NULL.
+######## 3. Đơn thuê
+[X] MaintenanceOrder
+[E] id
+[X] Vehicle
+[E] id
+[X] Branch
+[E] id
+[X] StaffAccount
+[E] id
+[X] VehicleModel
+[E] id
+[X] CustomerAccount
+[E] id
+[X] PriceList
+[E] id
+[X] DepositRate
+[E] id
+[X] IdentityDocument
+[E] id
+[X] PolicyVersion
+[E] version_no
+[X] RentalOrder
+[E] settled_at
+[E] id
+[E] return_at
+[E] channel
+[E] pickup_at
+[E] status
+[E] cancel_reason
+[E] created_at
+[E] hold_expires_at
+[X] VehicleScheduleHold
+[E] is_active
+[E] id
+[E] period
+[E] start_at
+[E] end_at
+[R] cho bảo dưỡng
+[X] 1
+[X] N
+[R] giữ lịch
+[X] 1
+[X] N
+[R] cho đơn
+[X] 1
+[X] N
+[R] được phân bổ
+[X] 1
+[X] N
+[R] đặt theo mẫu
+[X] 1
+[X] N
+[R] đặt
+[X] 1
+[X] N
+[R] nhận tại
+[E] actual_pickup_at
+[X] 1
+[X] N
+[R] trả tại
+[E] actual_return_at
+[X] 1
+[X] N
+[R] duyệt
+[E] approved_at
+[X] 1
+[X] N
+[R] tạo hộ
+[X] 1
+[X] N
+[X] RenterVerification
+[E] verified_at
+[E] id
+[E] result
+[E] license_class_checked
+[E] identity_match
+[E] age_ok
+[R] thực hiện XM
+[X] 1
+[X] N
+[R] xác minh
+[X] 1
+[X] N
+[R] đối chiếu
+[X] N
+[X] M
+[X] ServiceReview
+[E] created_at
+[E] id
+[E] comment
+[E] overall_rating
+[E] vehicle_rating
+[E] staff_rating
+[R] đánh giá
+[X] 1
+[X] 1
+[X] RentalExtension
+[E] created_at
+[E] extension_amount
+[E] id
+[E] new_return_at
+[E] old_return_at
+[R] gia hạn
+[X] 1
+[X] N
+[X] RentalContract
+[E] object_key
+[E] confirmed_at
+[E] id
+[E] content_hash
+[E] effective_to
+[E] effective_from
+[R] ký
+[X] 1
+[X] 1
+[R] có phụ lục
+[X] 1
+[X] N
+[R] theo điều khoản
+[X] N
+[X] 1
+[X] PriceSnapshot
+[E] id
+[E] created_at
+[E] daily_rate
+[E] policy_values
+[E] hourly_rate
+[E] deposit_amount
+[E] one_way_fee
+[E] rental_amount
+[R] chốt giá
+[X] 1
+[X] 1
+[R] theo bảng giá
+[X] N
+[X] 1
+[R] theo mức cọc
+[X] N
+[X] 1
+[T] - Kiểu thực thể Branch, StaffAccount, CustomerAccount, IdentityDocument, PolicyVersion được trình bày chi tiết ở hình Phân quyền và khách hàng
+- Kiểu thực thể Vehicle, PriceList, DepositRate, VehicleModel được trình bày chi tiết ở hình Phương tiện và bảng giá
+- Kiểu thực thể MaintenanceOrder được trình bày chi tiết ở hình Sự cố và bảo dưỡng
+[T] Ràng buộc nghiệp vụ
+• Mỗi VehicleScheduleHold thuộc đúng một nguồn: cho đơn XOR cho bảo dưỡng.
+• Hold cho đơn phải giữ đúng xe được phân bổ cho đơn đó; các hold is_active của cùng một Vehicle không chồng period.
+• Xe được phân bổ phải thuộc VehicleModel đã đặt theo mẫu.
+• Gia hạn: new_return_at > old_return_at; hold của đơn được nới tương ứng và xe phải còn trống; RentalExtension là phụ lục của hợp đồng của chính đơn đó.
+• PriceList, DepositRate được chốt phải cùng VehicleModel với đơn và đang hiệu lực tại thời điểm chốt giá.
+• one_way_fee lấy từ PolicyParameter, chỉ > 0 khi chi nhánh nhận tại ≠ chi nhánh trả tại.
+• IdentityDocument được đối chiếu phải thuộc CustomerAccount đã đặt đơn.
+• RentalContract chỉ ký theo PolicyVersion có status = published.
+######## Mapping của 3. Đơn thuê
+[T] CustomerAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] StaffAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] Branch (xem hình Phân quyền và khách hàng)
+[X] id
+[T] VehicleModel (xem hình Phương tiện và bảng giá)
+[X] id
+[T] Vehicle (xem hình Phương tiện và bảng giá)
+[X] id
+[T] MaintenanceOrder (xem hình Sự cố và bảo dưỡng)
+[X] id
+[T] IdentityDocument (xem hình Phân quyền và khách hàng)
+[X] id
+[T] PolicyVersion (xem hình Phân quyền và khách hàng)
+[X] policy_id
+[X] version_no
+[T] PriceList (xem hình Phương tiện và bảng giá)
+[X] id
+[T] DepositRate (xem hình Phương tiện và bảng giá)
+[X] id
+[T] RentalOrder
+[X] id
+[X] customer_id
+[X] model_id
+[X] vehicle_id
+[X] pickup_branch_id
+[X] return_branch_id
+[X] created_by_staff_id
+[X] approved_by_staff_id
+[X] channel
+[X] status
+[X] pickup_at
+[X] return_at
+[X] actual_pickup_at
+[X] actual_return_at
+[X] hold_expires_at
+[X] approved_at
+[X] settled_at
+[X] cancel_reason
+[X] created_at
+[T] VehicleScheduleHold
+[X] id
+[X] vehicle_id
+[X] rental_order_id
+[X] maintenance_order_id
+[X] start_at
+[X] end_at
+[X] is_active
+[T] RenterVerification
+[X] id
+[X] rental_order_id
+[X] verified_by_staff_id
+[X] identity_match
+[X] age_ok
+[X] license_class_checked
+[X] result
+[X] verified_at
+[T] RenterVerificationDocument
+[X] verification_id
+[X] identity_document_id
+[T] PriceSnapshot
+[X] id
+[X] rental_order_id
+[X] price_list_id
+[X] deposit_rate_id
+[X] hourly_rate
+[X] daily_rate
+[X] rental_amount
+[X] deposit_amount
+[X] one_way_fee
+[X] policy_values
+[X] created_at
+[T] RentalContract
+[X] id
+[X] rental_order_id
+[X] policy_id
+[X] version_no
+[X] content_hash
+[X] object_key
+[X] effective_from
+[X] effective_to
+[X] confirmed_at
+[T] RentalExtension
+[X] id
+[X] rental_order_id
+[X] contract_id
+[X] old_return_at
+[X] new_return_at
+[X] extension_amount
+[X] created_at
+[T] ServiceReview
+[X] id
+[X] rental_order_id
+[X] overall_rating
+[X] vehicle_rating
+[X] staff_rating
+[X] comment
+[X] created_at
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. VehicleScheduleHold: thuộc đúng một nguồn – CHECK ((rental_order_id IS NULL) <> (maintenance_order_id IS NULL)); thuộc tính phức period tách thành start_at, end_at với CHECK (end_at > start_at); các hold is_active của cùng một xe không chồng lấn – EXCLUDE USING gist (vehicle_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE (is_active). Hold cho đơn phải có vehicle_id = RentalOrder.vehicle_id của đơn đó (trigger).
+2. RentalOrder: các thuộc tính của mối kết hợp nhận tại, trả tại, duyệt (actual_pickup_at, actual_return_at, approved_at) được đưa vào cùng FK; CHECK (return_at > pickup_at); CHECK ((approved_by_staff_id IS NULL) = (approved_at IS NULL)); CHECK (actual_return_at IS NULL OR actual_return_at >= actual_pickup_at). Xe được phân bổ phải thuộc model_id của đơn – FK phức hợp (vehicle_id, model_id) → Vehicle(id, model_id) với UNIQUE (id, model_id) trên Vehicle, hoặc trigger.
+3. Quan hệ 1:1 ký, chốt giá, đánh giá: rental_order_id là UNIQUE NOT NULL trong RentalContract, PriceSnapshot, ServiceReview. CHECK (rating BETWEEN 1 AND 5) cho các cột *_rating.
+4. RentalExtension: CHECK (new_return_at > old_return_at), CHECK (extension_amount >= 0); contract_id phải là hợp đồng của chính rental_order_id; hold của đơn được nối tương ứng và xe phải còn trống (trigger).
+5. PriceSnapshot: price_list_id, deposit_rate_id phải cùng VehicleModel với đơn và đang hiệu lực tại created_at (trigger); one_way_fee lấy từ PolicyParameter, CHECK (one_way_fee >= 0), chỉ > 0 khi RentalOrder.pickup_branch_id ≠ return_branch_id (trigger, vì liên bảng).
+6. RenterVerificationDocument ánh xạ M:N đối chiếu; IdentityDocument được đối chiếu phải thuộc customer_id của đơn (trigger).
+7. RentalContract: FK (policy_id, version_no) → PolicyVersion có status = 'published' (trigger); CHECK (effective_to > effective_from).
+Khóa ngoại cho phép NULL (tham gia không toàn phần): RentalOrder.vehicle_id, RentalOrder.created_by_staff_id, RentalOrder.approved_by_staff_id, VehicleScheduleHold.rental_order_id, VehicleScheduleHold.maintenance_order_id; các khóa ngoại còn lại NOT NULL.
+######## 4. Kiểm tra & sẵn sàng
+[X] Branch
+[E] id
+[X] RentalOrder
+[E] id
+[X] Vehicle
+[E] id
+[X] StaffAccount
+[E] id
+[X] Incident
+[E] id
+[X] VehicleModel
+[E] id
+[X] ReadinessCheck
+[E] c1_cleaning_safety
+[E] id
+[E] confirmed_at
+[E] result
+[E] c2_energy
+[E] ai_signals
+[E] c6_legal_docs
+[E] c4_no_open_incident
+[E] c3_accessories
+[E] c5_no_maintenance_flag
+[R] sau đơn
+[X] 1
+[X] N
+[R] sẵn sàng của
+[X] 1
+[X] N
+[R] xác nhận
+[X] 1
+[X] N
+[X] Inspection
+[E] confirmed_at
+[E] id
+[E] recorded_at
+[E] odometer
+[E] started_at
+[E] inspection_type
+[E] energy_level
+[E] void_reason
+[E] status
+[R] tại
+[X] 1
+[X] N
+[R] lập cho đơn
+[X] 1
+[X] N
+[R] kiểm tra xe
+[X] 1
+[X] N
+[R] thực hiện
+[X] 1
+[X] N
+[X] InspectionItem
+[E] note
+[E] result
+[E] item_code
+[R] gồm
+[X] 1
+[X] N
+[X] AccessoryType
+[E] replacement_fee
+[E] id
+[E] name
+[R] kiểm đếm
+[X] 1
+[X] N
+[R] áp dụng cho
+[X] M
+[X] N
+[X] InspectionPhoto
+[E] uploaded_at
+[E] id
+[E] object_key
+[E] taken_at
+[R] chụp
+[X] 1
+[X] P
+[R] minh họa
+[X] 1
+[X] InspectionDiscrepancy
+[E] description
+[E] id
+[R] so với
+[X] 1
+[X] N
+[R] phát hiện ở
+[X] 1
+[X] N
+[R] bằng chứng
+[X] N
+[R] sinh sự cố
+[X] 1
+[X] N
+[T] - Kiểu thực thể StaffAccount, Branch được trình bày chi tiết ở hình Phân quyền và khách hàng
+- Kiểu thực thể Vehicle, VehicleModel được trình bày chi tiết ở hình Phương tiện và bảng giá
+- Kiểu thực thể RentalOrder được trình bày chi tiết ở hình Đơn thuê
+- Kiểu thực thể Incident được trình bày chi tiết ở hình Sự cố và bảo dưỡng
+[T] Ràng buộc nghiệp vụ
+• inspection_type ∈ {giao xe, nhận xe}; mỗi Inspection bắt buộc thuộc một RentalOrder.
+• Xe của Inspection = xe được phân bổ cho đơn; chi nhánh = chi nhánh nhận tại (giao xe) hoặc trả tại (nhận xe).
+• odometer lúc nhận xe ≥ odometer lúc giao xe của cùng đơn.
+• InspectionDiscrepancy: Inspection so với (giao xe) và phát hiện ở (nhận xe) cùng đơn, cùng xe; Inspection có void_reason không được dùng làm mốc so sánh.
+• Ảnh minh họa InspectionItem phải thuộc chính Inspection chứa item; ảnh bằng chứng phải thuộc một trong hai Inspection của sai lệch.
+• AccessoryType được kiểm đếm phải áp dụng cho VehicleModel của xe.
+• ReadinessCheck: c1–c6 do NVVH nhập khi xác nhận; result = c1 ∧ c2 ∧ … ∧ c6 (dẫn xuất).
+[X] N
+[X] M
+######## Mapping của 4. Kiểm tra & sẵn sàng
+[T] StaffAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] Branch (xem hình Phân quyền và khách hàng)
+[X] id
+[T] VehicleModel (xem hình Phương tiện và bảng giá)
+[X] id
+[T] Vehicle (xem hình Phương tiện và bảng giá)
+[X] id
+[T] RentalOrder (xem hình Đơn thuê)
+[X] id
+[T] Incident (xem hình Sự cố và bảo dưỡng)
+[X] id
+[T] AccessoryType
+[X] id
+[X] name
+[X] replacement_fee
+[T] AccessoryTypeModel
+[X] accessory_type_id
+[X] model_id
+[T] Inspection
+[X] id
+[X] rental_order_id
+[X] vehicle_id
+[X] branch_id
+[X] performed_by_staff_id
+[X] inspection_type
+[X] odometer
+[X] energy_level
+[X] status
+[X] started_at
+[X] recorded_at
+[X] confirmed_at
+[X] void_reason
+[T] InspectionItem
+[X] inspection_id
+[X] item_code
+[X] accessory_type_id
+[X] result
+[X] note
+[T] InspectionPhoto
+[X] id
+[X] inspection_id
+[X] item_code
+[X] object_key
+[X] taken_at
+[X] uploaded_at
+[T] InspectionDiscrepancy
+[X] id
+[X] baseline_inspection_id
+[X] detected_inspection_id
+[X] incident_id
+[X] description
+[T] DiscrepancyEvidence
+[X] discrepancy_id
+[X] photo_id
+[T] ReadinessCheck
+[X] id
+[X] vehicle_id
+[X] rental_order_id
+[X] confirmed_by_staff_id
+[X] c1_cleaning_safety
+[X] c2_energy
+[X] c3_accessories
+[X] c4_no_open_incident
+[X] c5_no_maintenance_flag
+[X] c6_legal_docs
+[X] ai_signals
+[X] confirmed_at
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. Inspection: CHECK (inspection_type IN ('PICKUP','RETURN')) – giao xe / nhận xe; mỗi Inspection thuộc đúng một RentalOrder (rental_order_id NOT NULL); CHECK (energy_level BETWEEN 0 AND 100), CHECK (odometer >= 0). vehicle_id phải bằng xe được phân bổ của đơn; branch_id = chi nhánh nhận tại (PICKUP) hoặc trả tại (RETURN) của đơn; odometer RETURN >= odometer PICKUP của cùng đơn (trigger).
+2. InspectionItem: thực thể yếu của Inspection, PK = (inspection_id, item_code), ON DELETE CASCADE. AccessoryType được kiểm đếm phải áp dụng cho VehicleModel của xe – tồn tại trong AccessoryTypeModel (trigger).
+3. InspectionPhoto: FK phức hợp (inspection_id, item_code) → InspectionItem ánh xạ minh họa; vì dùng chung inspection_id nên ảnh minh họa item tự động thuộc chính Inspection chứa item.
+4. InspectionDiscrepancy: baseline_inspection_id (so với, PICKUP) và detected_inspection_id (phát hiện ở, RETURN) phải cùng đơn, cùng xe; Inspection có void_reason không được dùng làm mốc so sánh (trigger); CHECK (baseline_inspection_id <> detected_inspection_id).
+5. DiscrepancyEvidence ánh xạ M:N bằng chứng; ảnh phải thuộc một trong hai Inspection của sai lệch (trigger). AccessoryTypeModel ánh xạ M:N áp dụng cho.
+6. ReadinessCheck: c1–c6 do NVVH nhập khi xác nhận; result là thuộc tính dẫn xuất = c1 ∧ c2 ∧ … ∧ c6 nên không lưu (tính trong view, hoặc GENERATED ALWAYS AS (…) STORED nếu cần truy vấn nhanh).
+Khóa ngoại cho phép NULL (tham gia không toàn phần): InspectionItem.accessory_type_id, InspectionDiscrepancy.incident_id, ReadinessCheck.rental_order_id; các khóa ngoại còn lại NOT NULL.
+######## 5. Sự cố & bảo dưỡng
+[X] AiProposal
+[X] StaffAccount
+[X] IncidentEvidence
+[X] RentalOrder
+[X] Branch
+[X] Incident
+[X] MaintenanceOrder
+[X] Vehicle
+[X] ReadinessCheck
+[X] GarageHandover
+[X] StaffAccount
+[X] CustomerAccount
+[X] Complaint
+[X] TrafficViolation
+[X] StaffAccount
+[X] OrderCharge
+[E] decided_at
+[E] id
+[E] decision
+[E] input_snapshot
+[E] processed_at
+[E] output
+[E] model_version
+[E] result_source
+[E] id
+[E] uploaded_at
+[E] id
+[E] object_key
+[E] id
+[E] id
+[E] recorded_at
+[E] id
+[E] source
+[E] description
+[E] closed_at
+[E] version
+[E] occurred_at
+[E] incident_type
+[E] severity
+[E] resolution_plan
+[E] status
+[E] priority
+[E] processed_at
+[E] consecutive_no
+[E] garage_name
+[E] updated_at
+[E] reason
+[E] garage_contact
+[E] opened_at
+[E] result
+[E] completed_at
+[E] mode
+[E] version
+[E] status
+[E] cancel_reason
+[E] id
+[E] cost
+[E] id
+[E] id
+[E] id
+[E] id
+[E] decided_at
+[E] id
+[E] decision
+[E] content
+[E] submitted_at
+[E] due_at
+[E] violation_at
+[E] source_ref
+[E] license_plate
+[E] location
+[E] fine_amount
+[E] violation_code
+[E] id
+[E] id
+[E] direction
+[E] performed_at
+[R] quyết định
+[X] N
+[X] 1
+[R] đề xuất cho
+[X] N
+[X] 1
+[R] phân công xử lý
+[X] N
+[X] M
+[E] status
+[E] assigned_at
+[R] phê duyệt
+[X] 1
+[X] N
+[E] approved_at
+[R] xác minh
+[X] 1
+[X] N
+[E] verified_at
+[R] ghi nhận
+[X] 1
+[X] N
+[R] lập lệnh
+[X] 1
+[X] N
+[R] phân công TH
+[X] M
+[X] N
+[E] status
+[E] assigned_at
+[R] lệnh trước
+[X] N
+[X] 1
+[T] lệnh tiếp theo
+[T] lệnh trước
+[R] liên quan đơn
+[X] 1
+[X] N
+[R] có bằng chứng
+[X] N
+[X] 1
+[R] thuộc CN
+[X] 1
+[X] N
+[R] phát sinh từ
+[X] 1
+[X] N
+[R] xảy ra với
+[X] 1
+[R] bảo dưỡng
+[X] 1
+[X] N
+[R] do không đạt
+[X] N
+[X] 1
+[R] giao nhận garage
+[X] 1
+[X] N
+[R] thực hiện
+[X] N
+[X] 1
+[R] báo cáo
+[X] 1
+[X] N
+[R] về sự cố
+[X] 1
+[X] N
+[R] gửi
+[X] 1
+[X] N
+[R] giải quyết
+[X] N
+[X] 1
+[R] về khoản phí
+[X] N
+[X] 1
+[T] ∪
+[T] - Kiểu thực thể StaffAccount, CustomerAccount, Branch được trình bày chi tiết ở hình Phân quyền và khách hàng
+- Kiểu thực thể Vehicle được trình bày chi tiết ở hình Phương tiện và bảng giá
+- Kiểu thực thể RentalOrder được trình bày chi tiết ở hình Đơn thuê
+- Kiểu thực thể ReadinessCheck được trình bày chi tiết ở hình Kiểm tra và sẵn sàng
+- Kiểu thực thể OrderCharge được trình bày chi tiết ở hình Tài chính và bàn giao ca
+[T] Ràng buộc nghiệp vụ
+• GarageHandover là thực thể yếu của MaintenanceOrder với khóa bộ phận direction ∈ {giao xe, nhận xe}: mỗi lệnh có tối đa một lượt giao và một lượt nhận; performed_at là thời điểm giao/nhận xe tại garage; lượt nhận xe có performed_at sau lượt giao xe.
+• garage_name, garage_contact bắt buộc khi MaintenanceOrder có giao nhận garage (sửa tại garage ngoài); để trống khi sửa nội bộ.
+• phân công xử lý, phân công TH: mỗi cặp (StaffAccount, Incident) / (StaffAccount, MaintenanceOrder) chỉ được phân công một lần; không phân công lại sau khi đã gỡ.
+• Complaint tham gia đúng một trong về sự cố / về khoản phí; Incident hoặc OrderCharge được trỏ tới phải thuộc một RentalOrder do chính CustomerAccount gửi khiếu nại đã đặt.
+• về khoản phí chỉ dành cho OrderCharge không có căn cứ sự cố; khoản phí phát sinh từ sự cố được khiếu nại qua về sự cố.
+• TrafficViolation: license_plate phải trùng plate_number của Vehicle mà sự cố xảy ra với; due_at > violation_at; TrafficViolation bắt buộc tham gia liên quan đơn và violation_at nằm trong khoảng từ bàn giao đến nhận lại của đơn đó (BR-S13); vi phạm không thuộc đơn thuê nào không được ghi nhận thành TrafficViolation; Branch thuộc CN là chi nhánh quản lý phương tiện tại violation_at.
+• submitted_at của Complaint không quá K ngày kể từ khi khách được thông báo kết quả xử lý sự cố hoặc khoản phí (BR-P04).
+[E] photo_keys
+[E] work_items
+[X] N
+######## Mapping của 5. Sự cố & bảo dưỡng
+[T] Branch (xem hình Phân quyền và khách hàng)
+[X] id
+[T] Vehicle (xem hình Phương tiện và bảng giá)
+[X] id
+[T] RentalOrder (xem hình Đơn thuê)
+[X] id
+[T] CustomerAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] StaffAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] ReadinessCheck (xem hình Kiểm tra và sẵn sàng)
+[X] id
+[T] OrderCharge (xem hình Tài chính và bàn giao ca)
+[X] id
+[T] Incident
+[X] id
+[X] branch_id
+[X] vehicle_id
+[X] rental_order_id
+[X] reported_by_customer_id
+[X] recorded_by_staff_id
+[X] verified_by_staff_id
+[X] approved_by_staff_id
+[X] incident_type
+[X] source
+[X] severity
+[X] priority
+[X] status
+[X] description
+[X] occurred_at
+[X] recorded_at
+[X] verified_at
+[X] approved_at
+[X] resolution_plan
+[X] processed_at
+[X] closed_at
+[X] version
+[T] TrafficViolation
+[X] incident_id
+[X] license_plate
+[X] violation_at
+[X] location
+[X] violation_code
+[X] fine_amount
+[X] due_at
+[X] source_ref
+[T] IncidentEvidence
+[X] id
+[X] incident_id
+[X] object_key
+[X] uploaded_at
+[T] IncidentAssignment
+[X] incident_id
+[X] staff_id
+[X] status
+[X] assigned_at
+[T] AiProposal
+[X] id
+[X] incident_id
+[X] decided_by_staff_id
+[X] model_version
+[X] input_snapshot
+[X] output
+[X] result_source
+[X] processed_at
+[X] decision
+[X] decided_at
+[T] Complaint
+[X] id
+[X] customer_id
+[X] incident_id
+[X] order_charge_id
+[X] resolved_by_staff_id
+[X] content
+[X] submitted_at
+[X] decision
+[X] decided_at
+[T] MaintenanceOrder
+[X] id
+[X] vehicle_id
+[X] created_by_staff_id
+[X] incident_id
+[X] readiness_check_id
+[X] previous_order_id
+[X] reason
+[X] mode
+[X] garage_name
+[X] garage_contact
+[X] status
+[X] result
+[X] cost
+[X] cancel_reason
+[X] opened_at
+[X] completed_at
+[X] updated_at
+[X] version
+[T] MaintenanceWorkItem
+[X] maintenance_order_id
+[X] work_item
+[T] MaintenanceAssignment
+[X] maintenance_order_id
+[X] staff_id
+[X] status
+[X] assigned_at
+[T] GarageHandover
+[X] maintenance_order_id
+[X] direction
+[X] staff_id
+[X] performed_at
+[T] GarageHandoverPhoto
+[X] maintenance_order_id
+[X] direction
+[X] photo_key
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. Incident: thuộc tính của các mối kết hợp xác minh, phê duyệt (verified_at, approved_at) đặt cạnh FK tương ứng; CHECK ((verified_by_staff_id IS NULL) = (verified_at IS NULL)), tương tự cho approved_*. Branch thuộc CN là chi nhánh quản lý phương tiện tại thời điểm xảy ra (trigger).
+2. TrafficViolation: chuyên biệt hóa không toàn phần của Incident → quan hệ riêng dùng chung khóa incident_id. license_plate phải trùng plate_number của Vehicle mà sự cố xảy ra với; CHECK (due_at > violation_at); Incident tương ứng bắt buộc có rental_order_id và violation_at nằm trong khoảng từ bàn giao đến nhận lại của đơn đó (BR-S13); vi phạm không thuộc đơn nào không được ghi nhận (trigger).
+3. IncidentAssignment, MaintenanceAssignment ánh xạ M:N phân công xử lý, phân công TH: PK là cặp (đối tượng, staff_id) nên mỗi cặp chỉ được phân công một lần; không phân công lại sau khi đã gỡ (chỉ đổi status).
+4. Complaint: tham gia đúng một trong về sự cố / về khoản phí – CHECK ((incident_id IS NULL) <> (order_charge_id IS NULL)); Incident hoặc OrderCharge phải thuộc RentalOrder do chính customer_id đặt; về khoản phí chỉ dành cho OrderCharge không căn cứ sự cố (khoản phí phát sinh từ sự cố được khiếu nại qua về sự cố); submitted_at không quá K ngày kể từ khi khách được thông báo kết quả (BR-P04) – trigger.
+5. MaintenanceOrder: lệnh trước là mối kết hợp đệ quy 1:N → previous_order_id tham chiếu chính MaintenanceOrder; CHECK (previous_order_id <> id). garage_name, garage_contact bắt buộc khi mode là sửa tại garage ngoài và để trống khi sửa nội bộ (CHECK theo mode). consecutive_no là thuộc tính dẫn xuất (đếm chuỗi lệnh qua previous_order_id) nên không lưu.
+6. Thuộc tính đa trị: work_items của MaintenanceOrder → MaintenanceWorkItem, PK (maintenance_order_id, work_item); photo_keys của thực thể yếu GarageHandover → GarageHandoverPhoto, PK (maintenance_order_id, direction, photo_key), FK phức hợp (maintenance_order_id, direction) → GarageHandover.
+7. GarageHandover là thực thể yếu phụ thuộc MaintenanceOrder qua mối kết hợp định danh: PK = (maintenance_order_id, direction) với direction là khóa bộ phận, ON DELETE CASCADE – mỗi lệnh có tối đa một lượt giao và một lượt nhận. staff_id (mối kết hợp thực hiện, 1:N) là FK NOT NULL thường, nên một nhân viên có thể làm cả hai lượt. CHECK (direction IN ('HANDOVER','RECEIVE')) – giao xe / nhận xe; lượt nhận xe có performed_at sau lượt giao xe của cùng lệnh (trigger).
+Khóa ngoại cho phép NULL (tham gia không toàn phần): Incident.rental_order_id, Incident.reported_by_customer_id, Incident.recorded_by_staff_id, Incident.verified_by_staff_id, Incident.approved_by_staff_id, AiProposal.decided_by_staff_id, Complaint.incident_id, Complaint.order_charge_id, Complaint.resolved_by_staff_id, MaintenanceOrder.incident_id, MaintenanceOrder.readiness_check_id, MaintenanceOrder.previous_order_id; các khóa ngoại còn lại NOT NULL.
+######## 6. Tài chính & bàn giao ca
+[X] Deposit
+[X] RentalOrder
+[X] Payment
+[X] StaffAccount
+[X] CashFloat
+[X] OrderCharge
+[X] InspectionDiscrepancy
+[X] Incident
+[X] RentalExtension
+[X] Shift
+[X] Branch
+[X] StaffAccount
+[X] ShiftHandover
+[X] HandoverDiscrepancy
+[E] id
+[E] holdback_until
+[E] required_amount
+[E] status
+[E] held_amount
+[E] debt_amount
+[E] deducted_amount
+[E] refunded_amount
+[E] holdback_amount
+[E] written_off_amount
+[E] writeoff_reason
+[E] closed_at
+[E] id
+[E] id
+[E] created_at
+[E] id
+[E] method
+[E] gateway_txn_ref
+[E] status
+[E] purpose
+[E] amount
+[E] direction
+[E] closing_balance
+[E] id
+[E] opening_balance
+[E] created_at
+[E] id
+[E] charge_type
+[E] status
+[E] amount
+[E] id
+[E] id
+[E] id
+[E] id
+[E] ended_at
+[E] started_at
+[E] id
+[E] id
+[E] id
+[E] summary
+[E] handover_note
+[E] status
+[E] submitted_at
+[E] deadline_at
+[E] acknowledged_at
+[E] resolution_note
+[E] note
+[E] id
+[E] kind
+[E] actual_value
+[E] expected_value
+[R] đặt cọc
+[X] 1
+[X] 1
+[R] cho cọc
+[X] 1
+[X] N
+[R] thu bởi
+[X] 1
+[X] N
+[R] xóa nợ
+[X] N
+[X] 1
+[R] thanh toán
+[X] 1
+[R] ghi vào
+[X] N
+[X] 1
+[R] phát sinh phí
+[X] 1
+[X] N
+[R] cho phí
+[X] 1
+[X] N
+[R] hoàn tác
+[X] 1
+[X] N
+[T] giao dịch gốc
+[T] giao dịch hoàn tác
+[R] căn cứ sai lệch
+[X] N
+[X] 1
+[R] căn cứ sự cố
+[X] N
+[X] 1
+[R] căn cứ gia hạn
+[X] N
+[X] 1
+[R] quỹ của ca
+[X] 1
+[X] 1
+[R] tại CN
+[X] N
+[X] 1
+[R] làm ca
+[X] N
+[X] 1
+[R] tiếp nhận
+[X] 1
+[X] 1
+[R] bàn giao
+[X] 1
+[X] 1
+[R] xác nhận
+[X] 1
+[X] N
+[R] giải quyết
+[X] 1
+[X] N
+[R] chỉ định nhận
+[X] M
+[X] N
+[E] assigned_at
+[R] có chênh lệch
+[X] 1
+[X] N
+[T] - Kiểu thực thể Branch, StaffAccount được trình bày chi tiết ở hình Phân quyền và khách hàng (StaffAccount được vẽ lặp lại để dễ đọc)
+- Kiểu thực thể RentalOrder, RentalExtension được trình bày chi tiết ở hình Đơn thuê
+- Kiểu thực thể InspectionDiscrepancy được trình bày chi tiết ở hình Kiểm tra và sẵn sàng
+- Kiểu thực thể Incident được trình bày chi tiết ở hình Sự cố và bảo dưỡng
+[T] Ràng buộc nghiệp vụ
+• Payment thuộc tối đa một trong cho cọc / cho phí, khớp với purpose; Deposit/OrderCharge được trỏ tới phải thuộc cùng RentalOrder với Payment.
+• hoàn tác: tổng amount các giao dịch hoàn tác không vượt amount của giao dịch gốc; giao dịch hoàn tác có direction ngược với giao dịch gốc.
+• Payment được ghi vào CashFloat ⇔ method = tiền mặt; Payment tiền mặt bắt buộc có thu bởi, Payment qua cổng có gateway_txn_ref.
+• Các khoản trên Deposit là số dư lưu sẵn, phải khớp tổng Payment tương ứng: held_amount = tổng tiền vào cho cọc có purpose = đặt cọc; refunded_amount = tổng tiền ra cho cọc; required_amount = PriceSnapshot.deposit_amount của đơn.
+• purpose ∈ {đặt cọc, hoàn cọc, trả công nợ, thanh toán phí}; Payment có purpose = trả công nợ phải là tiền vào, cho cọc của Deposit đang ở trạng thái DEBT; công nợ còn lại = debt_amount − tổng Payment trả công nợ − written_off_amount, luôn ≥ 0.
+• xóa nợ: Deposit tham gia ⇔ status = WRITTEN_OFF; khi đó written_off_amount = công nợ còn lại tại thời điểm xóa, writeoff_reason bắt buộc, người xóa nợ có vai trò ROM.
+• closed_at có giá trị ⇔ status ∈ {REFUNDED, CLEARED, WRITTEN_OFF, FORFEITED, CANCELLED}; CLEARED và WRITTEN_OFF chỉ đạt sau holdback_until.
+• OrderCharge có tối đa một căn cứ (SL / SC / GH), khớp với charge_type, và căn cứ phải thuộc chính đơn của khoản phí; khoản phí căn cứ GH có amount = RentalExtension.extension_amount.
+• ShiftHandover: ca bàn giao và ca tiếp nhận cùng Branch, ca tiếp nhận bắt đầu sau ca bàn giao; người xác nhận là người làm ca tiếp nhận hoặc được chỉ định nhận.
+• chỉ định nhận: mỗi cặp (StaffAccount, ShiftHandover) chỉ được chỉ định một lần; không chỉ định lại.
+• deadline_at dẫn xuất từ submitted_at cộng thời hạn cấu hình trong PolicyParameter.
+• HandoverDiscrepancy chỉ phát sinh khi actual_value ≠ expected_value.
+[X] N
+######## Mapping của 6. Tài chính & bàn giao ca
+[T] Branch (xem hình Phân quyền và khách hàng)
+[X] id
+[T] StaffAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] RentalOrder (xem hình Đơn thuê)
+[X] id
+[T] RentalExtension (xem hình Đơn thuê)
+[X] id
+[T] InspectionDiscrepancy (xem hình Kiểm tra và sẵn sàng)
+[X] id
+[T] Incident (xem hình Sự cố và bảo dưỡng)
+[X] id
+[T] Deposit
+[X] id
+[X] rental_order_id
+[X] written_off_by_staff_id
+[X] status
+[X] required_amount
+[X] held_amount
+[X] deducted_amount
+[X] holdback_amount
+[X] holdback_until
+[X] refunded_amount
+[X] debt_amount
+[X] written_off_amount
+[X] writeoff_reason
+[X] closed_at
+[T] OrderCharge
+[X] id
+[X] rental_order_id
+[X] discrepancy_id
+[X] incident_id
+[X] extension_id
+[X] charge_type
+[X] amount
+[X] status
+[X] created_at
+[T] Shift
+[X] id
+[X] branch_id
+[X] staff_id
+[X] started_at
+[X] ended_at
+[T] CashFloat
+[X] id
+[X] shift_id
+[X] opening_balance
+[X] closing_balance
+[T] Payment
+[X] id
+[X] rental_order_id
+[X] deposit_id
+[X] order_charge_id
+[X] cash_float_id
+[X] collected_by_staff_id
+[X] reversal_of_payment_id
+[X] purpose
+[X] direction
+[X] method
+[X] amount
+[X] status
+[X] gateway_txn_ref
+[X] created_at
+[T] ShiftHandover
+[X] id
+[X] from_shift_id
+[X] to_shift_id
+[X] acknowledged_by_staff_id
+[X] resolved_by_staff_id
+[X] status
+[X] summary
+[X] handover_note
+[X] submitted_at
+[X] acknowledged_at
+[X] resolution_note
+[T] HandoverAssignee
+[X] handover_id
+[X] staff_id
+[X] assigned_at
+[T] HandoverDiscrepancy
+[X] id
+[X] handover_id
+[X] kind
+[X] expected_value
+[X] actual_value
+[X] note
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. Quan hệ 1:1 đặt cọc, quỹ của ca, bàn giao, tiếp nhận: FK đặt ở phía tham gia toàn phần và khai báo UNIQUE (Deposit.rental_order_id, CashFloat.shift_id, ShiftHandover.from_shift_id, ShiftHandover.to_shift_id).
+2. Payment: thuộc tối đa một trong cho cọc / cho phí – CHECK (deposit_id IS NULL OR order_charge_id IS NULL), khớp với purpose; Deposit/OrderCharge được trỏ tới phải cùng rental_order_id với Payment (trigger). CHECK (purpose IN ('DEPOSIT','DEPOSIT_REFUND','DEBT_PAYMENT','CHARGE_PAYMENT')), CHECK (direction IN ('IN','OUT')), CHECK (amount > 0). Payment có purpose trả công nợ phải là tiền vào, cho cọc của Deposit đang ở trạng thái DEBT.
+3. hoàn tác là mối kết hợp đệ quy 1:N → reversal_of_payment_id tham chiếu chính Payment; tổng amount các giao dịch hoàn tác không vượt amount của giao dịch gốc; giao dịch hoàn tác có direction ngược với giao dịch gốc (trigger).
+4. Payment được ghi vào CashFloat ⇔ method = tiền mặt; Payment tiền mặt bắt buộc có thu bởi – CHECK ((method = 'CASH') = (cash_float_id IS NOT NULL)), CHECK (method <> 'CASH' OR collected_by_staff_id IS NOT NULL); Payment qua cổng có gateway_txn_ref.
+5. Deposit: các khoản là số dư lưu sẵn, phải khớp tổng Payment tương ứng (held_amount = tổng tiền vào cho cọc purpose đặt cọc; refunded_amount = tổng tiền ra; required_amount = PriceSnapshot.deposit_amount của đơn) – trigger. Công nợ còn lại = debt_amount − tổng Payment trả công nợ − written_off_amount, luôn >= 0. xóa nợ: written_off_by_staff_id NOT NULL ⇔ status = 'WRITTEN_OFF'; khi đó written_off_amount = công nợ còn lại, writeoff_reason bắt buộc, người xóa nợ có vai trò ROM. closed_at NOT NULL ⇔ status ∈ {REFUNDED, CLEARED, WRITTEN_OFF, FORFEITED, CANCELLED}; CLEARED và WRITTEN_OFF chỉ đạt sau holdback_until.
+6. OrderCharge: tối đa một căn cứ (SL / SC / GH) – CHECK ((discrepancy_id IS NOT NULL)::int + (incident_id IS NOT NULL)::int + (extension_id IS NOT NULL)::int căn cứ GH có amount = RentalExtension.extension_amount (trigger).
+7. ShiftHandover: ca bàn giao và ca tiếp nhận cùng Branch, ca tiếp nhận bắt đầu sau ca bàn giao; người xác nhận là người làm ca tiếp nhận hoặc được chỉ định nhận (trigger). deadline_at dẫn xuất = submitted_at + thời hạn trong PolicyParameter nên không lưu. HandoverAssignee ánh xạ M:N chỉ định nhận, PK (handover_id, staff_id) nên mỗi cặp chỉ chỉ định một lần.
+8. HandoverDiscrepancy chỉ phát sinh khi lệch – CHECK (actual_value <> expected_value).
+Khóa ngoại cho phép NULL (tham gia không toàn phần): Deposit.written_off_by_staff_id, OrderCharge.discrepancy_id, OrderCharge.incident_id, OrderCharge.extension_id, Payment.deposit_id, Payment.order_charge_id, Payment.cash_float_id, Payment.collected_by_staff_id, Payment.reversal_of_payment_id, ShiftHandover.to_shift_id, ShiftHandover.acknowledged_by_staff_id, ShiftHandover.resolved_by_staff_id; các khóa ngoại còn lại NOT NULL.
+######## 7. AI, cấu hình & lưu vết
+[X] CustomerAccount
+[E] id
+[X] Account
+[E] id
+[X] StaffAccount
+[E] id
+[X] Branch
+[E] id
+[X] RiskScore
+[E] id
+[E] created_at
+[E] score
+[E] model_version
+[E] method
+[E] factors
+[R] được chấm
+[X] 1
+[X] N
+[X] Notification
+[E] id
+[E] read_at
+[E] channel
+[E] sent_at
+[E] notif_type
+[E] content
+[E] ref_type
+[E] ref_id
+[R] nhận
+[X] N
+[X] 1
+[X] PolicyParameter
+[E] id
+[E] changed_at
+[E] param_key
+[E] value
+[E] effective_from
+[R] thay đổi
+[X] 1
+[X] N
+[X] AuditEvent
+[E] entity_version
+[E] occurred_at
+[E] id
+[E] payload
+[E] actor_role
+[E] to_state
+[E] from_state
+[E] entity_type
+[E] action
+[E] entity_id
+[R] thực hiện
+[X] N
+[X] 1
+[R] tại CN
+[X] N
+[X] 1
+[X] DemandForecast
+[E] id
+[E] created_at
+[E] vehicle_type
+[E] model_version
+[E] predicted_demand
+[E] forecast_date
+[R] dự báo cho
+[X] 1
+[X] N
+[X] VehicleModel
+[E] id
+[R] dự báo theo mẫu
+[X] 1
+[X] N
+[T] - Kiểu thực thể Account (superclass của StaffAccount và CustomerAccount), StaffAccount, CustomerAccount, Branch được trình bày chi tiết ở hình Phân quyền và khách hàng
+- Kiểu thực thể VehicleModel được trình bày chi tiết ở hình Phương tiện và bảng giá
+[T] Ràng buộc nghiệp vụ
+• Các bản ghi PolicyParameter có cùng param_key không được chồng lấn khoảng thời gian hiệu lực; mỗi lần cập nhật tạo phiên bản mới với effective_from riêng, không hồi tố đơn đã chốt; tham số áp dụng thống nhất toàn doanh nghiệp.
+• DemandForecast có hai mức, mỗi bản ghi thuộc đúng một mức: mức loại xe chỉ có vehicle_type (không tham gia dự báo theo mẫu); mức mẫu xe chỉ tham gia dự báo theo mẫu, vehicle_type để trống và loại xe suy ra từ VehicleModel. vehicle_type (khi có) nhận giá trị khớp với VehicleModel.vehicle_type (hình Phương tiện và bảng giá). model_version là phiên bản mô hình AI sinh dự báo, không phải mẫu xe. DemandForecast là duy nhất theo (Branch, vehicle_type, VehicleModel, forecast_date, model_version).
+• AuditEvent không có thực hiện khi do hệ thống sinh ra (job tự động, AI chấm điểm); actor_role là ảnh chụp vai trò tại thời điểm xảy ra sự kiện.
+• ref_type + ref_id (Notification) và entity_type + entity_id (AuditEvent) là tham chiếu đa hình: phải trỏ tới một bản ghi có thật thuộc đúng loại thực thể.
+######## Mapping của 7. AI, cấu hình & lưu vết
+[T] Account (xem hình Phân quyền và khách hàng)
+[X] id
+[T] CustomerAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] StaffAccount (xem hình Phân quyền và khách hàng)
+[X] account_id
+[T] Branch (xem hình Phân quyền và khách hàng)
+[X] id
+[T] RiskScore
+[X] id
+[X] customer_id
+[X] score
+[X] method
+[X] model_version
+[X] created_at
+[T] RiskScoreFactor
+[X] risk_score_id
+[X] factor
+[T] Notification
+[X] id
+[X] recipient_account_id
+[X] notif_type
+[X] channel
+[X] content
+[X] ref_type
+[X] ref_id
+[X] sent_at
+[X] read_at
+[T] PolicyParameter
+[X] id
+[X] changed_by_staff_id
+[X] param_key
+[X] value
+[X] effective_from
+[X] changed_at
+[T] AuditEvent
+[X] id
+[X] actor_account_id
+[X] branch_id
+[X] actor_role
+[X] action
+[X] entity_type
+[X] entity_id
+[X] entity_version
+[X] from_state
+[X] to_state
+[X] payload
+[X] occurred_at
+[T] DemandForecast
+[X] id
+[X] branch_id
+[X] vehicle_type
+[X] model_id
+[X] forecast_date
+[X] predicted_demand
+[X] model_version
+[X] created_at
+[T] VehicleModel (xem hình Phương tiện và bảng giá)
+[X] id
+[T] Ràng buộc toàn vẹn bổ sung (ngoài PK/FK)
+1. RiskScore: thuộc tính đa trị factors → quan hệ RiskScoreFactor(risk_score_id, factor); CHECK (score BETWEEN 0 AND 100).
+2. PolicyParameter: các bản ghi cùng param_key không chồng lấn khoảng hiệu lực – UNIQUE (param_key, effective_from), khoảng hiệu lực của một bản ghi kéo dài tới effective_from kế tiếp; mỗi lần cập nhật tạo bản ghi mới với effective_from riêng, không hồi tố đơn đã chốt (trigger: effective_from >= changed_at); tham số áp dụng thống nhất toàn doanh nghiệp.
+3. Quyền thay đổi PolicyParameter: chỉ StaffAccount có RoleAssignment còn hiệu lực (revoked_at IS NULL) với Role Giám đốc (DIRECTOR), scope = 'SYSTEM', mới được làm changed_by_staff_id (trigger BEFORE INSERT). Chỉnh sửa = INSERT bản ghi mới; trigger chặn UPDATE/DELETE trên PolicyParameter. Mỗi thao tác bắt buộc sinh AuditEvent trong cùng giao dịch (trigger AFTER INSERT) với actor_account_id = changed_by_staff_id, entity_type = 'PolicyParameter', entity_id = id, branch_id IS NULL (tại CN để trống vì là thao tác cấp toàn hệ thống).
+4. DemandForecast: hai mức dự báo, mỗi bản ghi thuộc đúng một mức – CHECK ((model_id IS NULL) <> (vehicle_type IS NULL)): mức loại xe chỉ có vehicle_type, mức mẫu xe chỉ có model_id (mối kết hợp dự báo theo mẫu), loại xe suy ra qua VehicleModel nên không lưu trùng. vehicle_type (khi có) nhận giá trị khớp miền VehicleModel.vehicle_type (CHECK cùng miền giá trị). model_version là phiên bản mô hình AI (RP-02), không tham chiếu VehicleModel. UNIQUE NULLS NOT DISTINCT (branch_id, vehicle_type, model_id, forecast_date, model_version) (PostgreSQL 15+) – chặn trùng cả khi model_id IS NULL.
+5. AuditEvent: actor_account_id NULL khi sự kiện do hệ thống sinh ra (job tự động, AI chấm điểm); actor_role là ảnh chụp vai trò tại thời điểm xảy ra sự kiện nên lưu thành cột, không tham chiếu Role.
+6. ref_type + ref_id (Notification) và entity_type + entity_id (AuditEvent) là tham chiếu đa hình nên không khai báo được FK (không có mũi tên); phải trỏ tới một bản ghi có thật thuộc đúng loại thực thể – kiểm tra bằng trigger hoặc tầng ứng dụng.
+Khóa ngoại cho phép NULL (tham gia không toàn phần): AuditEvent.actor_account_id, AuditEvent.branch_id, DemandForecast.model_id (cột thường vehicle_type cũng cho phép NULL theo CHECK ở mục 4); các khóa ngoại còn lại NOT NULL.
