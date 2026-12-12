@@ -69,7 +69,7 @@ export class OrderView {
   @ApiProperty({ nullable: true, type: OrderPriceView, description: 'null khi đơn chưa chốt giá (chờ duyệt, bị từ chối)' }) priceSnapshot!: OrderPriceView | null;
   @ApiProperty({ nullable: true, type: OrderDepositView }) deposit!: OrderDepositView | null;
   @ApiProperty({ description: 'Tiền mặt còn chờ khách nhận tại quầy; lớn hơn 0 thì chưa hiện là đã hoàn cọc' }) pendingCashRefund!: number;
-  @ApiProperty({ nullable: true, type: String }) handoverInspectionId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) pickupInspectionId!: string | null;
   @ApiProperty({ nullable: true, type: String }) returnInspectionId!: string | null;
   @ApiProperty({ type: [String] }) allowedActions!: string[];
   @ApiPropertyOptional({ description: 'Chỉ nhân viên' }) customerName?: string;

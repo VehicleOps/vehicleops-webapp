@@ -133,6 +133,18 @@ Hoàn cọc là khoản chi riêng: `payment` OUT `purpose = DEPOSIT_REFUND`, **
 
 Không lưu ảnh dạng Base64 trong JSON hay CSDL. Kết luận về tuân thủ Luật 91/2025/QH15 và Nghị định 356/2025/NĐ-CP không nằm trong phạm vi kế hoạch kỹ thuật này; các biện pháp trên là tối thiểu theo báo cáo.
 
+### 4.1. Số giấy tờ tùy thân (D-40)
+
+| Hạng mục | Thiết kế |
+|---|---|
+| Chuẩn hóa | Bỏ khoảng trắng và dấu gạch, viết hoa, trước khi mã hóa và khi tìm |
+| Mã hóa | Tất định kiểu SIV: `iv = HMAC-SHA256(k_mac, số)[0..12)`, rồi AES-256-GCM với `k_enc`; lưu `v1:` + base64(`iv` ‖ bản mã ‖ tag) vào `identity_document.doc_number_enc`. Cùng số cho cùng bản mã, nên tìm khách theo số giấy tờ (UC-10 bước 1) bằng so khớp đúng, không thêm cột. Chỉ lộ việc hai bản ghi trùng số; IV chỉ lặp khi chính số lặp nên không phá an toàn của GCM. Dùng `node:crypto`, không thêm thư viện |
+| Khóa | `IDENTITY_DOC_KEY`: 32 byte base64 trong `.env`, khác `JWT_SIGNING_KEY`; HKDF-SHA256 tách `k_enc` và `k_mac`. Thiếu hoặc sai độ dài thì dừng khi khởi động. `.env.example` để trống. Tiền tố `v1` để đổi khóa: thêm `v2`, giải mã theo tiền tố, mã hóa lại dần |
+| Hiển thị | API trả `docNumberMasked` (giữ 4 ký tự cuối). Giải mã đầy đủ chỉ cho NVVH chi nhánh của đơn hoặc ROM khi cần, mỗi lần ghi `audit_event` (NFR-03) |
+| Log | Không ghi số giấy tờ, kể cả đã che, vào log vận hành |
+| Thời hạn lưu | Tác vụ BR-P13 xóa ảnh; số đã mã hóa ở lại trong bản ghi theo ERD |
+| Kiểm điều kiện người thuê | Máy chủ tính `age_ok` và `license_class_checked` (luôn đặt `true` khi đã kiểm, để `trg_renter_verification_license` làm chốt chặn cuối); NVVH chỉ xác nhận `identity_match`. Xe gắn máy (hạng yêu cầu `NONE`) không cần GPLX nhưng cần ngày sinh (đủ 16 tuổi tại giờ nhận); hạng yêu cầu A1, A, B phải đủ 18 tuổi (BR-L03). Trigger của nhóm chỉ kiểm ngưỡng 16 của xe gắn máy nên ngưỡng 18 do ứng dụng giữ |
+
 ## 5. Idempotency
 
 | Hạng mục | Thiết kế |

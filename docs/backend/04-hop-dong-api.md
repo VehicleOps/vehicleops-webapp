@@ -39,7 +39,7 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | POST | `/me/password` | KH, nội bộ | PL | OK | 1 |
 | GET, POST | `/me/consents`; POST `/me/consents/{purpose}/withdraw` | KH | PL | Đổi thân (C-79): mỗi mục đích là một văn bản điều khoản riêng, gửi `versionNo` theo mục đích | 2 |
 | GET, POST | `/customer-accounts` | TN (tìm theo `phone`, tạo tại quầy), HT (tìm `q`) | PL | OK | 5 |
-| POST | `/customer-accounts/{id}/identity-documents` | TN | PL | OK | 5 |
+| POST | `/customer-accounts/{id}/identity-documents` | TN | PL | OK; thân thêm `docNumber` (bắt buộc), `licenseClass` (bắt buộc khi GPLX; A1, A, B1, B, C1, C, D1, D2, D, A2, B2), `dateOfBirth` (khi hồ sơ chưa có), `identityMatch`; phản hồi trả `ageOk`, `licenseOk` do máy chủ tính và `docNumberMasked`, không trả số đầy đủ; 422 `UNDERAGE`, `LICENSE_CLASS_INSUFFICIENT`, `LICENSE_EXPIRED` (D-40) | 5 |
 | GET, POST | `/accounts`; GET, PATCH `/accounts/{id}` | HT | PL | OK | 2 |
 | POST | `/accounts/{id}/lock`, `/unlock` | HT | PL | OK | 2 |
 | POST, DELETE | `/accounts/{id}/role-assignments` | HT | PL | OK | 2 |

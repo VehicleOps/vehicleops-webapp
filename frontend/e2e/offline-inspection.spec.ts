@@ -12,7 +12,10 @@ test('lập biên bản bàn giao khi mất mạng, đóng và mở lại vẫn 
   await files.nth(0).setInputFiles(samplePng());
   await files.nth(2).setInputFiles(samplePng());
   await page.getByLabel(/^Hạn GPLX/).fill('2030-12-31');
-  for (const n of ['CCCD khớp với người nhận xe', 'GPLX còn hạn', 'GPLX đúng hạng xe thuê']) await page.getByLabel(n).check();
+  await page.getByLabel(/^Số CCCD/).fill('079204001234');
+  await page.getByLabel(/^Số GPLX/).fill('790123456789');
+  await page.getByLabel(/^Hạng GPLX/).selectOption('B');
+  await page.getByLabel('CCCD khớp với người nhận xe').check();
   await expect(page.getByText('Đã tải lên')).toHaveCount(2);
   await page.getByRole('button', { name: 'Tiếp: lập biên bản' }).click();
   await expect(page.getByRole('heading', { name: 'Biên bản bàn giao' })).toBeVisible();

@@ -24,7 +24,7 @@ Có hai cách chạy độc lập: [giao diện với mock API](#a-chạy-giao-d
 | P2 Dữ liệu tham chiếu | Tài khoản, chi nhánh, tham số chính sách, điều khoản, đồng ý dữ liệu, mẫu xe, bảng giá, phương tiện, giấy tờ | Xong |
 | P3 Đặt xe | Tra xe trống, báo giá (kể cả trả xe khác chi nhánh), hàng đợi giữ lịch, đơn thuê, duyệt, từ chối, hủy, tự hủy khi hết hạn giữ chỗ, điểm rủi ro Bonus-Malus | Xong, trừ gia hạn |
 | P4 Hợp đồng, cọc | Ca tối thiểu, thu và hoàn cọc tiền mặt, kho tệp, hợp đồng | Xong, trừ VNPay |
-| P5 Giao nhận | Khách tại quầy, biên bản kiểm tra, giao và nhận xe, kiểm tra sẵn sàng, quyết toán | **Tiếp theo** |
+| P5 Giao nhận | Khách tại quầy, biên bản kiểm tra, giao và nhận xe, kiểm tra sẵn sàng, quyết toán | **Đang làm**: xong lập biên bản, giấy tờ, giao xe và khách không đến |
 | P6 Sự cố, bảo dưỡng | Sự cố, khiếu nại, đề xuất AI, lệnh bảo dưỡng, phân công | Chưa |
 | P7 Vận hành | Bàn giao ca, việc hôm nay, hộp thư quyết định, thông báo, sự kiện đẩy, báo cáo, cấu hình dịch vụ ngoài | Chưa |
 | P8 Tích hợp | Chuyển giao diện từ mock sang back-end thật | Chưa |
@@ -105,7 +105,12 @@ Copy-Item .env.example .env
 pnpm install
 ```
 
-Giá trị mẫu trong `.env` dùng được ngay cho máy phát triển. Ứng dụng **không tự đọc** `.env`, nên lệnh chạy ở bước 5 phải truyền `--env-file=.env`.
+Giá trị mẫu trong `.env` dùng được ngay cho máy phát triển, trừ `IDENTITY_DOC_KEY` phải tự tạo (khóa mã hóa số giấy tờ) rồi dán vào `.env`:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+ Ứng dụng **không tự đọc** `.env`, nên lệnh chạy ở bước 5 phải truyền `--env-file=.env`.
 
 ### 3. Build và tạo lược đồ
 

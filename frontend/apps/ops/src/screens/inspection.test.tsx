@@ -155,14 +155,43 @@ describe('TN-06 Giấy tờ', () => {
     expect(next).toBeDisabled();
     await user.upload(screen.getByLabelText('Chọn ảnh: CCCD, mặt trước'), png());
     await user.upload(screen.getByLabelText('Chọn ảnh: GPLX, mặt trước'), png());
+    await user.type(screen.getByLabelText(/Số CCCD/), '079204001234');
+    await user.type(screen.getByLabelText(/Số GPLX/), '790123456789');
+    await user.selectOptions(screen.getByLabelText(/Hạng GPLX/), 'B');
+    await user.click(screen.getByLabelText('CCCD khớp với người nhận xe'));
+    expect(next).toBeDisabled();
     await user.type(screen.getByLabelText(/Hạn GPLX/), '2099-01-01');
-    for (const l of ['CCCD khớp với người nhận xe', 'GPLX còn hạn', 'GPLX đúng hạng xe thuê']) await user.click(screen.getByLabelText(l));
     await waitFor(() => expect(next).toBeEnabled());
     await user.click(next);
     expect(await screen.findByRole('heading', { name: 'Biên bản bàn giao' })).toBeInTheDocument();
     const docs = calls.filter((c) => c.path.endsWith('/identity-documents'));
     expect(docs.map((d) => (d.body as { type: string }).type)).toEqual(['CCCD', 'GPLX']);
     expect(docs[0]?.path).toBe('/customer-accounts/KH-1/identity-documents');
+    expect(docs[1]?.body).toMatchObject({ docNumber: '790123456789', licenseClass: 'B', identityMatch: true, rentalOrderId: 'DT-1' });
+  });
+
+  it('hồ sơ chưa có ngày sinh thì hiện ô ngày sinh; hạng mô tô không cần hạn GPLX', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: makeOrder(), headers: { ETag: '"v1"' } };
+      if (path === '/uploads') return { status: 201, body: ticket };
+      if (path.endsWith('/identity-documents')) return { status: 400, body: { code: 'VALIDATION_ERROR', errors: [{ field: 'dateOfBirth', code: 'REQUIRED' }] } };
+      return undefined;
+    });
+    renderApp('/don/DT-1/giao-xe/giay-to');
+    const user = userEvent.setup();
+    const next = await screen.findByRole('button', { name: 'Tiếp: lập biên bản' });
+    await user.upload(screen.getByLabelText('Chọn ảnh: CCCD, mặt trước'), png());
+    await user.upload(screen.getByLabelText('Chọn ảnh: GPLX, mặt trước'), png());
+    await user.type(screen.getByLabelText(/Số CCCD/), '079204001234');
+    await user.type(screen.getByLabelText(/Số GPLX/), '790123456789');
+    await user.selectOptions(screen.getByLabelText(/Hạng GPLX/), 'A1');
+    await user.click(screen.getByLabelText('CCCD khớp với người nhận xe'));
+    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    await user.type(await screen.findByLabelText(/Ngày sinh/), '2000-05-01');
+    await user.click(next);
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/identity-documents'))).toHaveLength(2));
+    expect(calls.filter((c) => c.path.endsWith('/identity-documents'))[1]?.body).toMatchObject({ dateOfBirth: '2000-05-01' });
   });
 
   it('b: giấy tờ không đạt thì chặn tiếp, có Chụp lại và Hủy đơn', async () => {

@@ -51,6 +51,7 @@ Cập nhật: 11/12/2026, 23:55 (lược đồ, API và báo cáo theo ERD; kế
 | `08-ke-hoach-trien-khai.md` | Phạm vi làm trước (phần đã chốt, task P1), Phase 0 đến 8, WI-01 đến WI-38 |
 | `09-quyet-dinh-va-van-de-mo.md` | ADR, quyết định đã chốt và còn mở, giả định, rủi ro |
 | `10-erd-discrepancy-register.md` | ERD-01 đến ERD-21, ma trận ảnh hưởng, quy trình đối chiếu ERD |
+| `14-viec-front-end.md` | Việc front-end và mock phải sửa trước khi nối back-end thật; cập nhật sau mỗi lớp |
 
 ---
 
@@ -262,6 +263,24 @@ Người dùng quyết định **hoãn toàn bộ phần VNPay** (WI-19, WI-20: 
 | Tệp và kho đối tượng (WI-22): `POST /uploads`, `GET /files/{id}`, dọn tệp tải dở; hợp đồng xem và chấp nhận | Xong, chờ review. Gắn tệp do người dùng tải vào nghiệp vụ (kiểm tồn tại, chữ ký tệp) làm ở P5 cùng biên bản |
 | Thu công nợ, xóa nợ (D12, D14, D15) | Cùng phần quyết toán (P5) |
 | Thu chuyển khoản tại quầy (cần mã tham chiếu, giao diện chưa có ô nhập) | Chờ cùng đợt thanh toán trực tuyến |
+
+### 5.6. P5 (bắt đầu 12/12/2026)
+
+Chia năm lớp, dừng review sau mỗi lớp.
+
+| Lớp | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Lập biên bản: V02 (giữ xe khi còn cách giờ nhận không quá khoảng đệm đã chốt trên đơn), K01, sáu nhóm, K02, K03, K06 (cả khi hủy đơn), báo quản lý, `GET /inspections/{id}`, gắn và xem ảnh, kiểm nội dung tệp | Xong, chờ review |
+| 2 | Trước giao xe: khách tại quầy, giấy tờ tùy thân, xác minh người thuê, `handover-readiness` | Xong, chờ review (D-40) |
+| 3 | Giao xe: K04 bàn giao (chữ ký) kéo V04, R07; R06 khách không đến | Xong, chờ review |
+| 4 | Nhận lại: `/return` (R10, R11, V05), R09, phí trễ, K04 nhận lại, K05, diff, K07, yêu cầu lập lại, R12, D05 đến D10 | Chưa |
+| 5 | Quay vòng: chỉ số, V07, V08, C1 đến C6, V09, V10, V13; công nợ D12, D14, D15; đổi xe V03 | Chưa |
+
+Lớp 2 theo D-40: `GET, POST /customer-accounts`, `POST .../identity-documents`, `GET /rental-orders/{id}/handover-readiness`, sửa TN-06 và mock. Cần biến `IDENTITY_DOC_KEY`. `[PROPOSED]`: GPLX hạng A1, A, A2 không bắt buộc `expiresAt`; mặt sau giấy tờ là một dòng `identity_document` riêng; chỉ xét giấy tờ chụp cho chính đơn đó. Chưa làm: màn TN-06 vẫn bắt ảnh GPLX cả với xe gắn máy (cần `requiredLicenseClass` của C-80 ở front-end, làm ở P8).
+
+`[PROPOSED]` ở lớp 3: `POST /inspections/{id}/confirm` mới nhận biên bản bàn giao (nhận lại trả 409 tới lớp 4); tệp chữ ký được kiểm trước giao dịch bằng guard; R06 bỏ qua đơn khách đã tới quầy theo D-41. Phần còn lại của D-41 làm ở P7 (WI-30): hiện đơn ở Việc hôm nay "Quá giờ nhận, đang làm thủ tục" và đưa vào Hộp thư ROM khi chạm giờ nhận của đơn kế tiếp trên cùng xe (T-47, nửa sau T-44).
+
+`[PROPOSED]` ở lớp 1: số ảnh tối thiểu theo TN-12 (ODO 1, ngoại thất 4, mục hư hỏng cần ghi chú và ảnh), không bắt mọi nhóm có ảnh; ảnh gắn theo nhóm; ý kiến và cờ báo quản lý lưu ở `inspection_item` `XAC_NHAN_KHACH` (ERD-14); `type` và `pickupInspectionId` theo C-78 (front-end, mock còn dùng `HANDOVER`); tệp ở `PENDING_UPLOAD` tới khi K02 đọc và tính checksum; mã mới `INSPECTION_ALREADY_EXISTS`, `ODOMETER_BELOW_PICKUP`, `FILE_NOT_UPLOADED`, `FILE_TYPE_MISMATCH` (giao diện cần thêm nhãn ở `errors.ts`).
 
 ## 6. Nguyên tắc làm việc
 

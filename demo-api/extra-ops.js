@@ -94,7 +94,11 @@ module.exports = (H) => {
       if (!b.frontFileId || !db().files[b.frontFileId]) errs.push({ field: 'frontFileId', code: b.frontFileId ? 'UNKNOWN_FILE' : 'REQUIRED' });
       if (b.backFileId && !db().files[b.backFileId]) errs.push({ field: 'backFileId', code: 'UNKNOWN_FILE' });
       if (b.expiresAt !== undefined && isNaN(Date.parse(b.expiresAt))) errs.push({ field: 'expiresAt', code: 'INVALID_DATE' });
-      if (b.type === 'GPLX' && !b.expiresAt) errs.push({ field: 'expiresAt', code: 'REQUIRED' });
+      const docNumber = String(b.docNumber || '').replace(/[\s.-]/g, '').toUpperCase();
+      if (!/^[A-Z0-9]{6,20}$/.test(docNumber)) errs.push({ field: 'docNumber', code: docNumber ? 'INVALID_FORMAT' : 'REQUIRED' });
+      if (b.type === 'GPLX' && !b.licenseClass) errs.push({ field: 'licenseClass', code: 'REQUIRED' });
+      if (b.type === 'GPLX' && !b.expiresAt && !['A1', 'A', 'A2'].includes(b.licenseClass)) errs.push({ field: 'expiresAt', code: 'REQUIRED' });
+      if (b.rentalOrderId && b.identityMatch !== true) errs.push({ field: 'identityMatch', code: 'REQUIRED' });
       if (errs.length) return invalid(res, errs), true;
       const doc = { id: nid('GT'), customerId: c.id, type: b.type, frontFileId: b.frontFileId, backFileId: b.backFileId || null, expiresAt: b.expiresAt || null, capturedBy: u.id, capturedAt: now().toISOString() };
       db().identityDocs.push(doc);
@@ -107,7 +111,7 @@ module.exports = (H) => {
         if (b.expiresAt && new Date(b.expiresAt) <= now()) return problem(res, 422, 'GUARD_FAILED', 'Giấy tờ đã hết hạn', { errors: [{ code: 'DOCUMENT_EXPIRED', target: b.type }] }), true;
         if (documentsVerified) { o.documentsVerified = true; o.version++; }
       }
-      return send(res, 201, { id: doc.id, type: doc.type, expiresAt: doc.expiresAt, documentsVerified, rentalOrderId: o ? o.id : null }), true;
+      return send(res, 201, { id: doc.id, type: doc.type, docNumberMasked: '*'.repeat(docNumber.length - 4) + docNumber.slice(-4), expiresAt: doc.expiresAt, documentsVerified, rentalOrderId: o ? o.id : null }), true;
     }
 
     // ================================================================ nhan lai xe (V05, R10/R11)

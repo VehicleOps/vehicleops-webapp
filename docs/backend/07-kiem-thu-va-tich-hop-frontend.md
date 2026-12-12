@@ -57,6 +57,16 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-35 | D-36 | Hết `holdback_until` khi đơn còn vi phạm `VERIFIED` | Không hoàn phần giữ | Tích hợp | Sau khi vi phạm `PROCESSED`, tiền phạt trừ vào khoản giữ (D08) rồi mới hoàn phần còn lại |
 | T-36 | D-37, BR-L08 | ROM hủy đơn đã cọc sau mốc H với `cause = FACILITY` | Cọc D03, hoàn toàn bộ | Tích hợp | `cancellation-quote?cause=FACILITY` trả cùng số tiền; lưu vết có `cause` |
 | T-37 | D-37, BR-P02 | ROM hủy sau mốc H với `cause = CUSTOMER_REQUEST`; ROM hủy không gửi `cause`; khách gửi `cause = FACILITY` | D04 mất phần cọc giữ chỗ; 400 `REQUIRED`; khách: 400 `NOT_ALLOWED_FOR_ROLE` | Tích hợp | Khách và NVVH không chọn được hoàn đủ |
+| T-38 | D-40 | Lưu cùng số giấy tờ hai lần với cách viết khác (khoảng trắng, chữ thường); tìm khách theo số | Cùng bản mã; tìm thấy | Đơn vị, tích hợp | Phản hồi chỉ có số đã che; log không có số |
+| T-39 | D-40 | Khởi động thiếu hoặc sai độ dài `IDENTITY_DOC_KEY` | Không khởi động | Đơn vị | Thông báo lỗi không in giá trị khóa |
+| T-40 | D-40, BR-L03 | Khách 15 tuổi thuê xe gắn máy; khách 16 tuổi thuê xe gắn máy | 422 `UNDERAGE`; đạt | Tích hợp | Tính tuổi tại giờ nhận |
+| T-43 | D-40, BR-L03 | Khách 17 tuổi thuê xe cần hạng A1; đúng 18 tuổi tại giờ nhận | 422 `UNDERAGE`, không lưu giấy tờ; đạt | Tích hợp | Ngưỡng theo hạng mẫu xe yêu cầu |
+| T-41 | D-40, BR-L02 | GPLX A1 thuê xe trên 125 cc; GPLX hết hạn trước giờ nhận; GPLX B2 cũ thuê ô tô 5 chỗ | 422 `LICENSE_CLASS_INSUFFICIENT`; 422 `LICENSE_EXPIRED`; đạt | Tích hợp | Quy đổi hạng cũ theo `fn_license_covers` |
+| T-42 | D-40 | NVVH gửi `ageOk = true` cho khách chưa đủ tuổi | Máy chủ bỏ qua giá trị gửi lên, vẫn 422 | Tích hợp | Hai ô kiểm tuổi và hạng chỉ do máy chủ tính |
+| T-44 | D-41, BR-P02 | Quá giờ nhận + W, đơn đã có giấy tờ người thuê ghi tại quầy | Đơn vẫn `CONFIRMED`, cọc không đổi; đơn hiện ở Việc hôm nay "Quá giờ nhận, đang làm thủ tục" | Tích hợp | Tương tự khi chỉ có biên bản `PICKUP` chưa hủy |
+| T-45 | D-41, R06 | Quá giờ nhận + W, đơn không có giấy tờ, không có biên bản | `NO_SHOW`; cọc D04 mất phần giữ chỗ (D11 nếu chưa cọc); lịch giữ được giải phóng | Tích hợp | Đồng hồ giả lập |
+| T-46 | D-41 | Ghi giấy tờ (TN-06) đồng thời với tác vụ không đến nhận | Chỉ một kết quả: hoặc giấy tờ ghi được và đơn vẫn `CONFIRMED`, hoặc đơn `NO_SHOW` và lệnh ghi giấy tờ nhận 409 `INVALID_TRANSITION` | Tích hợp | Không có trạng thái vừa có giấy tờ vừa `NO_SHOW` |
+| T-47 | D-41 | Đơn bị bỏ qua vẫn `CONFIRMED` khi tới giờ nhận của đơn kế tiếp trên cùng xe (trừ khoảng đệm) | Mục mới trong Hộp thư ROM; không tự chuyển trạng thái | Tích hợp | — |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 

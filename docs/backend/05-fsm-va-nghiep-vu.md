@@ -49,7 +49,7 @@ NVVH gửi đủ C1–C6 (C-81); máy chủ tính lại C2, C4, C5, C6, giá tr�
 | R03 | PENDING_APPROVAL → CONFIRMED | `POST /approve` (202) | ROM | Kiểm lại khả dụng (FR-29) | Hold, Price Snapshot, D01 | Yêu cầu `REJECTED` |
 | R04 | PENDING_APPROVAL → REJECTED | `POST /reject` | ROM | Có lý do | Thông báo khách | 409 |
 | R05 | CONFIRMED → CANCELLED | `POST /cancel`; tác vụ hết hạn P; giấy tờ không đạt | Khách, NVVH, ROM, Hệ thống | — | D03, D04 hoặc D11 (ROM `cause = FACILITY`: luôn D03, không xét mốc H, D-37; `cause` ghi vào `payload` của lưu vết); hold `is_active = false`; K06 nếu có biên bản | 409 |
-| R06 | CONFIRMED → NO_SHOW | Tác vụ: quá giờ nhận + W | Hệ thống | — | D04 hoặc D11; giải phóng | — |
+| R06 | CONFIRMED → NO_SHOW | Tác vụ: quá giờ nhận + W | Hệ thống | Chưa có giấy tờ người thuê gắn với đơn (`rental_order_document` hoặc `renter_verification`) và chưa có biên bản `PICKUP` chưa hủy (D-41) | D04 hoặc D11; giải phóng. Không đạt điều kiện: không chuyển, hiện đơn ở Việc hôm nay "Quá giờ nhận, đang làm thủ tục"; quá giờ nhận của đơn kế tiếp trên cùng xe (trừ khoảng đệm) thì đưa vào Hộp thư của ROM | — |
 | R07 | CONFIRMED → IN_PROGRESS | Trong K04 bàn giao | NVVH | Như V04 | `actual_pickup_at` | — |
 | R08 | IN_PROGRESS → IN_PROGRESS | `POST /extend` (202) | Khách, NVVH | Không trùng đơn kế tiếp (kể cả đệm); giấy tờ xe còn hạn đến giờ trả mới | Kéo dài hold; ghi `rental_extension` (giờ trả cũ, mới, `extension_amount`); Price Snapshot không đổi (FR-32) | Yêu cầu `REJECTED`; 422 `ORDER_OVERDUE` |
 | R09 | IN_PROGRESS → OVERDUE | Tác vụ: quá giờ trả + G | Hệ thống | — | Thông báo; bắt đầu tính phí trễ | — |
@@ -66,7 +66,7 @@ NVVH gửi đủ C1–C6 (C-81); máy chủ tính lại C2, C4, C5, C6, giá tr�
 |---|---|---|---|---|---|---|
 | K01 | [*] → IN_PROGRESS | `PUT /inspections/{id}` | NVVH | Xe RESERVED (bàn giao) hoặc vừa trả (nhận lại); đơn thuộc chi nhánh | Tạo phiên | 409, 403 |
 | — | IN_PROGRESS | `PUT /inspections/{id}/sections/{group}` | NVVH người lập | Trạng thái IN_PROGRESS | Ghi đè nhóm | 409 |
-| K02 | IN_PROGRESS → RECORDED | `POST /submit` | NVVH | Đủ sáu nhóm, mỗi nhóm có ảnh đã tải lên (BR-S08) | Khóa nội dung | 422 `INSPECTION_INCOMPLETE` |
+| K02 | IN_PROGRESS → RECORDED | `POST /submit` | NVVH | Đủ sáu nhóm; ảnh tối thiểu theo TN-12 (ODO 1, ngoại thất 4, mục hư hỏng kèm ghi chú và ảnh), mọi ảnh đã tải lên (BR-S08) | Khóa nội dung | 422 `INSPECTION_INCOMPLETE` |
 | K03 | RECORDED → IN_PROGRESS | `POST /dispute` (khách trên thiết bị NVVH); `POST /request-revision` (ROM) | Khách, ROM | Có lý do | Lưu ý kiến khách | 409 |
 | K04 | RECORDED → CONFIRMED | `POST /confirm` | Khách | `customerAcknowledged = true`; có `customerSignatureFileId` đã tải lên; với bàn giao: guard V04 | Lưu bất biến; bàn giao: V04 + R07; nhận lại: K05 | 422, 409 |
 | K05 | CONFIRMED → COMPARED | Ngay sau K04 nhận lại | Hệ thống | Có biên bản bàn giao CONFIRMED cùng đơn | Tính Diff; mỗi sai lệch có ảnh tạo sự cố I01; R12 | — |
@@ -144,7 +144,7 @@ Thanh toán thành công đến sau khi cọc `CANCELLED` (BR-S36): ghi `payment
 | Tác vụ | Kích hoạt | Quy tắc | Thực thể | Idempotent bằng | Khi lỗi |
 |---|---|---|---|---|---|
 | Hết hạn giữ chỗ tạm | Hẹn giờ tại `hold_expires_at` khi tạo đơn + quét mỗi phút | BR-S36, R05, D11 | rental_order, deposit, hold | Nạp và khóa đơn; chỉ hủy nếu còn CONFIRMED và cọc PENDING | Thử lại; lần quét sau bắt |
-| Không đến nhận | Quét mỗi phút | R06, D04, D11 | như trên | Khóa đơn, kiểm trạng thái | Thử lại |
+| Không đến nhận | Quét mỗi phút | R06, D04, D11 | như trên | Khóa đơn (`FOR UPDATE`), rồi kiểm trạng thái và điều kiện D-41 trong cùng giao dịch; lệnh ghi giấy tờ (TN-06) cũng khóa đơn trước | Thử lại |
 | Chuẩn bị xe | Quét mỗi 5 phút | V02 | vehicle, đơn | Kiểm trạng thái | Thử lại |
 | Quá hạn trả | Quét mỗi phút | R09 | rental_order | Kiểm trạng thái | Thử lại |
 | Quá hạn xác minh sự cố | Quét mỗi 5 phút | C-22 | incident (không đổi trạng thái) | Cờ `overdue_notified_at` | Thử lại |

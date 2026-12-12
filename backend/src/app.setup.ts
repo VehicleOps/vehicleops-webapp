@@ -10,7 +10,7 @@ import { ProblemFilter } from './platform/problem.filter';
 import { requestContextMiddleware } from './platform/request-context';
 import { validationPipe } from './platform/validation';
 
-const NO_STORE = /^\/api\/v1\/(auth|me)(\/|$)/;
+const NO_STORE = /^\/api\/v1\/(auth|me|customer-accounts|files|uploads)(\/|$)/;
 
 export function configureApp(app: INestApplication): void {
   const config = app.get<AppConfig>(CONFIG);

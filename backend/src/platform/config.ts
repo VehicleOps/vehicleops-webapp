@@ -3,6 +3,7 @@ export interface AppConfig {
   port: number;
   databaseUrl: string;
   jwtSigningKey: string;
+  identityDocKey: Buffer;
   jwtIssuer: string;
   cookieSecure: boolean;
   corsOrigins: string[];
@@ -34,6 +35,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = env.NODE_ENV ?? 'development';
   const jwtSigningKey = need('JWT_SIGNING_KEY');
   if (jwtSigningKey && jwtSigningKey.length < 32) errors.push('JWT_SIGNING_KEY cần tối thiểu 32 ký tự');
+  const rawDocKey = need('IDENTITY_DOC_KEY');
+  const identityDocKey = Buffer.from(rawDocKey, 'base64');
+  if (rawDocKey && (identityDocKey.length !== 32 || identityDocKey.toString('base64') !== rawDocKey)) errors.push('IDENTITY_DOC_KEY phải là 32 byte mã hóa base64');
   const corsOrigins = (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (corsOrigins.includes('*')) errors.push('CORS_ORIGINS không được chứa *');
   if (corsOrigins.length === 0) errors.push('CORS_ORIGINS là bắt buộc');
@@ -46,6 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: Number(env.PORT ?? 3000),
     databaseUrl: need('DATABASE_URL'),
     jwtSigningKey,
+    identityDocKey,
     jwtIssuer: env.JWT_ISSUER?.trim() || 'vehicleops',
     cookieSecure: env.COOKIE_SECURE === 'true',
     corsOrigins,

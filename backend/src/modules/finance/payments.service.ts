@@ -65,7 +65,7 @@ export class PaymentsService {
     await tx.notification.create({
       data: {
         recipient_account_id: order.customer_id, notif_type: 'CASH_REFUND_DUE', channel: 'IN_APP', ref_type: 'RentalOrder', ref_id: order.id, sent_at: this.clock.now(),
-        content: `Đơn đã hủy. Bạn được hoàn ${amount.toLocaleString('vi-VN')} đ, nhận tại quầy ${branch.name}.`,
+        content: `Bạn được hoàn ${amount.toLocaleString('vi-VN')} đ tiền cọc, nhận tại quầy ${branch.name}.`,
       },
     });
   }

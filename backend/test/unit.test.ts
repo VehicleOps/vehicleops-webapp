@@ -10,7 +10,7 @@ import { passwordErrors } from '../src/modules/identity/password';
 import { assertTestEnvironment } from '../src/test-support/create-app';
 
 const baseEnv = {
-  DATABASE_URL: 'postgresql://x', JWT_SIGNING_KEY: 'k'.repeat(32), CORS_ORIGINS: 'http://localhost:5171', CUSTOMER_APP_URL: 'http://localhost:5171', INTERNAL_APP_URL: 'http://localhost:5172',
+  DATABASE_URL: 'postgresql://x', JWT_SIGNING_KEY: 'k'.repeat(32), IDENTITY_DOC_KEY: Buffer.alloc(32).toString('base64'), CORS_ORIGINS: 'http://localhost:5171', CUSTOMER_APP_URL: 'http://localhost:5171', INTERNAL_APP_URL: 'http://localhost:5172',
   S3_ENDPOINT: 'http://localhost:9000', S3_ACCESS_KEY: 'k', S3_SECRET_KEY: 's',
 };
 

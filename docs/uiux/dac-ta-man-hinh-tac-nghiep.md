@@ -96,7 +96,7 @@ Giống KH-12 về dữ liệu, trạng thái và quy tắc (`POST /rental-order
 2. **Truy cập.** TN-19a.
 3. **Bố cục.** Danh sách kiểm (CCCD khớp, GPLX còn hạn, đúng hạng xe); ảnh giấy tờ; nút "Tiếp: lập biên bản".
 4. **Thành phần.** Hộp kiểm; `photo-add`; b: banner attention "Giấy tờ không đạt" với lựa chọn "Chụp lại" hoặc "Hủy đơn" (R05 do NVVH, có dialog).
-5. **Dữ liệu.** `POST /uploads`, `POST /customer-accounts/{id}/identity-documents` (ảnh CCCD, GPLX; xóa khi hết thời hạn lưu).
+5. **Dữ liệu.** `POST /uploads`, `POST /customer-accounts/{id}/identity-documents` (ảnh CCCD, GPLX; xóa khi hết thời hạn lưu). Nhập thêm số CCCD, số GPLX, hạng GPLX, và ngày sinh khi hồ sơ chưa có; nhân viên chỉ tích "khớp người", đủ tuổi (16 với xe gắn máy, 18 với hạng A1, A, B) và đúng hạng do máy chủ kiểm (D-40).
 6. **Tương tác.** —
 7. **Trạng thái.** a; b không đạt.
 8. **Quy tắc.** Giấy tờ luôn được xác minh trực tiếp tại quầy kể cả đơn đặt trực tuyến (BR-S28). GPLX phải phù hợp loại xe. Ảnh giấy tờ lưu theo thời hạn cấu hình.

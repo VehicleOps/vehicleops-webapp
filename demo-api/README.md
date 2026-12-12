@@ -144,7 +144,7 @@ Tài khoản có thể mang nhiều vai trò, nhưng chỉ hai tổ hợp đư�
 | Endpoint | Ghi chú |
 |---|---|
 | `GET, POST /customer-accounts` | NVVH tìm theo `phone` đầy đủ, tạo hồ sơ khách tại quầy; IT Admin tìm theo `q` |
-| `POST /customer-accounts/{id}/identity-documents` | `CCCD` hoặc `GPLX` (kèm `expiresAt`); nếu gửi `rentalOrderId` và cả hai giấy tờ còn hạn thì `documentsVerified = true` trên đơn |
+| `POST /customer-accounts/{id}/identity-documents` | `CCCD` hoặc `GPLX`, kèm `docNumber`; GPLX thêm `licenseClass` và `expiresAt` (trừ A1, A, A2); gửi `rentalOrderId` thì cần `identityMatch: true`; trả `docNumberMasked`. Mock không kiểm tuổi và hạng. Nếu gửi `rentalOrderId` và cả hai giấy tờ còn hạn thì `documentsVerified = true` trên đơn |
 | `POST /rental-orders/{id}/return` | `{ odo, energyLevel }` kèm `If-Match`; V05, R10 hoặc R11, tính phí trả trễ thành khoản khấu trừ, nhả giữ chỗ. Phí trễ dùng cùng công thức tiền thuê cho phần trễ sau ân hạn G phút, đơn giá theo Price Snapshot |
 | `POST /payments/cash` | Thu cọc hoặc công nợ bằng tiền mặt (D02, D12, D14); bắt buộc `Idempotency-Key`, số tiền cọc phải khớp |
 | `GET /vehicles`, `GET /vehicles/{id}`, `/timeline` | Trong phạm vi chi nhánh; `GET /vehicles/schedule` (ROM) trả đơn và lệnh bảo dưỡng theo xe |

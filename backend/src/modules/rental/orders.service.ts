@@ -63,7 +63,7 @@ export class OrdersService {
         debtAmount: Number(d.debt_amount), refundAmount: Number(d.refunded_amount), holdbackUntil: d.holdback_until?.toISOString() ?? null,
       },
       pendingCashRefund: d ? pendingCashRefund(d, d.payments[0]?.method) : 0,
-      handoverInspectionId: inspection('PICKUP'), returnInspectionId: inspection('RETURN'),
+      pickupInspectionId: inspection('PICKUP'), returnInspectionId: inspection('RETURN'),
       allowedActions: allowedActions(scope, o, this.clock.now()),
       ...(!customer && { customerName: o.customer.account.full_name }),
       ...((scope.activeRole === 'NVVH' || scope.activeRole === 'ROM') && { customerPhone: o.customer.account.phone }),
