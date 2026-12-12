@@ -8,7 +8,7 @@ import { assertIfMatch, etagOf } from '../../platform/occ';
 import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, vnDateOf } from '../../platform/vn-date';
-import { DOCUMENT_TYPES, EXPIRING_TYPES, type AddDocumentDto, type CreateVehicleDto, type ListVehiclesQuery, type UpdateVehicleDto, type VehicleDocumentView, type VehicleView } from './vehicles.dto';
+import { DOCUMENT_TYPES, EXPIRING_TYPES, type AddDocumentDto, type CreateVehicleDto, type ListVehiclesQuery, type ReadingsDto, type UpdateVehicleDto, type VehicleDocumentView, type VehicleView } from './vehicles.dto';
 
 type Row = Vehicle & { documents: VehicleDocument[]; model: { brand: string; model_name: string; vehicle_type: VehicleType } };
 const INCLUDE = { documents: { orderBy: { valid_until: 'asc' as const } }, model: { select: { brand: true, model_name: true, vehicle_type: true } } };
@@ -128,6 +128,19 @@ export class VehiclesService {
       });
       await this.audit.record({ action: 'ADD_DOCUMENT', entityType: 'Vehicle', entityId: id, branchId: v.managing_branch_id, payload: { docType: dto.docType, validUntil: dto.validUntil ?? null } });
       return this.docView(doc);
+    });
+  }
+
+  // Số km chỉ tăng; mức năng lượng không có cột lưu (D-44).
+  async recordReadings(scope: AccessScope, id: string, dto: ReadingsDto, ifMatch: string | undefined): Promise<VehicleView> {
+    return this.db.run(async (tx) => {
+      await this.db.lock('vehicle', [id]);
+      const v = await this.loadScoped(id, scope, tx);
+      assertIfMatch(ifMatch, v.version);
+      if (dto.odo !== undefined && dto.odo < v.odometer) throw problems.validation([{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }]);
+      const updated = await tx.vehicle.update({ where: { id }, data: { ...(dto.odo !== undefined && { odometer: dto.odo }), version: { increment: 1 } } });
+      await this.audit.record({ action: 'READINGS', entityType: 'Vehicle', entityId: id, entityVersion: updated.version, branchId: v.managing_branch_id, payload: { odometer: updated.odometer, ...(dto.energyLevel !== undefined && { energyLevel: dto.energyLevel }) } });
+      return this.view(await this.loadScoped(id, scope, tx));
     });
   }
 

@@ -144,7 +144,7 @@ describe('giấy tờ khi giao xe', () => {
     await t.http().put(`/api/v1/inspections/${randomUUID()}`).set('Authorization', nvvh).set('Idempotency-Key', randomUUID()).send({ rentalOrderId: orderId, type: 'PICKUP' });
     expect((await get(nvvh, `/rental-orders/${orderId}/handover-readiness`)).body).toEqual({
       orderId, ready: false,
-      conditions: [{ code: 'RENTER_DOCUMENTS_VALID', ok: false }, { code: 'CONTRACT_ACCEPTED', ok: false }, { code: 'DEPOSIT_HELD', ok: false }, { code: 'INSPECTION_RECORDED', ok: false }],
+      conditions: [{ code: 'RENTER_DOCUMENTS_VALID', ok: false }, { code: 'CONTRACT_ACCEPTED', ok: false }, { code: 'DEPOSIT_HELD', ok: false }, { code: 'INSPECTION_RECORDED', ok: false }, { code: 'RENTAL_FEE_PAID', ok: false }],
     });
     expect((await get(await bearer(t, 'nvvh-q3'), `/rental-orders/${orderId}/handover-readiness`)).status).toBe(403);
   });

@@ -273,10 +273,31 @@ Chia năm lớp, dừng review sau mỗi lớp.
 | 1 | Lập biên bản: V02 (giữ xe khi còn cách giờ nhận không quá khoảng đệm đã chốt trên đơn), K01, sáu nhóm, K02, K03, K06 (cả khi hủy đơn), báo quản lý, `GET /inspections/{id}`, gắn và xem ảnh, kiểm nội dung tệp | Xong, chờ review |
 | 2 | Trước giao xe: khách tại quầy, giấy tờ tùy thân, xác minh người thuê, `handover-readiness` | Xong, chờ review (D-40) |
 | 3 | Giao xe: K04 bàn giao (chữ ký) kéo V04, R07; R06 khách không đến | Xong, chờ review |
-| 4 | Nhận lại: `/return` (R10, R11, V05), R09, phí trễ, K04 nhận lại, K05, diff, K07, yêu cầu lập lại, R12, D05 đến D10 | Chưa |
-| 5 | Quay vòng: chỉ số, V07, V08, C1 đến C6, V09, V10, V13; công nợ D12, D14, D15; đổi xe V03 | Chưa |
+| 4 | Nhận lại: `/return` (R10, R11, V05), R09, phí trễ, K04 nhận lại, K05, diff, K07, yêu cầu lập lại, R12, D05 đến D07, D09, R13 | Xong, chờ review |
+| 5a | Công nợ: D12, D14, D15, `GET /deposits`, `/deposits/{id}` | Xong, chờ review |
+| 5b | Quay vòng: chỉ số, V07, V08, C1 đến C6, V09, V10, V13 | Xong, chờ review (D-44) |
+| 5c | Đổi xe (V03) | Chưa |
 
 Lớp 2 theo D-40: `GET, POST /customer-accounts`, `POST .../identity-documents`, `GET /rental-orders/{id}/handover-readiness`, sửa TN-06 và mock. Cần biến `IDENTITY_DOC_KEY`. `[PROPOSED]`: GPLX hạng A1, A, A2 không bắt buộc `expiresAt`; mặt sau giấy tờ là một dòng `identity_document` riêng; chỉ xét giấy tờ chụp cho chính đơn đó. Chưa làm: màn TN-06 vẫn bắt ảnh GPLX cả với xe gắn máy (cần `requiredLicenseClass` của C-80 ở front-end, làm ở P8).
+
+`[PROPOSED]` ở lớp 5b: `POST /readiness-checks` nhận `checks.C1` đến `checks.C6` và `energyLevel` (dạng mock, khóa viết hoa); `PATCH /readings` chỉ lưu số km, mức năng lượng ghi vào lưu vết; C4 bỏ qua vi phạm giao thông; C5 tạm tính là xe không còn lệnh bảo dưỡng đang mở (cờ chuỗi lệnh chạm L và đến hạn làm ở P6); V08, V10 lập lệnh `INTERNAL` chưa giữ lịch bảo dưỡng; V13 quét mỗi giờ, chưa đánh dấu đơn cần đổi xe.
+
+`[PROPOSED]` cho D-45: khách không tự hủy đơn đã trả tiền thuê (hủy tại quầy, 422 `RENTAL_FEE_PAID`); ROM hủy thì tiền chi từ két của ca mở gần nhất tại chi nhánh nhận, ghi nhận theo người của ca. **Nhóm xác nhận hai điểm này.**
+
+`[PROPOSED]` ở lớp 5a: `POST /payments/cash` nhận `purpose: DEBT` (như giao diện), trả `debtAmount` còn lại; D14 và R13 do tác vụ quét mỗi phút làm, không làm ngay trong lệnh thu; công nợ ở mọi phản hồi là phần còn lại; `debtSince` lấy từ lưu vết; nhắc nợ để P7.
+
+`[PROPOSED]` ở lớp 4:
+
+- Quyết toán theo báo cáo, khác mock: trả xe không hư hỏng vẫn giữ cọc dự phòng (BR-P05, D06); mock hoàn đủ. D10 không dùng vì tỷ lệ giữ luôn từ 10% trở lên.
+- Hư hỏng phát hiện ở K05 chỉ tạo sự cố, chưa trừ tiền (chờ ROM quyết định ở P6). Theo D-43: còn sự cố mở thì D06 giữ toàn bộ số dư và D09 chờ. D08, D13 (khấu trừ khi ROM duyệt, T-52, T-53) làm ở P6 cùng I04.
+- K07 nhận cả biên bản đang `IN_PROGRESS` đã báo quản lý (đủ sáu nhóm), vì giao diện báo quản lý ngay sau khi khách phản đối.
+- Sự cố do Hệ thống ghi có `severity`, `priority` = `UNASSESSED` (hai cột bắt buộc, chưa ai đánh giá).
+- Phí trễ là khoản `order_charge` loại `OTHER`; hiện đây là nguồn `OTHER` duy nhất.
+- Chưa làm: phí bù năng lượng và phụ kiện (BR-P08) vì chưa có biểu phí; thu công nợ và D12, D14, D15 (lớp 5).
+
+D-42 đã làm: `POST /payments/cash` thêm `RENTAL`, `CHARGE`; guard `RENTAL_FEE_NOT_PAID`; `rentalFeeDue` ở đơn và bảng quyết toán; `handover-readiness` thêm `RENTAL_FEE_PAID`. Phí trễ vẫn tạo lúc nhận lại xe (R10, R11) để khách trả được tại quầy trước khi ký biên bản. T-50 (phí gia hạn) chờ gia hạn (WI-16).
+
+**Cần nhóm chốt: hoàn tiền thuê khi đơn bị hủy sau khi đã thu.** D-42 không nêu. Hiện hủy đơn đã thu tiền thuê bị từ chối 422 `RENTAL_FEE_PAID` và R06 bỏ qua đơn đó, nên khách đã trả tiền mà không giao được xe (giấy tờ không đạt, không đồng ý biên bản) chưa hủy được. Đề xuất: hoàn đủ tiền thuê tại quầy bằng giao dịch đảo (`reversal_of_payment_id`), tiền cọc vẫn theo chính sách hủy.
 
 `[PROPOSED]` ở lớp 3: `POST /inspections/{id}/confirm` mới nhận biên bản bàn giao (nhận lại trả 409 tới lớp 4); tệp chữ ký được kiểm trước giao dịch bằng guard; R06 bỏ qua đơn khách đã tới quầy theo D-41. Phần còn lại của D-41 làm ở P7 (WI-30): hiện đơn ở Việc hôm nay "Quá giờ nhận, đang làm thủ tục" và đưa vào Hộp thư ROM khi chạm giờ nhận của đơn kế tiếp trên cùng xe (T-47, nửa sau T-44).
 

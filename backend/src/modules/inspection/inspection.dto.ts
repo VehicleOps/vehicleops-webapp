@@ -47,6 +47,22 @@ export class ObjectionView {
   @ApiProperty() reason!: string;
 }
 
+export class Difference {
+  @ApiProperty() group!: string;
+  @ApiProperty() code!: string;
+  @ApiProperty() before!: string;
+  @ApiProperty() after!: string;
+  @ApiProperty({ nullable: true, type: String }) note!: string | null;
+  @ApiProperty({ type: [String] }) photoFileIds!: string[];
+}
+
+export class DiffView {
+  @ApiProperty() inspectionId!: string;
+  @ApiProperty() pickupInspectionId!: string;
+  @ApiProperty({ type: [Difference] }) differences!: Difference[];
+  @ApiProperty() odoDelta!: number;
+}
+
 export class InspectionView {
   @ApiProperty() id!: string;
   @ApiProperty() rentalOrderId!: string;

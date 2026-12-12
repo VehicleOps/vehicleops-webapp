@@ -8,6 +8,7 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch } from '../../platform/occ';
 import { problems } from '../../platform/problem';
 import { PaymentsService } from '../finance/payments.service';
+import { paidRental } from '../finance/rental-fee';
 import { InspectionService } from '../inspection/inspection.service';
 import type { CancelCause } from '../finance/pending-refund';
 import { ParametersService } from '../policy/parameters.service';
@@ -83,7 +84,11 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
       if (!cancellable(scope, order, this.clock.now())) {
         throw problems.guardFailed('Đã qua giờ nhận xe, hãy liên hệ cơ sở', [{ code: 'PICKUP_TIME_PASSED', target: 'pickupAt' }]);
       }
+      // D-45: tiền thuê hoàn tại quầy, nên khách đã trả tiền thuê phải hủy tại quầy.
+      const rent = paidRental(await tx.orderCharge.findMany({ where: { rental_order_id: id } }), order.actual_pickup_at);
+      if (rent && scope.audience === 'customer') throw problems.guardFailed('Đơn đã trả tiền thuê, hãy hủy tại quầy', [{ code: 'RENTAL_FEE_PAID', target: 'rentalOrder' }]);
       await this.release(tx, order, dto.reason?.trim() || null, scope, cause);
+      if (rent) await this.payments.refundRental(tx, scope, order, rent.id);
     });
   }
 
@@ -127,7 +132,8 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
   // nghĩa là khách đã tới quầy: để nhân viên quyết định, không tự tịch thu cọc (D-41).
   async expireNoShows(): Promise<number> {
     const now = this.clock.now();
-    const absent = { status: 'CONFIRMED', documents: { none: {} }, renter_verifications: { none: {} }, inspections: { none: { status: { not: 'VOIDED' } } } };
+    // Đã thu tiền thuê cũng là đã tới quầy.
+    const absent = { status: 'CONFIRMED', order_charges: { none: {} }, documents: { none: {} }, renter_verifications: { none: {} }, inspections: { none: { status: { not: 'VOIDED' } } } };
     const due = await this.db.client.rentalOrder.findMany({ where: { ...absent, pickup_at: { lt: now } }, select: { id: true, pickup_at: true, price_snapshot: { select: { policy_values: true } } } });
     let marked = 0;
     for (const { id, pickup_at, price_snapshot } of due) {
@@ -173,17 +179,19 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
   // Số tiền theo H và mức mất cọc đã chốt trong Price Snapshot, không theo tham số hiện hành (BR-S15).
   async cancellationQuote(scope: AccessScope, id: string, given?: CancelCause): Promise<CancellationQuoteView> {
     const cause = this.cause(scope, given);
-    const order = await this.db.client.rentalOrder.findUnique({ where: { id }, include: { deposit: true, price_snapshot: true } });
+    const order = await this.db.client.rentalOrder.findUnique({ where: { id }, include: { deposit: true, price_snapshot: true, order_charges: true } });
     if (!order) throw problems.notFound('Không có đơn');
     if (!canSeeOrder(scope, order)) throw problems.forbidden('Đơn ngoài phạm vi');
     const frozen = order.price_snapshot?.policy_values as { H: number; FORFEIT_RATE: number } | undefined;
     const H = frozen?.H ?? (await this.parameters.current('H'));
     const forfeitRate = frozen?.FORFEIT_RATE ?? (await this.parameters.current('FORFEIT_RATE'));
+    const rent = paidRental(order.order_charges, order.actual_pickup_at);
     const depositPaid = Number(order.deposit?.held_amount ?? 0);
     const late = cause === 'CUSTOMER_REQUEST' && order.pickup_at.getTime() - this.clock.now().getTime() < H * 3600_000;
     const forfeitAmount = late ? Math.round((depositPaid * forfeitRate) / 100) : 0;
     return {
-      rentalOrderId: id, cancellable: cancellable(scope, order, this.clock.now()),
+      rentalOrderId: id, cancellable: cancellable(scope, order, this.clock.now()) && !(rent && scope.audience === 'customer'),
+      rentalRefund: order.status === 'CONFIRMED' ? Number(rent?.amount ?? 0) : 0,
       depositPaid, forfeitAmount, refundAmount: depositPaid - forfeitAmount, policy: { H, forfeitRate },
     };
   }

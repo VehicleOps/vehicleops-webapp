@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, MaxLength, Min, MinLength, Max } from 'class-validator';
 import { PageQuery } from '../../platform/pagination';
 
 export const DOCUMENT_TYPES = ['REGISTRATION', 'TECHNICAL_INSPECTION', 'LIABILITY_INSURANCE'] as const;
@@ -70,3 +70,9 @@ export class AddDocumentDto {
 export class RetireDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(5) @MaxLength(300) reason?: string;
 }
+
+export class ReadingsDto {
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(9_999_999) odo?: number;
+  @ApiPropertyOptional({ description: 'Chỉ lưu vết; C2 lấy mức đo lúc kiểm tra sẵn sàng (D-44)' }) @IsOptional() @IsInt() @Min(0) @Max(100) energyLevel?: number;
+}
+

@@ -7,7 +7,8 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch } from '../../platform/occ';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { FilesService } from '../files/files.service';
-import { GROUPS, type Group, type InspectionView, type OpenInspectionDto, type SectionDto, type SectionView } from './inspection.dto';
+import { IncidentService } from '../incident/incident.service';
+import { GROUPS, type Difference, type DiffView, type Group, type InspectionView, type OpenInspectionDto, type SectionDto, type SectionView } from './inspection.dto';
 
 // Ý kiến của khách lưu ở nhóm "xác nhận của khách" (BR-S08 nhóm 6, ERD-14), không phải một trong sáu nhóm ghi nhận.
 const CUSTOMER_ITEM = 'XAC_NHAN_KHACH';
@@ -23,7 +24,7 @@ type Row = Prisma.InspectionGetPayload<{ include: typeof INCLUDE }>;
 
 @Injectable()
 export class InspectionService {
-  constructor(private readonly db: Database, private readonly clock: Clock, private readonly audit: AuditService, private readonly files: FilesService) {}
+  constructor(private readonly db: Database, private readonly clock: Clock, private readonly audit: AuditService, private readonly files: FilesService, private readonly incidents: IncidentService) {}
 
   private sections(row: Row): Record<string, SectionView> {
     const out: Record<string, SectionView> = {};
@@ -40,15 +41,21 @@ export class InspectionService {
   }
 
   private allowedActions(scope: AccessScope, row: Row): string[] {
+    if (scope.activeRole === 'ROM') return this.awaitsManager(row) ? ['confirm-with-objection', 'request-revision'] : [];
     if (scope.activeRole !== 'NVVH') return [];
     const actions: string[] = [];
     if (row.status === 'IN_PROGRESS') actions.push('submit');
-    if (row.status === 'RECORDED') actions.push(...(row.inspection_type === 'PICKUP' ? ['confirm'] : []), 'dispute');
+    if (row.status === 'RECORDED') actions.push('confirm', 'dispute');
     if (VOIDABLE.includes(row.status)) {
       actions.push('void');
       if (row.items.some((i) => i.item_code === CUSTOMER_ITEM && i.result === 'OBJECTED')) actions.push('escalate');
     }
     return actions;
+  }
+
+  // Biên bản nhận lại khách không đồng ý và nhân viên đã báo quản lý (BR-S34).
+  private awaitsManager(row: Row): boolean {
+    return row.inspection_type === 'RETURN' && VOIDABLE.includes(row.status) && row.items.some((i) => i.item_code === CUSTOMER_ITEM && i.result === 'ESCALATED');
   }
 
   private view(scope: AccessScope, row: Row): InspectionView {
@@ -74,12 +81,16 @@ export class InspectionService {
 
   // Khách chỉ xem biên bản đã được gửi cho mình (C-60).
   async get(scope: AccessScope, id: string): Promise<InspectionView> {
+    return this.view(scope, await this.visible(scope, id));
+  }
+
+  private async visible(scope: AccessScope, id: string): Promise<Row> {
     const row = await this.find(id);
     const allowed = scope.audience === 'customer'
       ? row.rental_order.customer_id === scope.customerId && !['IN_PROGRESS', 'VOIDED'].includes(row.status)
       : canAccessBranch(scope, row.rental_order.pickup_branch_id) || canAccessBranch(scope, row.rental_order.return_branch_id);
     if (!allowed) throw problems.forbidden('Biên bản ngoài phạm vi');
-    return this.view(scope, row);
+    return row;
   }
 
   private async lockForWrite(scope: AccessScope, id: string, ifMatch: string | undefined, ifMatchRequired: boolean): Promise<Row> {
@@ -94,9 +105,9 @@ export class InspectionService {
     if (!from.includes(row.status)) throw problems.conflict('INVALID_TRANSITION', `Không có chuyển trạng thái "${command}" từ ${row.status}`);
   }
 
-  private async transition(tx: Tx, scope: AccessScope, row: Row, data: Prisma.InspectionUncheckedUpdateInput, action: string, transition: string): Promise<InspectionView> {
+  private async transition(tx: Tx, scope: AccessScope, row: Row, data: Prisma.InspectionUncheckedUpdateInput, action: string, transition: string, extra: Record<string, unknown> = {}): Promise<InspectionView> {
     const updated = await tx.inspection.update({ where: { id: row.id }, data: { ...data, version: { increment: 1 } } });
-    await this.audit.record({ action, entityType: 'Inspection', entityId: row.id, entityVersion: updated.version, fromState: row.status, toState: updated.status, branchId: row.branch_id, payload: { transition } });
+    await this.audit.record({ action, entityType: 'Inspection', entityId: row.id, entityVersion: updated.version, fromState: row.status, toState: updated.status, branchId: row.branch_id, payload: { transition, ...extra } });
     return this.view(scope, await this.find(row.id));
   }
 
@@ -223,16 +234,76 @@ export class InspectionService {
     });
   }
 
-  // K04 của biên bản bàn giao; gọi trong giao dịch của lệnh giao xe, sau khi đã khóa đơn, cọc và xe.
-  async confirmPickup(tx: Tx, scope: AccessScope, id: string, ifMatch: string | undefined, signatureFileId: string): Promise<{ id: string; status: string; version: number }> {
+  // K04; gọi trong giao dịch của lệnh giao hoặc nhận xe, sau khi đã khóa đơn, cọc và xe.
+  async confirm(tx: Tx, scope: AccessScope, id: string, ifMatch: string | undefined, signatureFileId: string): Promise<{ id: string; type: string; status: string; version: number }> {
     const row = await this.lockForWrite(scope, id, ifMatch, true);
     this.assertStatus(row, 'confirm', ['RECORDED']);
-    if (row.inspection_type !== 'PICKUP') throw problems.conflict('INVALID_TRANSITION', 'Chưa xác nhận được biên bản nhận lại');
     const [object_key] = await this.files.attach(scope, 'SIGNATURE', [signatureFileId], 'customerSignatureFileId');
     const key = { inspection_id: id, item_code: CUSTOMER_ITEM };
     await tx.inspectionItem.upsert({ where: { inspection_id_item_code: key }, create: { ...key, result: 'CONFIRMED' }, update: { result: 'CONFIRMED' } });
     await tx.inspectionPhoto.create({ data: { ...key, object_key: object_key!, uploaded_at: this.clock.now() } });
-    return this.transition(tx, scope, row, { status: 'CONFIRMED', confirmed_at: this.clock.now() }, 'CONFIRM', 'K04');
+    const view = await this.transition(tx, scope, row, { status: 'CONFIRMED', confirmed_at: this.clock.now() }, 'CONFIRM', 'K04');
+    return { id, type: view.type, status: view.status, version: view.version };
+  }
+
+  // K07: ROM xác nhận biên bản nhận lại kèm ý kiến phản đối, rồi đối chiếu như K04.
+  async confirmWithObjection(tx: Tx, scope: AccessScope, id: string, ifMatch: string | undefined, note: string) {
+    const row = await this.lockForWrite(scope, id, ifMatch, true);
+    if (!this.awaitsManager(row)) throw problems.conflict('INVALID_TRANSITION', 'Biên bản không ở trạng thái chờ quản lý quyết định');
+    this.assertComplete(row);
+    if (row.photos.some((p) => !p.file.checksum)) throw problems.guardFailed('Có ảnh chưa được kiểm', [{ code: 'FILE_NOT_UPLOADED', target: 'inspection' }]);
+    await tx.inspectionItem.update({ where: { inspection_id_item_code: { inspection_id: id, item_code: CUSTOMER_ITEM } }, data: { result: 'CONFIRMED_OBJECTION' } });
+    await this.transition(tx, scope, row, { status: 'CONFIRMED', confirmed_at: this.clock.now(), recorded_at: row.recorded_at ?? this.clock.now() }, 'CONFIRM_WITH_OBJECTION', 'K07', { note });
+    return this.compare(tx, scope, id);
+  }
+
+  // K03 của ROM: trả biên bản về cho nhân viên lập lại.
+  async requestRevision(tx: Tx, scope: AccessScope, id: string, ifMatch: string | undefined, note: string): Promise<{ id: string; status: string; version: number }> {
+    const row = await this.lockForWrite(scope, id, ifMatch, true);
+    if (!this.awaitsManager(row)) throw problems.conflict('INVALID_TRANSITION', 'Biên bản không ở trạng thái chờ quản lý quyết định');
+    await tx.inspectionItem.update({ where: { inspection_id_item_code: { inspection_id: id, item_code: CUSTOMER_ITEM } }, data: { result: 'OBJECTED' } });
+    const view = await this.transition(tx, scope, row, { status: 'IN_PROGRESS', recorded_at: null }, 'REQUEST_REVISION', 'K03', { note });
+    return { id, status: view.status, version: view.version };
+  }
+
+  private differences(pickup: Row, back: Row): Difference[] {
+    const before = new Map(pickup.items.map((i) => [i.item_code, i.result]));
+    return Object.entries(this.sections(back)).flatMap(([group, section]) =>
+      section.items
+        .filter((i) => i.condition !== (before.get(`${group}.${i.code}`) ?? 'OK'))
+        .map((i) => ({ group, code: i.code, before: before.get(`${group}.${i.code}`) ?? 'OK', after: i.condition, note: i.note ?? null, photoFileIds: section.photoFileIds })));
+  }
+
+  private async pickupOf(rentalOrderId: string): Promise<Row> {
+    const found = await this.db.client.inspection.findFirst({ where: { rental_order_id: rentalOrderId, inspection_type: 'PICKUP', status: { in: ['CONFIRMED', 'COMPARED'] } }, include: INCLUDE });
+    if (!found) throw problems.guardFailed('Chưa có biên bản bàn giao đã xác nhận', [{ code: 'HANDOVER_INSPECTION_MISSING', target: 'inspection' }]);
+    return found;
+  }
+
+  // K05: mỗi hư hỏng mới thành một sai lệch có ảnh bằng chứng và một sự cố (BR-S10).
+  async compare(tx: Tx, scope: AccessScope, id: string) {
+    const back = await this.find(id);
+    const pickup = await this.pickupOf(back.rental_order_id);
+    const differences = this.differences(pickup, back);
+    const incidentIds: string[] = [];
+    for (const d of differences.filter((x) => x.after === 'DAMAGED')) {
+      const description = `Hư hỏng phát hiện khi nhận lại: ${d.group}.${d.code}${d.note ? `, ${d.note}` : ''}`;
+      const incidentId = await this.incidents.recordDamage(tx, { rentalOrderId: back.rental_order_id, vehicleId: back.vehicle_id, description });
+      const photos = await tx.inspectionPhoto.findMany({ where: { inspection_id: id, item_code: d.group }, select: { id: true } });
+      await tx.inspectionDiscrepancy.create({
+        data: { baseline_inspection_id: pickup.id, detected_inspection_id: id, incident_id: incidentId, description, evidences: { create: photos.map((p) => ({ photo_id: p.id })) } },
+      });
+      incidentIds.push(incidentId);
+    }
+    const view = await this.transition(tx, scope, back, { status: 'COMPARED' }, 'COMPARE', 'K05');
+    return { inspection: { id, status: view.status, version: view.version }, incidentIds, differences };
+  }
+
+  async diff(scope: AccessScope, id: string): Promise<DiffView> {
+    const back = await this.visible(scope, id);
+    if (back.inspection_type !== 'RETURN') throw problems.conflict('INVALID_TRANSITION', 'Chỉ biên bản nhận lại có đối chiếu');
+    const pickup = await this.pickupOf(back.rental_order_id);
+    return { inspectionId: id, pickupInspectionId: pickup.id, differences: this.differences(pickup, back), odoDelta: back.odometer - pickup.odometer };
   }
 
   // K06 khi đơn bị hủy: gọi trong giao dịch của lệnh đơn thuê. actorId null là Hệ thống.

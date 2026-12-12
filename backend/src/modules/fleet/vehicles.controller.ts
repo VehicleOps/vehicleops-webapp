@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { ApiConflict } from '../../platform/api-conflict';
 import { Roles, Scope } from '../../platform/access/decorators';
 import type { AccessScope } from '../../platform/access/scope';
-import { AddDocumentDto, CreateVehicleDto, ListVehiclesQuery, UpdateVehicleDto, VehicleDocumentView, VehiclePage, VehicleView } from './vehicles.dto';
+import { AddDocumentDto, CreateVehicleDto, ListVehiclesQuery, ReadingsDto, UpdateVehicleDto, VehicleDocumentView, VehiclePage, VehicleView } from './vehicles.dto';
 import { VehiclesService } from './vehicles.service';
 
 const IF_MATCH = ApiHeader({ name: 'If-Match', required: true });
@@ -39,6 +39,13 @@ export class VehiclesController {
   @Patch(':id') @Roles('ROM') @IF_MATCH @ApiOkResponse({ type: VehicleView })
   async update(@Scope() scope: AccessScope, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateVehicleDto, @Headers('if-match') ifMatch: string | undefined, @Res({ passthrough: true }) res: Response) {
     const view = await this.vehicles.update(scope, id, dto, ifMatch);
+    res.setHeader('ETag', view.etag);
+    return view;
+  }
+
+  @Patch(':id/readings') @Roles('NVVH') @IF_MATCH @ApiOkResponse({ type: VehicleView })
+  async readings(@Scope() scope: AccessScope, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReadingsDto, @Headers('if-match') ifMatch: string | undefined, @Res({ passthrough: true }) res: Response) {
+    const view = await this.vehicles.recordReadings(scope, id, dto, ifMatch);
     res.setHeader('ETag', view.etag);
     return view;
   }

@@ -22,6 +22,7 @@ export function allowedActions(scope: AccessScope, order: Owned & { pickup_at: D
   const actions: string[] = [];
   if (order.status === 'CONFIRMED' && !order.contract && canCancelFor(scope, order)) actions.push('contract/accept');
   if (cancellable(scope, order, now)) actions.push('cancel');
+  if ((order.status === 'IN_PROGRESS' || order.status === 'OVERDUE') && scope.activeRole === 'NVVH' && canAccessBranch(scope, order.return_branch_id)) actions.push('return');
   if (order.status === 'PENDING_APPROVAL' && scope.activeRole === 'ROM' && canAccessBranch(scope, order.pickup_branch_id)) actions.push('approve', 'reject');
   return actions;
 }

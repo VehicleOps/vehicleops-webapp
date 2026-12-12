@@ -67,6 +67,15 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-45 | D-41, R06 | Quá giờ nhận + W, đơn không có giấy tờ, không có biên bản | `NO_SHOW`; cọc D04 mất phần giữ chỗ (D11 nếu chưa cọc); lịch giữ được giải phóng | Tích hợp | Đồng hồ giả lập |
 | T-46 | D-41 | Ghi giấy tờ (TN-06) đồng thời với tác vụ không đến nhận | Chỉ một kết quả: hoặc giấy tờ ghi được và đơn vẫn `CONFIRMED`, hoặc đơn `NO_SHOW` và lệnh ghi giấy tờ nhận 409 `INVALID_TRANSITION` | Tích hợp | Không có trạng thái vừa có giấy tờ vừa `NO_SHOW` |
 | T-47 | D-41 | Đơn bị bỏ qua vẫn `CONFIRMED` khi tới giờ nhận của đơn kế tiếp trên cùng xe (trừ khoảng đệm) | Mục mới trong Hộp thư ROM; không tự chuyển trạng thái | Tích hợp | — |
+| T-48 | D-42 | Giao xe khi cọc HELD nhưng chưa thu tiền thuê | 422 `GUARD_FAILED` có `RENTAL_FEE_NOT_PAID`; đơn vẫn `CONFIRMED` | Tích hợp | — |
+| T-49 | D-42 | Thu tiền thuê lệch số phải thu; thu đúng; gửi lại cùng Idempotency-Key | 422 `AMOUNT_MISMATCH`; một `order_charge` `OTHER` và một `payment` `CHARGE_PAYMENT` vào Cash Float; khoản thứ hai khi đơn còn `CONFIRMED` bị từ chối 409; chi tiết đơn trả khoản này với `kind = RENTAL`, phí trễ tạo ở R12 với `kind = LATE_FEE`; lần gửi lại trả kết quả cũ, không tạo dòng mới | Tích hợp | — |
+| T-50 | D-42 | Đơn có phí gia hạn chưa trả, trả xe không hư hỏng | R12 trừ phí gia hạn vào cọc cùng phí trễ; nếu đã trả tại quầy thì không trừ | Tích hợp | — |
+| T-51 | D-43 | Trả xe có sự cố hư hỏng `VERIFIED`, cọc 5.000.000, giữ 30% | D06: giữ toàn bộ 5.000.000, không hoàn; khách thấy "Đang chờ xử lý sự cố" | Tích hợp | — |
+| T-52 | D-43 | Tiếp T-51: ROM duyệt đền 2.000.000 trong thời gian giữ | D08 trừ 2.000.000; D06 hoàn 1.500.000, giữ 1.500.000 đến `holdback_until` cũ | Tích hợp | Tỷ lệ tính trên cọc gốc |
+| T-53 | D-43 | Hết `holdback_until`, sự cố còn `PROPOSAL`; sau đó ROM duyệt mức 0 | Tác vụ không chạy D09; sau khi duyệt: D08 rồi D09 ở lần chạy kế tiếp, hoàn phần còn giữ | Tích hợp | — |
+| T-54 | D-44 | Kiểm tra sẵn sàng thiếu `energyLevel`; `energyLevel` dưới `ENERGY_MIN`; đạt ngưỡng | 400; 422 `READINESS_CHECK_FAILED` có C2, xe ở lại `CLEANING`; V09 khi C1–C6 đạt, audit có giá trị đo | Tích hợp | — |
+| T-55 | D-45 | Đơn đã thu tiền thuê bị hủy trước bàn giao (giấy tờ không đạt; ROM hủy do cơ sở) | Một dòng chi `CHARGE_PAYMENT` `OUT` bằng khoản thu, vào Cash Float ca đang mở; cọc theo chính sách hủy (do cơ sở thì hoàn đủ) | Tích hợp | — |
+| T-56 | D-45 | Hủy khi chi nhánh không có ca mở | 422 `NO_OPEN_SHIFT`; đơn vẫn `CONFIRMED` | Tích hợp | — |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 

@@ -111,7 +111,7 @@ describe('hủy đơn và hết hạn giữ chỗ', () => {
 
   it('R05: khách hủy thì hủy cọc chờ, nhả lịch; đặt lại được', async () => {
     const { auth, q1, vios, id } = await confirmed();
-    expect((await get(auth, `/rental-orders/${id}/cancellation-quote`)).body).toEqual({ rentalOrderId: id, cancellable: true, depositPaid: 0, forfeitAmount: 0, refundAmount: 0, policy: { H: 24, forfeitRate: 20 } });
+    expect((await get(auth, `/rental-orders/${id}/cancellation-quote`)).body).toEqual({ rentalOrderId: id, cancellable: true, depositPaid: 0, forfeitAmount: 0, refundAmount: 0, rentalRefund: 0, policy: { H: 24, forfeitRate: 20 } });
     expect((await command(await bearer(t, 'kh2'), id, 'cancel', '"v1"')).status).toBe(403);
     expect((await t.http().post(`/api/v1/rental-orders/${id}/cancel`).set('Authorization', auth)).status).toBe(428);
     const res = await command(auth, id, 'cancel', '"v1"', { reason: 'Đổi kế hoạch' });

@@ -105,14 +105,14 @@ Giống KH-12 về dữ liệu, trạng thái và quy tắc (`POST /rental-order
 
 #### TN-07 Thu tiền tại quầy
 
-1. **Mục đích.** Ghi nhận khoản thu tiền mặt hoặc chuyển khoản tại quầy (cọc, công nợ sau quyết toán). `[REPORT]` FR-07, D02, D12/D14.
-2. **Truy cập.** TN-19b/c (cọc), TN-08d (công nợ).
+1. **Mục đích.** Ghi nhận khoản thu tiền mặt hoặc chuyển khoản tại quầy (cọc, tiền thuê trước khi giao xe theo D-42, công nợ sau quyết toán). `[REPORT]` FR-07, D02, D12/D14.
+2. **Truy cập.** TN-19b/c (cọc, tiền thuê; dùng cùng bố cục a, b, c với tiêu đề "Thu tiền thuê"), TN-08d (công nợ).
 3. **Bố cục.** Số tiền phải thu (đọc từ đơn), phương thức, số tiền nhận, ghi chú; nút "Ghi nhận khoản thu".
 4. **Thành phần.** `seg2` Tiền mặt / Chuyển khoản; `input` số tiền; b: banner "Khoản này đã được ghi trước đó" (idempotent).
 5. **Dữ liệu.** `POST /payments/cash` (Idempotency-Key).
 6. **Tương tác.** —
 7. **Trạng thái.** a, b, c (cọc); d, e (công nợ).
-8. **Quy tắc.** Cọc (a, b, c): số tiền nhận phải bằng số phải thu, lệch thì chặn nút. Công nợ (d, e): cho nhận một phần, số còn lại hiển thị ngay sau khi ghi nhận `[REPORT]` Deposit FSM D12.
+8. **Quy tắc.** Cọc và tiền thuê (a, b, c): số tiền nhận phải bằng số phải thu, lệch thì chặn nút. Công nợ (d, e): cho nhận một phần, số còn lại hiển thị ngay sau khi ghi nhận `[REPORT]` Deposit FSM D12.
 9. **Responsive.** `bottom-bar`.
 10. **Figma.** TN-07a đến TN-07e.
 
@@ -240,10 +240,10 @@ Giống KH-12 về dữ liệu, trạng thái và quy tắc (`POST /rental-order
 
 #### TN-19 Kiểm tra trước giao xe
 
-1. **Mục đích.** Rà điều kiện trước khi giao: hợp đồng đã chấp nhận, cọc đã giữ, xe sẵn sàng. `[REPORT]` UC-12, guard R-start (`DEPOSIT_NOT_HELD`, `CONTRACT_NOT_ACCEPTED`).
+1. **Mục đích.** Rà điều kiện trước khi giao: hợp đồng đã chấp nhận, cọc đã giữ, tiền thuê đã thu, xe sẵn sàng. `[REPORT]` UC-12, guard R-start (`DEPOSIT_NOT_HELD`, `CONTRACT_NOT_ACCEPTED`, `RENTAL_FEE_NOT_PAID` theo D-42).
 2. **Truy cập.** TN-04a, TN-07c.
 3. **Bố cục.** Danh sách kiểm có trạng thái; nút "Tiếp: kiểm tra giấy tờ".
-4. **Thành phần.** b chưa đạt: hợp đồng chưa chấp nhận → "Khách xác nhận hợp đồng tại quầy" (c); cọc chưa giữ → "Thu cọc tại quầy" (TN-07a).
+4. **Thành phần.** b chưa đạt: hợp đồng chưa chấp nhận → "Khách xác nhận hợp đồng tại quầy" (c); cọc chưa giữ → "Thu cọc tại quầy" (TN-07a); tiền thuê chưa thu → "Thu tiền thuê" (TN-07, D-42). Thứ tự: hợp đồng, cọc, tiền thuê.
 5. **Dữ liệu.** `GET /rental-orders/{id}/handover-readiness`; 422 GUARD_FAILED liệt kê lỗi.
 6–9. —
 10. **Figma.** TN-19a đến TN-19c.

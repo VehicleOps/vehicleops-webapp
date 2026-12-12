@@ -1,62 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { OrderCommandsService } from '../src/modules/rental/order-commands.service';
-import { inspectionApi } from './handover-fixtures';
+import { handoverApi, inspectionApi } from './handover-fixtures';
 import { bearer, ownerQuery, resetData, startApp, type Started } from './helpers';
-import { at, bodyFor, customerId, rentalApi } from './rental-fixtures';
+import { customerId } from './rental-fixtures';
 
 let t: Started;
-const { setup, book } = rentalApi(() => t);
-const { api, upload, fill } = inspectionApi(() => t);
+const { api, upload } = inspectionApi(() => t);
+const { soonOrder, payDeposit, payRental, acceptContract, verifyRenter, recordedInspection, confirm, commands } = handoverApi(() => t);
 beforeAll(async () => { t = await startApp(); });
 beforeEach(async () => { t.clock.reset(); await resetData(t); });
 afterAll(async () => { await t.app.close(); });
 
-const commands = () => t.app.get(OrderCommandsService);
-const vn = (offsetHours: number) => new Date(Date.now() + (7 + offsetHours) * 3600_000).toISOString();
-
-async function soonOrder() {
-  const s = await setup();
-  const vehicleId = await s.car(s.vios, s.q1);
-  const orderId = await book(await bearer(t, 'kh1'), bodyFor(s.vios, s.q1, { pickupAt: new Date(Date.now() + 3600_000).toISOString(), returnAt: at(2) }));
-  return { ...s, orderId, vehicleId, nvvh: await bearer(t, 'nvvh-q1') };
-}
-
-async function payDeposit(rom: string, branchId: string, nvvh: string, orderId: string) {
-  const start = vn(-1);
-  await api(rom).post('/shifts', undefined, { branchId, date: start.slice(0, 10), startTime: start.slice(11, 16), endTime: vn(7).slice(11, 16), staffIds: [await customerId('nvvh-q1')] });
-  const paid = await t.http().post('/api/v1/payments/cash').set('Authorization', nvvh).set('Idempotency-Key', randomUUID()).send({ rentalOrderId: orderId, purpose: 'DEPOSIT', amount: 5000000 });
-  expect(paid.status).toBe(201);
-}
-
-async function acceptContract(nvvh: string, orderId: string) {
-  const version = (await api(nvvh).get(`/rental-orders/${orderId}`)).body.version as number;
-  expect((await api(nvvh).post(`/rental-orders/${orderId}/contract/accept`, version)).status).toBe(200);
-}
-
-async function verifyRenter(nvvh: string, orderId: string) {
-  const customer = await customerId('kh1');
-  for (const type of ['CCCD', 'GPLX']) {
-    const res = await api(nvvh).post(`/customer-accounts/${customer}/identity-documents`, undefined, {
-      type, frontFileId: await upload(nvvh, 'IDENTITY_DOCUMENT'), docNumber: '079204001234', rentalOrderId: orderId, identityMatch: true, dateOfBirth: '1996-05-01',
-      ...(type === 'GPLX' && { licenseClass: 'B', expiresAt: '2099-01-01T16:59:59Z' }),
-    });
-    expect(res.status).toBe(201);
-  }
-}
-
 async function recorded(nvvh: string, orderId: string) {
   expect(await commands().prepareVehicles()).toBe(1);
-  const id = randomUUID();
-  await api(nvvh).put(`/inspections/${id}`, { rentalOrderId: orderId, type: 'PICKUP' });
-  const { version } = await fill(nvvh, id);
-  const res = await api(nvvh).post(`/inspections/${id}/submit`, version);
-  expect(res.body).toMatchObject({ status: 'RECORDED', allowedActions: ['confirm', 'dispute', 'void'] });
-  return { id, version: res.body.version as number };
+  const inspection = await recordedInspection(nvvh, orderId);
+  expect((await api(nvvh).get(`/inspections/${inspection.id}`)).body.allowedActions).toEqual(['confirm', 'dispute', 'void']);
+  return inspection;
 }
-
-const confirm = (auth: string, id: string, version: number, body: object, key: string = randomUUID()) =>
-  t.http().post(`/api/v1/inspections/${id}/confirm`).set('Authorization', auth).set('If-Match', `"v${version}"`).set('Idempotency-Key', key).send(body);
 
 const states = async (orderId: string) =>
   (await ownerQuery<{ order: string; vehicle: string; inspection: string }>(
@@ -72,12 +32,15 @@ describe('bàn giao xe (K04, V04, R07)', () => {
 
     const blocked = await confirm(nvvh, id, version, body);
     expect(blocked.status).toBe(422);
-    expect(blocked.body.errors.map((e: { code: string }) => e.code)).toEqual(['DEPOSIT_NOT_HELD', 'CONTRACT_NOT_ACCEPTED', 'RENTER_DOCUMENTS_INVALID']);
+    expect(blocked.body.errors.map((e: { code: string }) => e.code)).toEqual(['DEPOSIT_NOT_HELD', 'RENTAL_FEE_NOT_PAID', 'CONTRACT_NOT_ACCEPTED', 'RENTER_DOCUMENTS_INVALID']);
     expect(await states(orderId)).toEqual({ order: 'CONFIRMED', vehicle: 'RESERVED', inspection: 'RECORDED' });
 
     await payDeposit(rom, q1, nvvh, orderId);
     await acceptContract(nvvh, orderId);
     await verifyRenter(nvvh, orderId);
+    // Cọc đã giữ nhưng chưa thu tiền thuê thì vẫn chưa giao được (D-42).
+    expect((await confirm(nvvh, id, version, body)).body.errors.map((e: { code: string }) => e.code)).toEqual(['RENTAL_FEE_NOT_PAID']);
+    await payRental(nvvh, orderId);
     expect((await api(nvvh).get(`/rental-orders/${orderId}/handover-readiness`)).body.ready).toBe(true);
     expect((await confirm(nvvh, id, version, { customerAcknowledged: false, customerSignatureFileId: signature })).status).toBe(400);
     expect((await confirm(nvvh, id, version, { ...body, customerSignatureFileId: await upload(nvvh, 'SIGNATURE', null) })).body.errors[0].code).toBe('FILE_NOT_UPLOADED');
@@ -96,6 +59,65 @@ describe('bàn giao xe (K04, V04, R07)', () => {
     expect((await api(kh).get(`/files/${signature}`)).status).toBe(200);
     expect((await api(kh).get(`/rental-orders/${orderId}`)).body).toMatchObject({ status: 'IN_PROGRESS', allowedActions: [], vehicle: { plate: '51A-000.01' } });
     expect((await ownerQuery(`SELECT payload->>'transition' AS t FROM audit_event WHERE entity_id IN ($1, $2) AND payload->>'transition' IN ('K04', 'R07')`, [id, orderId])).map((r) => r.t).sort()).toEqual(['K04', 'R07']);
+  });
+});
+
+describe('thu tiền thuê tại quầy (D-42)', () => {
+  it('đúng số phải thu, một lần, gửi lại cùng khóa không thu thêm; đơn đã thu thì không tự NO_SHOW', async () => {
+    const { orderId, nvvh, rom, q1 } = await soonOrder();
+    await payDeposit(rom, q1, nvvh, orderId);
+    const due = (await api(nvvh).get(`/rental-orders/${orderId}`)).body.rentalFeeDue as number;
+    const pay = (amount: number, key: string = randomUUID()) => t.http().post('/api/v1/payments/cash').set('Authorization', nvvh).set('Idempotency-Key', key).send({ rentalOrderId: orderId, purpose: 'RENTAL', amount });
+
+    expect((await pay(due - 1)).body.errors).toEqual([{ code: 'AMOUNT_MISMATCH', target: 'amount' }]);
+    const first = await pay(due, 'rent');
+    expect(first.status).toBe(201);
+    expect((await pay(due, 'rent')).body).toEqual(first.body);
+    expect((await pay(due)).status).toBe(409);
+    expect(await ownerQuery(`SELECT c.charge_type::text AS type, c.status, p.purpose::text AS purpose, p.amount::int AS amount, p.cash_float_id IS NOT NULL AS in_float FROM order_charge c JOIN payment p ON p.order_charge_id = c.id WHERE c.rental_order_id = $1`, [orderId]))
+      .toEqual([{ type: 'OTHER', status: 'PAID', purpose: 'CHARGE_PAYMENT', amount: due, in_float: true }]);
+    expect((await api(nvvh).get(`/rental-orders/${orderId}/deposit`)).body).toMatchObject({ rentalFeeDue: 0, deductions: [{ kind: 'RENTAL', status: 'PAID' }] });
+
+    t.clock.advance(60 + 61);
+    expect(await commands().expireNoShows()).toBe(0);
+  });
+});
+
+describe('hủy đơn đã thu tiền thuê (D-45)', () => {
+  async function rented() {
+    const s = await soonOrder();
+    await payDeposit(s.rom, s.q1, s.nvvh, s.orderId);
+    await payRental(s.nvvh, s.orderId);
+    const version = async (auth: string) => (await api(auth).get(`/rental-orders/${s.orderId}`)).body.version as number;
+    const money = () => ownerQuery(`SELECT p.direction::text AS direction, p.amount::int AS amount, p.cash_float_id IS NOT NULL AS in_float, c.status FROM payment p JOIN order_charge c ON c.id = p.order_charge_id WHERE p.rental_order_id = $1 ORDER BY p.direction`, [s.orderId]);
+    return { ...s, version, money };
+  }
+
+  it('khách phải hủy tại quầy; NVVH hủy thì hoàn đủ tiền thuê, cọc theo chính sách hủy', async () => {
+    const { orderId, nvvh, version, money } = await rented();
+    const kh = await bearer(t, 'kh1');
+    expect((await api(kh).get(`/rental-orders/${orderId}`)).body.allowedActions).not.toContain('cancel');
+    expect((await api(kh).post(`/rental-orders/${orderId}/cancel`, await version(kh))).body.errors).toEqual([{ code: 'RENTAL_FEE_PAID', target: 'rentalOrder' }]);
+    const quote = (await api(nvvh).get(`/rental-orders/${orderId}/cancellation-quote`)).body;
+    expect(quote).toMatchObject({ rentalRefund: expect.any(Number), forfeitAmount: 1000000 });
+    expect((await api(nvvh).post(`/rental-orders/${orderId}/cancel`, await version(nvvh), { reason: 'Giấy tờ không đạt' })).status).toBe(200);
+    expect(await money()).toEqual([
+      { direction: 'IN', amount: quote.rentalRefund, in_float: true, status: 'REFUNDED' },
+      { direction: 'OUT', amount: quote.rentalRefund, in_float: true, status: 'REFUNDED' },
+    ]);
+  });
+
+  it('ROM hủy do cơ sở: cần ca đang mở tại chi nhánh, thiếu thì đơn giữ nguyên', async () => {
+    const { orderId, version, money } = await rented();
+    const cancel = async (auth: string) => api(auth).post(`/rental-orders/${orderId}/cancel`, await version(auth), { cause: 'FACILITY', reason: 'Xe gặp sự cố' });
+    await ownerQuery(`UPDATE shift SET ended_at = now() - interval '1 minute'`);
+    const blocked = await cancel(await bearer(t, 'rom1'));
+    expect(blocked.body.errors).toEqual([{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
+    expect((await ownerQuery('SELECT status FROM rental_order WHERE id = $1', [orderId]))[0]).toEqual({ status: 'CONFIRMED' });
+    await ownerQuery(`UPDATE shift SET ended_at = now() + interval '4 hours'`);
+    const done = await cancel(await bearer(t, 'rom1'));
+    expect(done.body).toMatchObject({ status: 'CANCELLED', deposit: { status: 'REFUNDED', deductedAmount: 0 } });
+    expect(await money()).toHaveLength(2);
   });
 });
 

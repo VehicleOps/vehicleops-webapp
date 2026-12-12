@@ -34,6 +34,7 @@ export class OrderDepositView {
   @ApiProperty() debtAmount!: number;
   @ApiProperty() refundAmount!: number;
   @ApiProperty({ nullable: true, type: String }) holdbackUntil!: string | null;
+  @ApiProperty() awaitingIncident!: boolean;
 }
 
 export class OrderVehicleView {
@@ -62,6 +63,8 @@ export class OrderView {
   @ApiProperty() returnAt!: string;
   @ApiProperty({ nullable: true, type: String }) returnedAt!: string | null;
   @ApiProperty({ nullable: true, type: String }) holdExpiresAt!: string | null;
+  @ApiProperty() lateFee!: number;
+  @ApiProperty({ description: 'Tiền thuê còn phải thu trước khi giao xe' }) rentalFeeDue!: number;
   @ApiProperty() contractAccepted!: boolean;
   @ApiProperty() extensionAmount!: number;
   @ApiProperty() reviewed!: boolean;
@@ -96,6 +99,7 @@ export class CancellationQuoteQuery {
 }
 
 export class CancellationQuoteView {
+  @ApiProperty({ description: 'Tiền thuê đã thu sẽ hoàn đủ khi hủy (D-45)' }) rentalRefund!: number;
   @ApiProperty() rentalOrderId!: string;
   @ApiProperty() cancellable!: boolean;
   @ApiProperty() depositPaid!: number;

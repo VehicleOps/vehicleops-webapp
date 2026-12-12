@@ -6,20 +6,24 @@ import { Database } from '../../platform/database';
 import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, startOfNextVnDay, startOfVnDay } from '../../platform/vn-date';
-import { pendingCashRefund } from '../finance/pending-refund';
+import { pendingCashRefund, remainingDebt } from '../finance/pending-refund';
+import { paidRental, rentalFeeDue } from '../finance/rental-fee';
+import { OPEN_INCIDENT_STATES } from '../incident/incident.states';
 import { ParametersService } from '../policy/parameters.service';
 import { allowedActions, canSeeOrder } from './order-policy';
 import { ORDER_SORTS, type ListOrdersQuery, type OrderView, type RentalHistoryView } from './orders.dto';
-import { rentalCharge } from './pricing';
+import { lateCharge, rentalCharge } from './pricing';
 import { RiskService } from './risk.service';
 
 const INCLUDE = {
   price_snapshot: true,
-  deposit: { include: { payments: { where: { purpose: 'DEPOSIT', direction: 'IN', status: 'SUCCESS' }, select: { method: true } } } },
+  deposit: { include: { payments: { where: { purpose: { in: ['DEPOSIT', 'DEBT_PAYMENT'] }, status: 'SUCCESS' }, select: { method: true, purpose: true, direction: true, status: true, amount: true } } } },
   vehicle: { select: { plate_number: true } },
   model: { select: { brand: true, model_name: true } },
   customer: { select: { account: { select: { full_name: true, phone: true } } } },
   contract: { select: { confirmed_at: true } },
+  order_charges: { select: { charge_type: true, created_at: true, status: true } },
+  incidents: { where: { status: { in: [...OPEN_INCIDENT_STATES] } }, select: { id: true }, take: 1 },
   extensions: { select: { extension_amount: true } },
   service_review: { select: { rental_order_id: true } },
   inspections: { select: { id: true, inspection_type: true, status: true }, orderBy: { recorded_at: 'asc' } },
@@ -48,7 +52,9 @@ export class OrdersService {
       vehicleId: showVehicle ? o.vehicle_id : null,
       vehicle: showVehicle && o.vehicle ? { plate: o.vehicle.plate_number, modelName: `${o.model.brand} ${o.model.model_name}` } : null,
       pickupBranchId: o.pickup_branch_id, returnBranchId: o.return_branch_id, pickupAt: o.pickup_at.toISOString(), returnAt: o.return_at.toISOString(),
-      returnedAt: o.actual_return_at?.toISOString() ?? null, holdExpiresAt: o.hold_expires_at?.toISOString() ?? null,
+      returnedAt: o.actual_return_at?.toISOString() ?? null,
+      // Phí trễ suy từ giờ trả và Price Snapshot, cùng công thức đã ghi khoản phí.
+      lateFee: s && o.actual_return_at ? lateCharge(o.return_at, o.actual_return_at, (s.policy_values as { G: number }).G, { dailyRate: Number(s.daily_rate), hourlyRate: Number(s.hourly_rate) }, (s.policy_values as { M: number }).M).amount : 0, holdExpiresAt: o.hold_expires_at?.toISOString() ?? null,
       contractAccepted: Boolean(o.contract?.confirmed_at),
       extensionAmount: o.extensions.reduce((sum, x) => sum + Number(x.extension_amount), 0),
       reviewed: o.service_review !== null,
@@ -60,11 +66,14 @@ export class OrdersService {
       },
       deposit: d && {
         id: d.id, status: d.status, amount: Number(d.required_amount), holdbackAmount: Number(d.holdback_amount), deductedAmount: Number(d.deducted_amount),
-        debtAmount: Number(d.debt_amount), refundAmount: Number(d.refunded_amount), holdbackUntil: d.holdback_until?.toISOString() ?? null,
+        debtAmount: remainingDebt(d, d.payments), refundAmount: Number(d.refunded_amount), holdbackUntil: d.holdback_until?.toISOString() ?? null,
+        awaitingIncident: d.status === 'HOLDBACK' && o.incidents.length > 0,
       },
-      pendingCashRefund: d ? pendingCashRefund(d, d.payments[0]?.method) : 0,
+      rentalFeeDue: rentalFeeDue(o),
+      pendingCashRefund: d ? pendingCashRefund(d, d.payments.find((p) => p.purpose === 'DEPOSIT' && p.direction === 'IN')?.method) : 0,
       pickupInspectionId: inspection('PICKUP'), returnInspectionId: inspection('RETURN'),
-      allowedActions: allowedActions(scope, o, this.clock.now()),
+      // Khách đã trả tiền thuê phải hủy tại quầy (D-45).
+      allowedActions: allowedActions(scope, o, this.clock.now()).filter((a) => !(a === 'cancel' && customer && paidRental(o.order_charges, o.actual_pickup_at))),
       ...(!customer && { customerName: o.customer.account.full_name }),
       ...((scope.activeRole === 'NVVH' || scope.activeRole === 'ROM') && { customerPhone: o.customer.account.phone }),
     };
@@ -126,7 +135,7 @@ export class OrdersService {
     const scoped = branchFilter(scope);
     const orders = await this.db.client.rentalOrder.findMany({
       where: { customer_id: customerId, ...(scoped && { OR: [{ pickup_branch_id: scoped }, { return_branch_id: scoped }] }) },
-      include: { price_snapshot: { select: { rental_amount: true } }, deposit: { select: { status: true, debt_amount: true } }, _count: { select: { incidents: true } } },
+      include: { price_snapshot: { select: { rental_amount: true } }, deposit: { include: { payments: { where: { purpose: 'DEBT_PAYMENT' } } } }, _count: { select: { incidents: true } } },
       orderBy: { created_at: 'desc' },
     });
     const count = (...statuses: string[]) => orders.filter((o) => statuses.includes(o.status)).length;
@@ -139,7 +148,7 @@ export class OrdersService {
         lateReturns: orders.filter((o) => o.actual_return_at && o.actual_return_at > o.return_at).length,
         cancelledOrders: count('CANCELLED', 'NO_SHOW'),
         incidents: orders.reduce((sum, o) => sum + o._count.incidents, 0),
-        outstandingDebt: orders.reduce((sum, o) => sum + (o.deposit?.status === 'DEBT' ? Number(o.deposit.debt_amount) : 0), 0),
+        outstandingDebt: orders.reduce((sum, o) => sum + (o.deposit?.status === 'DEBT' ? remainingDebt(o.deposit, o.deposit.payments) : 0), 0),
       },
       items: orders.map((o) => ({
         rentalOrderId: o.id, status: o.status, pickupAt: o.pickup_at.toISOString(), returnAt: o.return_at.toISOString(),

@@ -8,8 +8,13 @@ import { Idempotent } from '../../platform/idempotency';
 import { etagOf } from '../../platform/occ';
 import { problems } from '../../platform/problem';
 import { FilesModule } from '../files/files.module';
-import { GROUPS, type Group, InspectionView, OpenInspectionDto, ReasonDto, SectionDto, SectionView } from './inspection.dto';
+import { IncidentModule } from '../incident/incident.module';
+import { DiffView, GROUPS, type Group, InspectionView, OpenInspectionDto, ReasonDto, SectionDto, SectionView } from './inspection.dto';
 import { InspectionService } from './inspection.service';
+import { MaintenanceModule } from '../maintenance/maintenance.module';
+import { PolicyModule } from '../policy/policy.module';
+import { ReadinessController } from './readiness.controller';
+import { ReadinessService } from './readiness.service';
 
 const IF_MATCH = ApiHeader({ name: 'If-Match', required: true });
 const KEY = ApiHeader({ name: 'Idempotency-Key', required: true });
@@ -32,6 +37,12 @@ export class InspectionsController {
   @Get(':id') @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiOkResponse({ type: InspectionView, headers: ETAG })
   async get(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response) {
     return withEtag(res, await this.inspections.get(scope, id));
+  }
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Get(':id/diff') @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiOkResponse({ type: DiffView })
+  diff(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.inspections.diff(scope, id);
   }
 
   @ApiConflict('INVALID_TRANSITION', 'INSPECTION_ALREADY_EXISTS')
@@ -73,5 +84,5 @@ export class InspectionsController {
   }
 }
 
-@Module({ imports: [FilesModule], controllers: [InspectionsController], providers: [InspectionService], exports: [InspectionService] })
+@Module({ imports: [FilesModule, IncidentModule, MaintenanceModule, PolicyModule], controllers: [InspectionsController, ReadinessController], providers: [InspectionService, ReadinessService], exports: [InspectionService] })
 export class InspectionModule {}

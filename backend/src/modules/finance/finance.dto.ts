@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, ValidateIf, Matches, Min } from 'class-validator';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -25,15 +25,19 @@ export class ShiftList {
   @ApiProperty() meta!: { total: number };
 }
 
+export const CASH_PURPOSES = ['DEPOSIT', 'RENTAL', 'CHARGE', 'DEBT', 'DEPOSIT_REFUND'] as const;
+
 export class CashPaymentDto {
   @ApiProperty() @IsUUID() rentalOrderId!: string;
-  // DEPOSIT thu cọc, DEPOSIT_REFUND chi hoàn. Thu công nợ làm cùng phần quyết toán khi nhận lại xe.
-  @ApiProperty({ enum: ['DEPOSIT', 'DEPOSIT_REFUND'] }) @IsIn(['DEPOSIT', 'DEPOSIT_REFUND']) purpose!: 'DEPOSIT' | 'DEPOSIT_REFUND';
+  // DEPOSIT thu cọc, RENTAL thu tiền thuê, CHARGE trả một khoản phí, DEBT trả công nợ, DEPOSIT_REFUND chi hoàn.
+  @ApiProperty({ enum: CASH_PURPOSES }) @IsIn(CASH_PURPOSES) purpose!: (typeof CASH_PURPOSES)[number];
+  @ApiPropertyOptional({ description: 'Bắt buộc khi purpose là CHARGE' }) @ValidateIf((o: CashPaymentDto) => o.purpose === 'CHARGE') @IsUUID() orderChargeId?: string;
   @ApiProperty() @IsInt() @Min(1) amount!: number;
   @ApiPropertyOptional({ enum: ['CASH'], default: 'CASH' }) @IsOptional() @IsIn(['CASH']) method?: 'CASH';
 }
 
 export class CashPaymentView {
+  @ApiPropertyOptional({ description: 'Công nợ còn lại sau khi trả (purpose DEBT)' }) debtAmount?: number;
   @ApiProperty() paymentId!: string;
   @ApiProperty() method!: string;
   @ApiProperty() purpose!: string;
@@ -52,6 +56,13 @@ export class PaymentView {
   @ApiProperty() createdAt!: string;
 }
 
+export class DeductionView {
+  @ApiProperty() id!: string;
+  @ApiProperty() kind!: string;
+  @ApiProperty() amount!: number;
+  @ApiProperty() status!: string;
+}
+
 export class DepositDetailView {
   @ApiProperty() id!: string;
   @ApiProperty() rentalOrderId!: string;
@@ -62,6 +73,10 @@ export class DepositDetailView {
   @ApiProperty() deductedAmount!: number;
   @ApiProperty() holdbackAmount!: number;
   @ApiProperty() debtAmount!: number;
+  @ApiProperty({ nullable: true, type: String }) holdbackUntil!: string | null;
+  @ApiProperty({ type: [DeductionView] }) deductions!: DeductionView[];
+  @ApiProperty({ description: 'Tiền thuê còn phải thu trước khi giao xe' }) rentalFeeDue!: number;
+  @ApiProperty({ description: 'Đang giữ cọc dự phòng và còn sự cố chờ xử lý' }) awaitingIncident!: boolean;
   @ApiProperty({ description: 'Tiền mặt còn chờ khách nhận tại quầy' }) pendingCashRefund!: number;
   @ApiProperty({ type: [PaymentView] }) payments!: PaymentView[];
 }

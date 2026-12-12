@@ -11,7 +11,7 @@ Quy ước cột "Lỗi": `409` là `INVALID_TRANSITION` khi trạng thái ngu�
 | V01 | [*] → AVAILABLE | `POST /vehicles/{id}/activate` | ROM | Loại xe thuộc phạm vi (BR-L05); mỗi loại giấy tờ bắt buộc có một bản còn hiệu lực: đăng ký, BH TNDS, thêm đăng kiểm với ô tô (BR-L07, D-29) | Lịch nhắc hạn giấy tờ | 422 `VEHICLE_DOCUMENTS_INVALID` |
 | V02 | AVAILABLE → RESERVED | Tác vụ định thời: đến cửa sổ chuẩn bị của đơn CONFIRMED | Hệ thống | Đúng mẫu, không trùng lịch | Khóa xe cho đơn | — |
 | V03 | RESERVED → AVAILABLE | Trong R05, R06 hoặc đổi xe | Hệ thống, NVVH, ROM | — | Giải phóng | — |
-| V04 | RESERVED → IN_USE | Trong K04 của biên bản bàn giao | NVVH, khách | Biên bản bàn giao CONFIRMED; giấy tờ người thuê đạt; hợp đồng đã xác nhận; cọc HELD (BR-S08, S28, L01–L04) | Bắt đầu tính thời gian thuê | 422 |
+| V04 | RESERVED → IN_USE | Trong K04 của biên bản bàn giao | NVVH, khách | Biên bản bàn giao CONFIRMED; giấy tờ người thuê đạt; hợp đồng đã xác nhận; cọc HELD; tiền thuê đã thu đủ (D-42) (BR-S08, S28, L01–L04) | Bắt đầu tính thời gian thuê | 422 |
 | V05 | IN_USE → RETURNED_INSPECTING | `POST /rental-orders/{id}/return` | NVVH | — | Ghi ODO, năng lượng; one-way đổi chi nhánh quản lý (BR-S30) | 409 |
 | V06 | IN_USE → OUT_OF_SERVICE | `POST /vehicles/{id}/out-of-service` | NVVH, ROM | — | Liên kết hoặc tạo sự cố; đơn vẫn mở | 409 |
 | V07 | RETURNED_INSPECTING → CLEANING | `POST /vehicles/{id}/send-to-cleaning` | NVVH | Biên bản nhận lại COMPARED | Tạo việc vệ sinh | 422 `INSPECTION_NOT_COMPARED` |
@@ -32,13 +32,13 @@ Xe mới tạo (`POST /vehicles`) không có mã chuyển trạng thái trong b�
 | Điều kiện | Ai cung cấp | Máy chủ tính | Nguồn |
 |---|---|---|---|
 | C1 Vệ sinh, an toàn cơ bản | NVVH gửi | — | 19.11 |
-| C2 Năng lượng ≥ ngưỡng `ENERGY_MIN` | — | Từ chỉ số mới nhất của xe | 19.11 |
+| C2 Năng lượng ≥ ngưỡng `ENERGY_MIN` | — | Từ `energyLevel` NVVH đo và gửi kèm lệnh kiểm tra sẵn sàng (D-44); không lưu trên `vehicle` | 19.11 |
 | C3 Phụ kiện đủ | NVVH gửi | — | 19.11 |
 | C4 Không còn sự cố `RECORDED`, `VERIFIED`, `PROPOSAL` ảnh hưởng khai thác của xe; đề xuất RP-01 liên quan đã được ROM xử lý | — | Truy vấn `incident` | BR-S05 |
 | C5 Không có cờ bảo dưỡng chưa quyết định (lệnh liên tiếp chạm L; đến hạn chưa hẹn ngày) | — | Truy vấn `maintenance_order`, `vehicle.maintenance_deferred_until` | 19.16 |
 | C6 Đăng kiểm, BH TNDS còn hiệu lực đến hết lượt thuê kế tiếp | — | Từ `vehicle_document` (mỗi loại bắt buộc một bản còn hiệu lực đến ngày trả; bản cấp ở tương lai không tính, D-29) và hold kế tiếp | `[REPORT]` |
 
-NVVH gửi đủ C1–C6 (C-81); máy chủ tính lại C2, C4, C5, C6, giá trị gửi trái dữ liệu thì 422 `READINESS_CHECK_MISMATCH`. Kết quả: tất cả đạt → V09; C1, C4 hoặc C5 không đạt → V10 + M01; C6 không đạt → V13; C2 hoặc C3 không đạt → 422, xe giữ `CLEANING`. Bản ghi `readiness_check` lưu cả sáu kết quả tại thời điểm xác nhận (ERD-07).
+NVVH gửi đủ C1–C6 (C-81); máy chủ tính C2 từ `energyLevel` gửi kèm (D-44) và tính lại C4, C5, C6, giá trị gửi trái dữ liệu thì 422 `READINESS_CHECK_MISMATCH`. Kết quả: tất cả đạt → V09; C1, C4 hoặc C5 không đạt → V10 + M01; C6 không đạt → V13; C2 hoặc C3 không đạt → 422, xe giữ `CLEANING`. Bản ghi `readiness_check` lưu cả sáu kết quả tại thời điểm xác nhận (ERD-07).
 
 ## 2. RentalOrder
 
@@ -111,16 +111,16 @@ Sự cố quá hạn V chưa xác minh: tác vụ báo ROM, mục vào Hộp th�
 | D03 | HELD → REFUNDED | Trong R05 trước mốc H, hoặc ROM hủy với `cause = FACILITY` (D-37) | Hệ thống | — | Payment OUT hoàn toàn bộ |
 | D04 | HELD → FORFEITED | Trong R05 sau mốc H (ROM: `cause = CUSTOMER_REQUEST`, D-37); R06 | Hệ thống | — | Giữ mức mất cọc (snapshot), hoàn phần còn lại |
 | D05 | HELD → SETTLING | Trong R12 | Hệ thống | Diff đã tính | — |
-| D06 | SETTLING → HOLDBACK | Trong R12 | Hệ thống | Khấu trừ ≤ số dư | Hoàn phần vượt tỷ lệ giữ; `holdback_until` |
+| D06 | SETTLING → HOLDBACK | Trong R12 hoặc sau D08 | Hệ thống | Khấu trừ ≤ số dư | Không còn sự cố mở của đơn: hoàn phần vượt tỷ lệ giữ; còn sự cố mở: giữ toàn bộ số dư (D-43); `holdback_until` đặt ở R12, không đổi sau D08 |
 | D07 | SETTLING → DEBT | Trong R12 | Hệ thống | Khấu trừ > số dư | Ghi công nợ, `holdback_until`, thông báo |
-| D08 | HOLDBACK → SETTLING | Khi sự cố vi phạm của đơn PROCESSED | Hệ thống | Trong thời gian giữ; ROM đã duyệt mức | Khấu trừ (sau đó D06, D07 hoặc D10) |
-| D09 | HOLDBACK → REFUNDED | Tác vụ hết thời gian giữ | Hệ thống | Không còn vi phạm RECORDED, VERIFIED, PROPOSAL | Hoàn phần còn giữ; R13 |
+| D08 | HOLDBACK → SETTLING | Khi sự cố bất kỳ của đơn PROCESSED (D-43) | Hệ thống | Trong thời gian giữ; ROM đã duyệt mức | Khấu trừ (sau đó D06, D07 hoặc D10) |
+| D09 | HOLDBACK → REFUNDED | Tác vụ hết thời gian giữ | Hệ thống | Không còn sự cố nào của đơn ở RECORDED, VERIFIED, PROPOSAL, DISPUTED (D-43) | Hoàn phần còn giữ; R13 |
 | D10 | SETTLING → REFUNDED | Trong R12 | Hệ thống | Không áp dụng giữ dự phòng; tiền hoàn > 0 | Hoàn toàn bộ số dư; R13 |
 | D11 | PENDING → CANCELLED | Trong R05, R06 khi chưa cọc | Hệ thống | — | Không nhận thanh toán mới |
 | D12 | DEBT → DEBT | IPN công nợ; tiền mặt | Khách, NVVH | Số tiền < nợ còn lại | Giảm nợ, biên lai |
-| D13 | DEBT → DEBT | Sự cố vi phạm PROCESSED | Hệ thống | Trong thời gian giữ | Cộng nợ |
-| D14 | DEBT → CLEARED | Thanh toán đủ hoặc tác vụ hết thời gian giữ | Khách, NVVH, Hệ thống | Nợ = 0; hết giữ; không còn vi phạm chờ | R13 |
-| D15 | DEBT → WRITTEN_OFF | `POST /deposits/{id}/write-off` | ROM | Hết giữ; không còn vi phạm chờ; có lý do | R13; lưu số tiền, lý do, người quyết định |
+| D13 | DEBT → DEBT | Sự cố bất kỳ của đơn PROCESSED (D-43) | Hệ thống | Trong thời gian giữ | Cộng nợ |
+| D14 | DEBT → CLEARED | Thanh toán đủ hoặc tác vụ hết thời gian giữ | Khách, NVVH, Hệ thống | Nợ = 0; hết giữ; không còn sự cố mở (D-43) | R13 |
+| D15 | DEBT → WRITTEN_OFF | `POST /deposits/{id}/write-off` | ROM | Hết giữ; không còn sự cố mở (D-43); có lý do | R13; lưu số tiền, lý do, người quyết định |
 
 Vi phạm giao thông (D-36): thời gian giữ cọc dự phòng dùng để chờ kết quả phạt. Tiền phạt ROM đã duyệt trừ vào khoản đang giữ qua D08, vượt thì ghi nợ qua D07 hoặc D13; tác vụ hết thời gian giữ (D09, D14) bỏ qua đơn còn vi phạm chưa xử lý xong. Kết quả phạt đến sau khi đã hoàn phần giữ: xem Q-10 ở `09`.
 

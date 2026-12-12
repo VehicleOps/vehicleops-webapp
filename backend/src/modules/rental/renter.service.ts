@@ -8,6 +8,7 @@ import { type Page } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, parseInstant, vnDateOf } from '../../platform/vn-date';
 import { FilesService } from '../files/files.service';
+import { rentalFeeDue } from '../finance/rental-fee';
 import { CustomerAccountsService, type CustomerRecord } from '../identity/customer-accounts.service';
 import { isValidDocNumber, normalizeDocNumber } from '../identity/identity-doc';
 import { ParametersService } from '../policy/parameters.service';
@@ -141,6 +142,10 @@ export class RenterService {
       where: { id: orderId },
       select: {
         pickup_branch_id: true,
+        status: true,
+        actual_pickup_at: true,
+        price_snapshot: true,
+        order_charges: true,
         contract: { select: { confirmed_at: true } },
         deposit: { select: { status: true } },
         renter_verifications: { where: { result: PASSED_VERIFICATION }, select: { id: true }, take: 1 },
@@ -154,6 +159,7 @@ export class RenterService {
       { code: 'CONTRACT_ACCEPTED', ok: Boolean(order.contract?.confirmed_at) },
       { code: 'DEPOSIT_HELD', ok: order.deposit?.status === 'HELD' },
       { code: 'INSPECTION_RECORDED', ok: order.inspections.length > 0 },
+      { code: 'RENTAL_FEE_PAID', ok: rentalFeeDue(order) === 0 },
     ];
     return { orderId, ready: conditions.every((c) => c.ok), conditions };
   }
