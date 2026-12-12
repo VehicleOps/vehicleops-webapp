@@ -118,3 +118,16 @@ export class RentalHistoryView {
   @ApiProperty({ type: [HistoryItem] }) items!: HistoryItem[];
   @ApiProperty() riskAssessment!: { score: number | null; threshold: number; requiresApproval: boolean; source: string };
 }
+
+export class ContractView {
+  @ApiProperty() rentalOrderId!: string;
+  @ApiProperty() termsVersion!: string;
+  @ApiProperty() accepted!: boolean;
+  @ApiProperty({ nullable: true, type: String }) acceptedAt!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Bản đã xác nhận, tải qua GET /files/{id}' }) fileId!: string | null;
+  @ApiProperty({ type: [String] }) sections!: string[];
+}
+
+export class AcceptContractDto {
+  @ApiPropertyOptional({ description: 'Phiên bản điều khoản đã đọc; lệch thì 422' }) @IsOptional() @IsString() @MaxLength(10) termsVersion?: string;
+}

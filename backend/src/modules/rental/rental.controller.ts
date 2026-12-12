@@ -7,8 +7,9 @@ import { ApiConflict } from '../../platform/api-conflict';
 import { Idempotent } from '../../platform/idempotency';
 import { etagOf } from '../../platform/occ';
 import { AvailabilityService } from './availability.service';
+import { ContractService } from './contract.service';
 import { OrderCommandsService } from './order-commands.service';
-import { CancellationQuoteQuery, CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView } from './orders.dto';
+import { AcceptContractDto, ContractView, CancellationQuoteQuery, CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView } from './orders.dto';
 import { OrdersService } from './orders.service';
 import { QuoteService } from './quote.service';
 import { ReservationService } from './reservation.service';
@@ -33,7 +34,20 @@ export class RentalOrdersController {
     private readonly reservations: ReservationService,
     private readonly orders: OrdersService,
     private readonly commands: OrderCommandsService,
+    private readonly contracts: ContractService,
   ) {}
+
+  @Get(':id/contract') @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiOkResponse({ type: ContractView })
+  contract(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.contracts.view(scope, id);
+  }
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Post(':id/contract/accept') @HttpCode(200) @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiHeader({ name: 'If-Match', required: true }) @ApiOkResponse({ type: OrderView })
+  async acceptContract(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AcceptContractDto, @Headers('if-match') ifMatch: string | undefined, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<OrderView> {
+    await this.contracts.accept(scope, id, ifMatch, dto.termsVersion);
+    return this.withEtag(res, await this.orders.get(scope, id));
+  }
 
   @Get() @Roles('CUSTOMER', 'NVVH', 'ROM', 'GIAM_DOC') @ApiBearerAuth() @ApiOkResponse({ type: OrderPage })
   list(@Query() query: ListOrdersQuery, @Scope() scope: AccessScope) {

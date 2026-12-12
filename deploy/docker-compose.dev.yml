@@ -10,7 +10,9 @@ services:
       - dbdata:/var/lib/postgresql/data
       - ./db-init.sql:/docker-entrypoint-initdb.d/01-app-role.sql:ro
   storage:
-    image: minio/minio
+    # Image minio/minio không còn phát hành công khai; bản Chainguard là MinIO, chạy root để ghi được volume ở dev.
+    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    user: root
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: vehicleops

@@ -18,8 +18,9 @@ export const cancellable = (scope: AccessScope, order: Owned & { pickup_at: Date
   order.status === 'CONFIRMED' && canCancelFor(scope, order) && (scope.audience !== 'customer' || order.pickup_at > now);
 
 // Chỉ liệt kê lệnh đã có; các phase sau bổ sung lệnh của mình.
-export function allowedActions(scope: AccessScope, order: Owned & { pickup_at: Date }, now: Date): string[] {
+export function allowedActions(scope: AccessScope, order: Owned & { pickup_at: Date; contract: { confirmed_at: Date | null } | null }, now: Date): string[] {
   const actions: string[] = [];
+  if (order.status === 'CONFIRMED' && !order.contract && canCancelFor(scope, order)) actions.push('contract/accept');
   if (cancellable(scope, order, now)) actions.push('cancel');
   if (order.status === 'PENDING_APPROVAL' && scope.activeRole === 'ROM' && canAccessBranch(scope, order.pickup_branch_id)) actions.push('approve', 'reject');
   return actions;

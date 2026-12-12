@@ -9,6 +9,7 @@ import { HealthController } from './health.controller';
 import { IdempotencyInterceptor } from './idempotency';
 import { Mailer, SmtpMailer } from './mailer';
 import { QueueService } from './queue';
+import { S3Storage, Storage } from './storage';
 
 @Global()
 @Module({
@@ -17,11 +18,12 @@ import { QueueService } from './queue';
     { provide: CONFIG, useFactory: () => loadConfig() },
     { provide: Clock, useClass: SystemClock },
     { provide: Mailer, useClass: SmtpMailer },
+    { provide: Storage, useClass: S3Storage },
     Database,
     AuditService,
     QueueService,
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
-  exports: [CONFIG, Clock, Mailer, Database, AuditService, QueueService],
+  exports: [CONFIG, Clock, Mailer, Storage, Database, AuditService, QueueService],
 })
 export class PlatformModule {}

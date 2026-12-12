@@ -61,7 +61,7 @@ describe('thu cọc tiền mặt (D02)', () => {
     const deposit = (await get(kh, `/rental-orders/${id}/deposit`)).body;
     expect(deposit).toMatchObject({ status: 'HELD', amount: 5000000, heldAmount: 5000000 });
     expect(deposit.payments).toHaveLength(1);
-    expect((await get(kh, `/rental-orders/${id}`)).body).toMatchObject({ holdExpiresAt: null, allowedActions: ['cancel'], pendingCashRefund: 0 });
+    expect((await get(kh, `/rental-orders/${id}`)).body).toMatchObject({ holdExpiresAt: null, allowedActions: ['contract/accept', 'cancel'], pendingCashRefund: 0 });
     expect((await get(await bearer(t, 'kh2'), `/rental-orders/${id}/deposit`)).status).toBe(403);
   });
 });

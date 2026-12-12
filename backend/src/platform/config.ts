@@ -11,6 +11,7 @@ export interface AppConfig {
   smtpUrl: string | null;
   refreshTtlHours: { customer: number; internal: number };
   runWorker: boolean;
+  storage: { endpoint: string; region: string; accessKey: string; secretKey: string; buckets: { general: string; identity: string } };
 }
 
 export const CONFIG = Symbol('CONFIG');
@@ -56,6 +57,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       internal: hours('REFRESH_TTL_INTERNAL_HOURS', 12),
     },
     runWorker: env.RUN_WORKER !== 'false',
+    storage: {
+      endpoint: need('S3_ENDPOINT'),
+      region: env.S3_REGION?.trim() || 'us-east-1',
+      accessKey: need('S3_ACCESS_KEY'),
+      secretKey: need('S3_SECRET_KEY'),
+      buckets: { general: env.S3_BUCKET_GENERAL?.trim() || 'vehicleops-general', identity: env.S3_BUCKET_IDENTITY?.trim() || 'vehicleops-identity' },
+    },
   };
   if (errors.length > 0) throw new Error(`Cấu hình không hợp lệ:\n- ${errors.join('\n- ')}`);
   return config;

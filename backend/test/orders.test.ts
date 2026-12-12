@@ -27,7 +27,7 @@ describe('danh sách, chi tiết đơn', () => {
 
     const mine = (await get(kh1, '/rental-orders')).body;
     expect(mine.meta).toEqual({ total: 1, page: 1, pageSize: 20 });
-    expect(mine.items[0]).toMatchObject({ id: first, status: 'CONFIRMED', vehicle: null, vehicleId: null, allowedActions: ['cancel'], contractAccepted: false, priceSnapshot: { days: 2, rentalAmount: 1600000, depositAmount: 5000000, oneWayFee: 0 }, deposit: { status: 'PENDING', amount: 5000000 } });
+    expect(mine.items[0]).toMatchObject({ id: first, status: 'CONFIRMED', vehicle: null, vehicleId: null, allowedActions: ['contract/accept', 'cancel'], contractAccepted: false, priceSnapshot: { days: 2, rentalAmount: 1600000, depositAmount: 5000000, oneWayFee: 0 }, deposit: { status: 'PENDING', amount: 5000000 } });
     expect(mine.items[0]).not.toHaveProperty('customerName');
     const detail = await get(kh1, `/rental-orders/${first}`);
     expect(detail.headers.etag).toBe('"v1"');
@@ -37,7 +37,7 @@ describe('danh sách, chi tiết đơn', () => {
 
     const nvvh = await bearer(t, 'nvvh-q1');
     const staff = (await get(nvvh, `/rental-orders/${first}`)).body;
-    expect(staff).toMatchObject({ vehicleId: vehicle, vehicle: { modelName: 'Toyota Vios' }, customerRisk: null, allowedActions: ['cancel'] });
+    expect(staff).toMatchObject({ vehicleId: vehicle, vehicle: { modelName: 'Toyota Vios' }, customerRisk: null, allowedActions: ['contract/accept', 'cancel'] });
     expect(staff.customerName).toBeTruthy();
     expect(staff.customerPhone).toBeTruthy();
     expect((await get(nvvh, '/rental-orders')).body.meta.total).toBe(1);
@@ -128,7 +128,7 @@ describe('hủy đơn và hết hạn giữ chỗ', () => {
     expect((await get(auth, `/rental-orders/${id}/cancellation-quote`)).body.policy.H).toBe(24);
     t.clock.advance(5 * 24 * 60);
     const late = await bearer(t, 'kh1');
-    expect((await get(late, `/rental-orders/${id}`)).body.allowedActions).toEqual([]);
+    expect((await get(late, `/rental-orders/${id}`)).body.allowedActions).toEqual(['contract/accept']);
     expect((await command(late, id, 'cancel', '"v1"')).body.errors).toEqual([{ code: 'PICKUP_TIME_PASSED', target: 'pickupAt' }]);
     expect((await command(await bearer(t, 'nvvh-q1'), id, 'cancel', '"v1"', { reason: 'Giấy tờ không đạt' })).status).toBe(200);
   });

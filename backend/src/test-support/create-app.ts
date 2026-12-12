@@ -4,7 +4,9 @@ import { AppModule } from '../app.module';
 import { configureApp } from '../app.setup';
 import { Clock } from '../platform/clock';
 import { Mailer } from '../platform/mailer';
+import { Storage } from '../platform/storage';
 import { MemoryMailer } from './memory-mailer';
+import { MemoryStorage } from './memory-storage';
 import { TestClock } from './test-clock';
 import { TestSupportModule } from './test-support.module';
 
@@ -28,6 +30,7 @@ export async function createTestApp(extra: NonNullable<Parameters<typeof AppModu
   const moduleRef = await Test.createTestingModule({ imports: [AppModule.with([TestSupportModule, ...extra])] })
     .overrideProvider(Clock).useValue(clock)
     .overrideProvider(Mailer).useValue(mailer)
+    .overrideProvider(Storage).useValue(new MemoryStorage())
     .overrideProvider(TestClock).useValue(clock)
     .overrideProvider(MemoryMailer).useValue(mailer)
     .compile();

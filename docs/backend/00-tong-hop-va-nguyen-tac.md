@@ -259,7 +259,7 @@ Người dùng quyết định **hoãn toàn bộ phần VNPay** (WI-19, WI-20: 
 | Phần | Trạng thái |
 |---|---|
 | Tiền mặt (WI-21): `GET, POST /shifts` tối thiểu, `POST /payments/cash` (D02), `GET /rental-orders/{id}/deposit`, hủy đơn đã cọc tiền mặt tại quầy (D03, D04), `GET /refunds` (module `finance`) | Xong, chờ review |
-| Tệp và kho đối tượng (WI-22), rồi hợp đồng và chấp nhận hợp đồng (cần tệp trong kho) | Tiếp theo |
+| Tệp và kho đối tượng (WI-22): `POST /uploads`, `GET /files/{id}`, dọn tệp tải dở; hợp đồng xem và chấp nhận | Xong, chờ review. Gắn tệp do người dùng tải vào nghiệp vụ (kiểm tồn tại, chữ ký tệp) làm ở P5 cùng biên bản |
 | Thu công nợ, xóa nợ (D12, D14, D15) | Cùng phần quyết toán (P5) |
 | Thu chuyển khoản tại quầy (cần mã tham chiếu, giao diện chưa có ô nhập) | Chờ cùng đợt thanh toán trực tuyến |
 
