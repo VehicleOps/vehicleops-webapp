@@ -110,7 +110,11 @@ Thứ tự kiểm `[REPORT]`: chữ ký (97) → tồn tại giao dịch (01) �
 
 ### 3.3. Hoàn tiền
 
-Hoàn tiền tự động qua API hoàn tiền của VNPay (Q-04): mọi khoản hoàn là `payment` OUT trạng thái `PENDING` → `SUCCEEDED`/`FAILED`, có `reversal_of_payment_id`; adapter VNPay gửi hoàn toàn phần hoặc một phần theo số tiền. Khoản `FAILED` được báo cho ROM và giữ nguyên (FR-33: không sửa giao dịch gốc); ROM hoàn bằng chuyển khoản và ghi mã chứng từ ở QT-15, tạo một `payment` OUT mới `method = 'BANK_TRANSFER'`, `gateway_txn_ref` = mã chứng từ, `SUCCEEDED` (khớp `ck_payment_gateway_ref` của nhóm; trigger `trg_payment_before` cần bỏ khoản `FAILED` khỏi tổng hoàn tác, ERD-26). Cọc thu bằng tiền mặt hoàn tại quầy (TN-04, TN-08) và ghi khoản chi vào Cash Float; lệnh bắt buộc `Idempotency-Key`. Khả năng hoàn một phần nhiều lần trên cùng giao dịch và giới hạn thời gian hoàn phải được thử trên sandbox ở WI-20. Không gọi cổng thanh toán trong giao dịch CSDL; hoàn tiền là tác vụ pg-boss có khóa idempotency theo `payment.id`.
+Hoàn cọc là khoản chi riêng: `payment` OUT `purpose = DEPOSIT_REFUND`, **không** đặt `reversal_of_payment_id` (ERD-28; trigger đòi giao dịch hoàn tác cùng `purpose` với giao dịch gốc, nên hoàn tác chỉ dùng để sửa giao dịch ghi nhầm, FR-33).
+
+**VNPay (hoãn, xem `00` mục 5.5):** hoàn tự động qua API hoàn tiền (Q-04), dòng chi `PENDING` → `SUCCEEDED`/`FAILED`; giao dịch gốc gửi sang cổng là dòng `DEPOSIT` IN `SUCCESS` của cùng cọc. Khoản `FAILED` được báo cho ROM và giữ nguyên; ROM hoàn bằng chuyển khoản và ghi mã chứng từ ở QT-15, tạo một dòng chi mới `method = 'BANK_TRANSFER'`, `gateway_txn_ref` = mã chứng từ, `SUCCEEDED`. Khả năng hoàn một phần nhiều lần và giới hạn thời gian hoàn phải thử trên sandbox ở WI-20. Không gọi cổng thanh toán trong giao dịch CSDL; hoàn tiền là tác vụ pg-boss có khóa idempotency theo `payment.id`.
+
+**Tiền mặt (ERD-27):** không lưu dòng chi "đang chờ" vì ràng buộc đòi két và người chi. Hủy đơn đã cọc chỉ đóng cọc (D03, D04) và báo khách; khoản chờ hoàn `pendingCashRefund = held_amount − deducted_amount − refunded_amount` (cọc đã đóng, thu bằng tiền mặt) được tính ra. NVVH chi tại quầy bằng `POST /payments/cash` với `purpose = DEPOSIT_REFUND`, lúc đó mới ghi dòng OUT vào két của ca. Ứng dụng kiểm số chi không vượt khoản chờ (422 `AMOUNT_MISMATCH`), không thêm vào trigger.
 
 ### 3.4. Tiền mặt
 

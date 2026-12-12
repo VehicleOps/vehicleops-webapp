@@ -252,6 +252,17 @@ Chia ba lát, dừng review sau mỗi lát.
 | 3 | Danh sách, chi tiết đơn, duyệt (R03), từ chối (R04), hủy (R05), hết hạn giữ chỗ P, `cancellation-quote`, `rental-history` | Xong, chờ review. Chưa làm: hủy đơn đã cọc (D03, D04: P4), khách không đến R06 (P5), thông báo khách (P7) |
 | Sau | Gia hạn (WI-16, WI-17): `/extend` và báo giá gia hạn làm cùng một lượt. `08` đang xếp chờ ERD-19; SQL mới của nhóm đã sửa `trg_rental_extension_after`, cần nhóm xác nhận để gỡ chặn | Chờ |
 
+### 5.5. P4 không gồm VNPay (12/12/2026)
+
+Người dùng quyết định **hoãn toàn bộ phần VNPay** (WI-19, WI-20: `POST /payments`, IPN, đối soát, hoàn tiền tự động, chuyển khoản qua cổng), hiện thực ở đợt sau; các phần khác làm trước.
+
+| Phần | Trạng thái |
+|---|---|
+| Tiền mặt (WI-21): `GET, POST /shifts` tối thiểu, `POST /payments/cash` (D02), `GET /rental-orders/{id}/deposit`, hủy đơn đã cọc tiền mặt tại quầy (D03, D04), `GET /refunds` (module `finance`) | Xong, chờ review |
+| Tệp và kho đối tượng (WI-22), rồi hợp đồng và chấp nhận hợp đồng (cần tệp trong kho) | Tiếp theo |
+| Thu công nợ, xóa nợ (D12, D14, D15) | Cùng phần quyết toán (P5) |
+| Thu chuyển khoản tại quầy (cần mã tham chiếu, giao diện chưa có ô nhập) | Chờ cùng đợt thanh toán trực tuyến |
+
 ## 6. Nguyên tắc làm việc
 
 ### 6.1. Quy trình

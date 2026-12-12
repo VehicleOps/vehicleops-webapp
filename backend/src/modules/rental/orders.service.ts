@@ -6,6 +6,7 @@ import { Database } from '../../platform/database';
 import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, startOfNextVnDay, startOfVnDay } from '../../platform/vn-date';
+import { pendingCashRefund } from '../finance/pending-refund';
 import { ParametersService } from '../policy/parameters.service';
 import { allowedActions, canSeeOrder } from './order-policy';
 import { ORDER_SORTS, type ListOrdersQuery, type OrderView, type RentalHistoryView } from './orders.dto';
@@ -14,7 +15,7 @@ import { RiskService } from './risk.service';
 
 const INCLUDE = {
   price_snapshot: true,
-  deposit: true,
+  deposit: { include: { payments: { where: { purpose: 'DEPOSIT', direction: 'IN', status: 'SUCCESS' }, select: { method: true } } } },
   vehicle: { select: { plate_number: true } },
   model: { select: { brand: true, model_name: true } },
   customer: { select: { account: { select: { full_name: true, phone: true } } } },
@@ -61,6 +62,7 @@ export class OrdersService {
         id: d.id, status: d.status, amount: Number(d.required_amount), holdbackAmount: Number(d.holdback_amount), deductedAmount: Number(d.deducted_amount),
         debtAmount: Number(d.debt_amount), refundAmount: Number(d.refunded_amount), holdbackUntil: d.holdback_until?.toISOString() ?? null,
       },
+      pendingCashRefund: d ? pendingCashRefund(d, d.payments[0]?.method) : 0,
       handoverInspectionId: inspection('PICKUP'), returnInspectionId: inspection('RETURN'),
       allowedActions: allowedActions(scope, o, this.clock.now()),
       ...(!customer && { customerName: o.customer.account.full_name }),

@@ -8,7 +8,7 @@ import { Idempotent } from '../../platform/idempotency';
 import { etagOf } from '../../platform/occ';
 import { AvailabilityService } from './availability.service';
 import { OrderCommandsService } from './order-commands.service';
-import { CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView } from './orders.dto';
+import { CancellationQuoteQuery, CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView } from './orders.dto';
 import { OrdersService } from './orders.service';
 import { QuoteService } from './quote.service';
 import { ReservationService } from './reservation.service';
@@ -46,8 +46,8 @@ export class RentalOrdersController {
   }
 
   @Get(':id/cancellation-quote') @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiOkResponse({ type: CancellationQuoteView })
-  cancellationQuote(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
-    return this.commands.cancellationQuote(scope, id);
+  cancellationQuote(@Param('id', ParseUUIDPipe) id: string, @Query() query: CancellationQuoteQuery, @Scope() scope: AccessScope) {
+    return this.commands.cancellationQuote(scope, id, query.cause);
   }
 
   @ApiConflict('INVALID_TRANSITION')
@@ -68,7 +68,7 @@ export class RentalOrdersController {
   @ApiConflict('INVALID_TRANSITION')
   @Post(':id/cancel') @HttpCode(200) @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiHeader({ name: 'If-Match', required: true }) @ApiOkResponse({ type: OrderView })
   async cancel(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelOrderDto, @Headers('if-match') ifMatch: string | undefined, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<OrderView> {
-    await this.commands.cancel(scope, id, ifMatch, dto.reason);
+    await this.commands.cancel(scope, id, ifMatch, dto);
     return this.withEtag(res, await this.orders.get(scope, id));
   }
 

@@ -340,3 +340,9 @@ Nguồn: `DACN/vehicleops_chen_erd.drawio` (13:48), `DACN/02_integrity_constrain
 | Mới | Tên tham số trong SQL khác backend (`COMPLAINT_WINDOW_DAYS`, `HANDOVER_ACK_MINUTES`) | RESOLVED theo D-31; backend đổi ở S-5 |
 | Mới | Bảng hạ tầng của nhóm khác backend (`refresh_session`, `idempotency_record`) | RESOLVED theo D-28; nhóm đã chép định nghĩa backend |
 
+## 10. Phát hiện khi làm tiền mặt (12/12/2026)
+
+| Mã | Nội dung | Đang làm | Cần nhóm |
+|---|---|---|---|
+| ERD-27 | `ck_payment_cash_float` và `ck_payment_cash_collector` đòi mọi dòng `CASH` có két và người thu ngay khi tạo, nên khoản hoàn tiền mặt đang chờ không lưu được thành dòng `payment` | Không lưu: khoản chờ hoàn tính từ cọc, NVVH chi thì mới ghi dòng (`06` mục 3.3) | Không cần đổi lược đồ. RESOLVED 12/12/2026 |
+| ERD-28 | `trg_payment_before` đòi giao dịch hoàn tác cùng `purpose` với giao dịch gốc, trong khi số dư cọc tính khoản hoàn theo `DEPOSIT_REFUND` | Hoàn cọc là khoản chi riêng, không đặt `reversal_of_payment_id` | Lược đồ thiết kế như vậy. RESOLVED 12/12/2026 |

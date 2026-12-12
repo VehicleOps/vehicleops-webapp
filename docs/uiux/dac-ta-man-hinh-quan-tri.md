@@ -133,8 +133,8 @@ Quy ước riêng: bộ chọn chi nhánh trên thanh bên lọc mọi danh sác
 
 1. **Mục đích.** ROM đổi xe khi xe đã phân không giao được, hoặc hủy đơn phía cơ sở. `[REPORT]` UC-12, V03, R05.
 2. **Truy cập.** QT-03a, thông báo.
-3. **Bố cục.** a danh sách xe cùng mẫu còn trống; b mẫu cùng loại (chênh giá hiển thị); c hủy đơn (lý do, hoàn toàn bộ cọc), kèm khung soạn thông báo khách.
-4–9. `POST /rental-orders/{id}/vehicle-swap`, `POST .../cancel`.
+3. **Bố cục.** a danh sách xe cùng mẫu còn trống; b mẫu cùng loại (chênh giá hiển thị); c hủy đơn: lý do (bắt buộc), nguyên nhân hủy bắt buộc chọn, không chọn sẵn ("Do cơ sở": hoàn toàn bộ cọc, không xét mốc H; "Theo yêu cầu của khách": theo chính sách hủy), khối tiền cọc dự kiến tính lại theo nguyên nhân, kèm khung soạn thông báo khách theo nguyên nhân.
+4–9. `POST /rental-orders/{id}/vehicle-swap`; `GET .../cancellation-quote?cause=`; `POST .../cancel { cause, reason }` (`docs/backend/09` D-37; báo cáo BR-P02, UC-07 luồng 1a).
 10. **Figma.** QT-14a đến QT-14c.
 
 #### QT-15 Chi tiết đơn thuê (Quản trị)

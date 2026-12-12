@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { PageQuery } from '../../platform/pagination';
+import { CANCEL_CAUSES, type CancelCause } from '../finance/pending-refund';
 
 export const ORDER_SORTS = ['createdAt', '-createdAt', 'pickupAt', '-pickupAt', 'returnAt', '-returnAt'] as const;
 
@@ -67,6 +68,7 @@ export class OrderView {
   @ApiProperty({ nullable: true, type: String }) cancelReason!: string | null;
   @ApiProperty({ nullable: true, type: OrderPriceView, description: 'null khi đơn chưa chốt giá (chờ duyệt, bị từ chối)' }) priceSnapshot!: OrderPriceView | null;
   @ApiProperty({ nullable: true, type: OrderDepositView }) deposit!: OrderDepositView | null;
+  @ApiProperty({ description: 'Tiền mặt còn chờ khách nhận tại quầy; lớn hơn 0 thì chưa hiện là đã hoàn cọc' }) pendingCashRefund!: number;
   @ApiProperty({ nullable: true, type: String }) handoverInspectionId!: string | null;
   @ApiProperty({ nullable: true, type: String }) returnInspectionId!: string | null;
   @ApiProperty({ type: [String] }) allowedActions!: string[];
@@ -85,7 +87,12 @@ export class RejectOrderDto {
 }
 
 export class CancelOrderDto {
+  @ApiPropertyOptional({ enum: CANCEL_CAUSES, description: 'Bắt buộc với ROM; người khác không gửi' }) @IsOptional() @IsIn(CANCEL_CAUSES) cause?: CancelCause;
   @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(3) @MaxLength(300) reason?: string;
+}
+
+export class CancellationQuoteQuery {
+  @ApiPropertyOptional({ enum: CANCEL_CAUSES, description: 'Chỉ ROM; bỏ trống là CUSTOMER_REQUEST' }) @IsOptional() @IsIn(CANCEL_CAUSES) cause?: CancelCause;
 }
 
 export class CancellationQuoteView {

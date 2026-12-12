@@ -1,0 +1,49 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Roles, Scope } from '../../platform/access/decorators';
+import type { AccessScope } from '../../platform/access/scope';
+import { ApiConflict } from '../../platform/api-conflict';
+import { Idempotent } from '../../platform/idempotency';
+import { CashPaymentDto, CashPaymentView, CreateShiftDto, DepositDetailView, RefundList, ShiftList, ShiftView } from './finance.dto';
+import { PaymentsService } from './payments.service';
+import { ShiftsService } from './shifts.service';
+
+@ApiTags('shifts')
+@ApiBearerAuth()
+@Controller('shifts')
+export class ShiftsController {
+  constructor(private readonly shifts: ShiftsService) {}
+
+  @Get() @Roles('NVVH', 'ROM') @ApiOkResponse({ type: ShiftList })
+  list(@Scope() scope: AccessScope) {
+    return this.shifts.list(scope);
+  }
+
+  @Post() @Roles('ROM') @ApiCreatedResponse({ type: ShiftView })
+  create(@Body() dto: CreateShiftDto, @Scope() scope: AccessScope) {
+    return this.shifts.create(scope, dto);
+  }
+}
+
+@ApiTags('payments')
+@ApiBearerAuth()
+@Controller()
+export class PaymentsController {
+  constructor(private readonly payments: PaymentsService) {}
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Post('payments/cash') @Roles('NVVH') @Idempotent({ required: true }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiCreatedResponse({ type: CashPaymentView })
+  cash(@Body() dto: CashPaymentDto, @Scope() scope: AccessScope) {
+    return dto.purpose === 'DEPOSIT_REFUND' ? this.payments.payRefund(scope, dto) : this.payments.collectDeposit(scope, dto);
+  }
+
+  @Get('rental-orders/:id/deposit') @Roles('CUSTOMER', 'NVVH', 'ROM', 'GIAM_DOC') @ApiOkResponse({ type: DepositDetailView })
+  deposit(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.payments.deposit(scope, id);
+  }
+
+  @Get('refunds') @Roles('NVVH', 'ROM', 'GIAM_DOC') @ApiQuery({ name: 'rentalOrderId', required: false }) @ApiOkResponse({ type: RefundList })
+  refunds(@Scope() scope: AccessScope, @Query('rentalOrderId', new ParseUUIDPipe({ optional: true })) rentalOrderId?: string) {
+    return this.payments.refunds(scope, rentalOrderId);
+  }
+}

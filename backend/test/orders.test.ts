@@ -133,15 +133,6 @@ describe('hủy đơn và hết hạn giữ chỗ', () => {
     expect((await command(await bearer(t, 'nvvh-q1'), id, 'cancel', '"v1"', { reason: 'Giấy tờ không đạt' })).status).toBe(200);
   });
 
-  it('đơn đã giữ cọc chưa hủy được ở đây, không đổi gì', async () => {
-    const { auth, id } = await confirmed();
-    await ownerQuery(`INSERT INTO payment (rental_order_id, deposit_id, purpose, direction, method, amount, status, gateway_txn_ref) SELECT rental_order_id, id, 'DEPOSIT', 'IN', 'VNPAY', required_amount, 'SUCCESS', 'T-1' FROM deposit WHERE rental_order_id = $1`, [id]);
-    await ownerQuery(`UPDATE deposit SET status = 'HELD', held_amount = required_amount WHERE rental_order_id = $1`, [id]);
-    const res = await command(auth, id, 'cancel', '"v1"');
-    expect(res.body.errors).toEqual([{ code: 'DEPOSIT_HELD', target: 'deposit' }]);
-    expect(await activeHolds()).toHaveLength(1);
-  });
-
   it('BR-S36: đơn web hết P phút chưa cọc bị hủy bởi Hệ thống; đơn tại quầy thì không', async () => {
     const web = await confirmed();
     const commands = t.app.get(OrderCommandsService);

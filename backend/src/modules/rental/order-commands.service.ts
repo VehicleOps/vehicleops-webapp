@@ -7,9 +7,11 @@ import { CONFIG, type AppConfig } from '../../platform/config';
 import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch } from '../../platform/occ';
 import { problems } from '../../platform/problem';
+import { PaymentsService } from '../finance/payments.service';
+import type { CancelCause } from '../finance/pending-refund';
 import { ParametersService } from '../policy/parameters.service';
 import { canCancelFor, canSeeOrder, cancellable } from './order-policy';
-import type { CancellationQuoteView } from './orders.dto';
+import type { CancellationQuoteView, CancelOrderDto } from './orders.dto';
 
 const HOLD_SWEEP_MS = 15_000;
 const HOLD_EXPIRED_REASON = 'Hết thời hạn giữ chỗ chờ đặt cọc';
@@ -25,6 +27,7 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
     private readonly clock: Clock,
     private readonly audit: AuditService,
     private readonly parameters: ParametersService,
+    private readonly payments: PaymentsService,
   ) {}
 
   onModuleInit(): void {
@@ -55,8 +58,17 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  // Chỉ ROM chọn được nguyên nhân (D-37); khách và NVVH luôn theo chính sách hủy.
+  private cause(scope: AccessScope, given: CancelCause | undefined): CancelCause {
+    if (given && scope.activeRole !== 'ROM') throw problems.validation([{ field: 'cause', code: 'NOT_ALLOWED_FOR_ROLE' }]);
+    return given ?? 'CUSTOMER_REQUEST';
+  }
+
   // R05 do người dùng.
-  async cancel(scope: AccessScope, id: string, ifMatch: string | undefined, reason: string | undefined): Promise<void> {
+  async cancel(scope: AccessScope, id: string, ifMatch: string | undefined, dto: CancelOrderDto): Promise<void> {
+    const missing = scope.activeRole === 'ROM' ? (['cause', 'reason'] as const).filter((f) => !dto[f]) : [];
+    if (missing.length > 0) throw problems.validation(missing.map((field) => ({ field, code: 'REQUIRED' })));
+    const cause = this.cause(scope, dto.cause);
     await this.db.run(async (tx) => {
       const order = await this.load(tx, id);
       if (!canCancelFor(scope, order)) throw problems.forbidden('Không được hủy đơn này');
@@ -65,22 +77,27 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
       if (!cancellable(scope, order, this.clock.now())) {
         throw problems.guardFailed('Đã qua giờ nhận xe, hãy liên hệ cơ sở', [{ code: 'PICKUP_TIME_PASSED', target: 'pickupAt' }]);
       }
-      await this.release(tx, order, reason?.trim() || null);
+      await this.release(tx, order, dto.reason?.trim() || null, scope, cause);
     });
   }
 
-  // Hủy đơn CONFIRMED chưa đặt cọc: D11, giải phóng lịch, V03. actorId null là Hệ thống.
-  private async release(tx: Tx, order: RentalOrder, reason: string | null, actorId?: null): Promise<void> {
+  // Đơn CONFIRMED bị hủy: xử lý cọc (D11, hoặc D03/D04), giải phóng lịch, V03. scope null là Hệ thống.
+  private async release(tx: Tx, order: RentalOrder, reason: string | null, scope: AccessScope | null, cause: CancelCause = 'CUSTOMER_REQUEST'): Promise<void> {
     const found = await tx.deposit.findUnique({ where: { rental_order_id: order.id }, select: { id: true } });
     if (found) await this.db.lock('deposit', [found.id]);
     const deposit = await tx.deposit.findUnique({ where: { rental_order_id: order.id } });
-    // Hoàn hoặc giữ cọc đã thu cần giao dịch thanh toán (D03, D04), làm cùng phần thanh toán.
-    if (deposit && deposit.status !== 'PENDING') throw problems.guardFailed('Đơn đã đặt cọc, chưa hủy được tại đây', [{ code: 'DEPOSIT_HELD', target: 'deposit' }]);
-    if (deposit) await tx.deposit.update({ where: { id: deposit.id }, data: { status: 'CANCELLED', closed_at: this.clock.now(), version: { increment: 1 } } });
+    if (deposit?.status === 'PENDING') await tx.deposit.update({ where: { id: deposit.id }, data: { status: 'CANCELLED', closed_at: this.clock.now(), version: { increment: 1 } } });
+    else if (deposit?.status === 'HELD') await this.payments.closeCancelled(tx, order, deposit, await this.cancellationTerms(tx, order.id), cause);
     if (order.vehicle_id) await tx.vehicle.updateMany({ where: { id: order.vehicle_id, status: 'RESERVED' }, data: { status: 'AVAILABLE', version: { increment: 1 } } });
     await tx.vehicleScheduleHold.updateMany({ where: { rental_order_id: order.id, is_active: true }, data: { is_active: false } });
     const updated = await tx.rentalOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED', cancel_reason: reason, hold_expires_at: null, version: { increment: 1 } } });
-    await this.audit.record({ action: 'CANCEL', entityType: 'RentalOrder', entityId: order.id, entityVersion: updated.version, fromState: order.status, toState: updated.status, branchId: order.pickup_branch_id, ...(actorId === null && { actorId }), payload: { transition: 'R05' } });
+    await this.audit.record({ action: 'CANCEL', entityType: 'RentalOrder', entityId: order.id, entityVersion: updated.version, fromState: order.status, toState: updated.status, branchId: order.pickup_branch_id, ...(scope === null && { actorId: null }), payload: { transition: 'R05', cause } });
+  }
+
+  // H và mức mất cọc đã chốt trên đơn, không theo tham số hiện hành (BR-S15).
+  private async cancellationTerms(tx: Tx, orderId: string): Promise<{ H: number; FORFEIT_RATE: number }> {
+    const snapshot = await tx.priceSnapshot.findUniqueOrThrow({ where: { rental_order_id: orderId }, select: { policy_values: true } });
+    return snapshot.policy_values as { H: number; FORFEIT_RATE: number };
   }
 
   // BR-S36: hết P phút chưa giữ cọc thì hủy. Mỗi đơn một giao dịch và kiểm lại sau khi khóa.
@@ -100,7 +117,8 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Số tiền theo H và mức mất cọc đã chốt trong Price Snapshot, không theo tham số hiện hành (BR-S15).
-  async cancellationQuote(scope: AccessScope, id: string): Promise<CancellationQuoteView> {
+  async cancellationQuote(scope: AccessScope, id: string, given?: CancelCause): Promise<CancellationQuoteView> {
+    const cause = this.cause(scope, given);
     const order = await this.db.client.rentalOrder.findUnique({ where: { id }, include: { deposit: true, price_snapshot: true } });
     if (!order) throw problems.notFound('Không có đơn');
     if (!canSeeOrder(scope, order)) throw problems.forbidden('Đơn ngoài phạm vi');
@@ -108,7 +126,7 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
     const H = frozen?.H ?? (await this.parameters.current('H'));
     const forfeitRate = frozen?.FORFEIT_RATE ?? (await this.parameters.current('FORFEIT_RATE'));
     const depositPaid = Number(order.deposit?.held_amount ?? 0);
-    const late = order.pickup_at.getTime() - this.clock.now().getTime() < H * 3600_000;
+    const late = cause === 'CUSTOMER_REQUEST' && order.pickup_at.getTime() - this.clock.now().getTime() < H * 3600_000;
     const forfeitAmount = late ? Math.round((depositPaid * forfeitRate) / 100) : 0;
     return {
       rentalOrderId: id, cancellable: cancellable(scope, order, this.clock.now()),

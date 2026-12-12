@@ -84,13 +84,14 @@ Lát 1 của P3 `[PROPOSED]`:
 - Đơn thuê `[PROPOSED]`: `priceSnapshot` và `deposit` là `null` khi đơn chưa chốt giá (chờ duyệt, bị từ chối), khác mock; giao diện phải xử lý ở P8. `allowedActions` chỉ gồm lệnh đã có (`cancel`, `approve`, `reject`). `customerRisk` chỉ ở chi tiết đơn, `null` là chưa đủ dữ liệu. Khách không thấy `cancelReason` của đơn `REJECTED` (BR-S24). `lateFee` thêm khi có nhận lại xe.
 - `approve` (202) đi qua hàng đợi giữ lịch, giá và tham số chốt lúc duyệt; 422 `IN_PAST` khi thời gian thuê đã qua. `cancel` nhận `reason` tùy chọn; 422 `PICKUP_TIME_PASSED` khi khách tự hủy sau giờ nhận, `DEPOSIT_HELD` khi đơn đã giữ cọc (tới P4). `reject` cần `reason` 5 đến 300 ký tự.
 - Hết hạn giữ chỗ P: máy chủ quét mỗi 15 giây, hủy đơn web còn `CONFIRMED` và cọc `PENDING` (BR-S36).
+- Ca và tiền mặt `[PROPOSED]`: `POST /shifts { branchId, date, startTime, endTime, staffIds }` (ROM). `POST /payments/cash` nhận `purpose` `DEPOSIT` (thu cọc, đúng mức cọc) hoặc `DEPOSIT_REFUND` (chi hoàn, không vượt khoản chờ), `method = CASH`; 422 `NO_OPEN_SHIFT`, `AMOUNT_MISMATCH`. Hủy đơn đã cọc tiền mặt không tạo dòng chi: chi tiết đơn và `GET /rental-orders/{id}/deposit` trả `pendingCashRefund` (lớn hơn 0 thì giao diện hiện "Chờ nhận tiền hoàn tại quầy"), `GET /refunds` trả khoản đó với `status = PENDING` bên cạnh khoản đã chi. Không có `/refunds/{id}/complete`: giao diện (`RefundPanel`) chuyển sang `POST /payments/cash` ở P8.
 | POST | `/rental-orders` (202) | KH, TN | PL | OK | 3 |
 | GET | `/reservation-requests/{id}` | KH, TN, QT | PL | OK | 3 |
 | GET | `/rental-orders`, `/rental-orders/{id}` | Tất cả theo phạm vi | PL, 19.20, C-60 | OK | 3 |
 | GET | `/rental-orders/{id}/contract`; POST `/contract/accept` | KH, TN | PL | OK | 4 |
-| GET | `/rental-orders/{id}/cancellation-quote` | KH, TN | PL | OK | 3 |
+| GET | `/rental-orders/{id}/cancellation-quote` | KH, TN, QT | PL | OK; ROM truyền `?cause=FACILITY\|CUSTOMER_REQUEST` (D-37) | 3 |
 | POST | `/rental-orders/{id}/approve` (202, R03), `/reject` (R04) | QT | PL | OK | 3 |
-| POST | `/rental-orders/{id}/cancel` (R05) | KH, TN, QT | PL | OK | 3 |
+| POST | `/rental-orders/{id}/cancel` (R05) | KH, TN, QT | PL | OK; ROM bắt buộc `cause` (`FACILITY`, `CUSTOMER_REQUEST`) và `reason`, thiếu `cause` thì 400 `REQUIRED`; khách và NVVH gửi `cause` thì 400 `NOT_ALLOWED_FOR_ROLE` (luôn theo BR-P02) (D-37) | 3 |
 | POST | `/rental-orders/{id}/extend` (202, R08) | KH, TN | PL | OK | 3 |
 | POST | `/rental-orders/{id}/return` (R10, R11, V05) | TN | PL | OK | 5 |
 | POST | `/rental-orders/{id}/reviews` | KH | PL | OK | 7 |

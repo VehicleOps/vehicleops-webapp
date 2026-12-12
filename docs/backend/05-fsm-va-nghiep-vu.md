@@ -48,7 +48,7 @@ NVVH gửi đủ C1–C6 (C-81); máy chủ tính lại C2, C4, C5, C6, giá tr�
 | R02 | [*] → CONFIRMED | Bộ xử lý `reservation` | Hệ thống | Lịch trống (kể cả đệm); rủi ro ≤ θ hoặc chưa đủ dữ liệu | Chốt Price Snapshot; hold; D01; hạn giữ chỗ tạm P với đơn web | Yêu cầu `REJECTED` |
 | R03 | PENDING_APPROVAL → CONFIRMED | `POST /approve` (202) | ROM | Kiểm lại khả dụng (FR-29) | Hold, Price Snapshot, D01 | Yêu cầu `REJECTED` |
 | R04 | PENDING_APPROVAL → REJECTED | `POST /reject` | ROM | Có lý do | Thông báo khách | 409 |
-| R05 | CONFIRMED → CANCELLED | `POST /cancel`; tác vụ hết hạn P; giấy tờ không đạt | Khách, NVVH, ROM, Hệ thống | — | D03, D04 hoặc D11; hold `is_active = false`; K06 nếu có biên bản | 409 |
+| R05 | CONFIRMED → CANCELLED | `POST /cancel`; tác vụ hết hạn P; giấy tờ không đạt | Khách, NVVH, ROM, Hệ thống | — | D03, D04 hoặc D11 (ROM `cause = FACILITY`: luôn D03, không xét mốc H, D-37; `cause` ghi vào `payload` của lưu vết); hold `is_active = false`; K06 nếu có biên bản | 409 |
 | R06 | CONFIRMED → NO_SHOW | Tác vụ: quá giờ nhận + W | Hệ thống | — | D04 hoặc D11; giải phóng | — |
 | R07 | CONFIRMED → IN_PROGRESS | Trong K04 bàn giao | NVVH | Như V04 | `actual_pickup_at` | — |
 | R08 | IN_PROGRESS → IN_PROGRESS | `POST /extend` (202) | Khách, NVVH | Không trùng đơn kế tiếp (kể cả đệm); giấy tờ xe còn hạn đến giờ trả mới | Kéo dài hold; ghi `rental_extension` (giờ trả cũ, mới, `extension_amount`); Price Snapshot không đổi (FR-32) | Yêu cầu `REJECTED`; 422 `ORDER_OVERDUE` |
@@ -108,8 +108,8 @@ Sự cố quá hạn V chưa xác minh: tác vụ báo ROM, mục vào Hộp th�
 |---|---|---|---|---|---|
 | D01 | [*] → PENDING | Trong R02, R03 | Hệ thống | — | `required_amount = price_snapshot.deposit_amount` |
 | D02 | PENDING → HELD | IPN thành công; `POST /payments/cash` | VNPay, NVVH | Số tiền khớp; đơn chưa hủy | Xóa hạn giữ chỗ tạm của hold |
-| D03 | HELD → REFUNDED | Trong R05 trước mốc H | Hệ thống | — | Payment OUT hoàn toàn bộ |
-| D04 | HELD → FORFEITED | Trong R05 sau mốc H; R06 | Hệ thống | — | Giữ mức mất cọc (snapshot), hoàn phần còn lại |
+| D03 | HELD → REFUNDED | Trong R05 trước mốc H, hoặc ROM hủy với `cause = FACILITY` (D-37) | Hệ thống | — | Payment OUT hoàn toàn bộ |
+| D04 | HELD → FORFEITED | Trong R05 sau mốc H (ROM: `cause = CUSTOMER_REQUEST`, D-37); R06 | Hệ thống | — | Giữ mức mất cọc (snapshot), hoàn phần còn lại |
 | D05 | HELD → SETTLING | Trong R12 | Hệ thống | Diff đã tính | — |
 | D06 | SETTLING → HOLDBACK | Trong R12 | Hệ thống | Khấu trừ ≤ số dư | Hoàn phần vượt tỷ lệ giữ; `holdback_until` |
 | D07 | SETTLING → DEBT | Trong R12 | Hệ thống | Khấu trừ > số dư | Ghi công nợ, `holdback_until`, thông báo |
