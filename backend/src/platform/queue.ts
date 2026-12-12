@@ -1,16 +1,20 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { PgBoss, type SendOptions } from 'pg-boss';
+import { type JobWithMetadata, PgBoss, type SendOptions } from 'pg-boss';
 import { CONFIG, type AppConfig } from './config';
 import { Database } from './database';
 
 export const QUEUES = {
   email: 'email.send',
   passwordReset: 'identity.password-reset',
+  reservation: 'rental.reservation',
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 export const PGBOSS_SCHEMA = 'pgboss';
+// Yêu cầu giữ lịch cùng mẫu xe (singletonKey) chạy lần lượt theo thứ tự tiếp nhận (BR-S35).
+export const QUEUE_POLICY: Partial<Record<QueueName, 'key_strict_fifo'>> = { [QUEUES.reservation]: 'key_strict_fifo' };
+
 // Thư chứa liên kết đặt lại (token nguyên văn) và định danh người dùng: giữ không lâu hơn hạn của token (30 phút),
 // tính cả khi chờ thử lại (tối đa khoảng 16 phút) và sau khi hoàn tất.
 export const SHORT_LIVED_SECONDS = 1800;
@@ -59,10 +63,10 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
     await this.boss.send(name, data, { ...RETRY, ...options, ...(tx && { db: queueDbOf(tx) }) });
   }
 
-  async work<T extends object>(name: QueueName, handler: (data: T) => Promise<void>): Promise<void> {
+  async work<T extends object>(name: QueueName, handler: (data: T, job: { retryCount: number; retryLimit: number }) => Promise<void>, options: { pollingIntervalSeconds?: number; localConcurrency?: number } = {}): Promise<void> {
     if (!this.config.runWorker) return;
-    await this.boss.work<T>(name, async (jobs) => {
-      for (const job of jobs) await handler(job.data);
+    await this.boss.work(name, { ...options, includeMetadata: true as const }, async (jobs: JobWithMetadata<T>[]) => {
+      for (const job of jobs) await handler(job.data, job);
     });
   }
 }

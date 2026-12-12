@@ -4344,6 +4344,1111 @@
           "vehicles"
         ]
       }
+    },
+    "/api/v1/availability": {
+      "get": {
+        "operationId": "AvailabilityController_search",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 có múi giờ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 có múi giờ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vehicleType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MOPED",
+                "MOTORCYCLE",
+                "CAR"
+              ]
+            }
+          },
+          {
+            "name": "energySource",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GASOLINE",
+                "ELECTRIC"
+              ]
+            }
+          },
+          {
+            "name": "vehicleModelId",
+            "required": false,
+            "in": "query",
+            "description": "Mẫu đang xem; hết xe thì trả gợi ý mẫu cùng loại",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "availability"
+        ]
+      }
+    },
+    "/api/v1/rental-orders": {
+      "get": {
+        "operationId": "RentalOrdersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Một hoặc nhiều trạng thái, cách nhau dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Tên, số điện thoại khách hoặc biển số (chỉ nhân viên)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Ngày nhận từ, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Ngày nhận đến, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "-createdAt",
+                "pickupAt",
+                "-pickupAt",
+                "returnAt",
+                "-returnAt"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      },
+      "post": {
+        "operationId": "RentalOrdersController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chưa đủ điều kiện nghiệp vụ (GUARD_FAILED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/rental-orders/{id}": {
+      "get": {
+        "operationId": "RentalOrdersController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/rental-orders/{id}/cancellation-quote": {
+      "get": {
+        "operationId": "RentalOrdersController_cancellationQuote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationQuoteView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/rental-orders/{id}/approve": {
+      "post": {
+        "operationId": "RentalOrdersController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột (INVALID_TRANSITION)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match lệch phiên bản (VERSION_CONFLICT)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chưa đủ điều kiện nghiệp vụ (GUARD_FAILED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Thiếu If-Match (PRECONDITION_REQUIRED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/rental-orders/{id}/reject": {
+      "post": {
+        "operationId": "RentalOrdersController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột (INVALID_TRANSITION)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match lệch phiên bản (VERSION_CONFLICT)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chưa đủ điều kiện nghiệp vụ (GUARD_FAILED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Thiếu If-Match (PRECONDITION_REQUIRED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/rental-orders/{id}/cancel": {
+      "post": {
+        "operationId": "RentalOrdersController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Xung đột (INVALID_TRANSITION)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match lệch phiên bản (VERSION_CONFLICT)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chưa đủ điều kiện nghiệp vụ (GUARD_FAILED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Thiếu If-Match (PRECONDITION_REQUIRED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/rental-orders/quote": {
+      "post": {
+        "operationId": "RentalOrdersController_quote",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chưa đủ điều kiện nghiệp vụ (GUARD_FAILED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "rental-orders"
+        ]
+      }
+    },
+    "/api/v1/reservation-requests/{id}": {
+      "get": {
+        "operationId": "ReservationRequestsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reservation-requests"
+        ]
+      }
+    },
+    "/api/v1/customers/{id}/rental-history": {
+      "get": {
+        "operationId": "CustomersController_history",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalHistoryView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "customers"
+        ]
+      }
     }
   },
   "info": {
@@ -6039,6 +7144,736 @@
         "required": [
           "docType",
           "docNumber"
+        ]
+      },
+      "AvailableModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "modelYear": {
+            "type": "number"
+          },
+          "vehicleType": {
+            "type": "string",
+            "enum": [
+              "MOPED",
+              "MOTORCYCLE",
+              "CAR"
+            ]
+          },
+          "energySource": {
+            "type": "string",
+            "enum": [
+              "GASOLINE",
+              "ELECTRIC"
+            ]
+          },
+          "seatingCapacity": {
+            "type": "number"
+          },
+          "engineCc": {
+            "type": "number",
+            "nullable": true
+          },
+          "motorPowerKw": {
+            "type": "number",
+            "nullable": true
+          },
+          "requiredLicenseClass": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "A1",
+              "A",
+              "B"
+            ],
+            "description": "Dẫn xuất từ loại xe, công suất, số chỗ (BR-L02, L03, L05)"
+          },
+          "dailyRate": {
+            "type": "number",
+            "nullable": true,
+            "description": "Giá đang hiệu lực, đọc từ bảng giá"
+          },
+          "hourlyRate": {
+            "type": "number",
+            "nullable": true
+          },
+          "depositAmount": {
+            "type": "number",
+            "nullable": true
+          },
+          "version": {
+            "type": "number"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "brand",
+          "modelName",
+          "modelYear",
+          "vehicleType",
+          "energySource",
+          "seatingCapacity",
+          "engineCc",
+          "motorPowerKw",
+          "requiredLicenseClass",
+          "dailyRate",
+          "hourlyRate",
+          "depositAmount",
+          "version",
+          "etag",
+          "available"
+        ]
+      },
+      "ModelSuggestion": {
+        "type": "object",
+        "properties": {
+          "vehicleModelId": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "dailyRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "vehicleModelId",
+          "brand",
+          "modelName",
+          "dailyRate"
+        ]
+      },
+      "AvailabilityView": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvailableModel"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelSuggestion"
+            }
+          },
+          "alternativeBranchIds": {
+            "description": "Chi nhánh khác còn xe, chỉ trả khi chi nhánh đang chọn hết",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "branchId",
+          "from",
+          "to",
+          "items",
+          "suggestions",
+          "alternativeBranchIds"
+        ]
+      },
+      "OrderVehicleView": {
+        "type": "object",
+        "properties": {
+          "plate": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate",
+          "modelName"
+        ]
+      },
+      "OrderPriceView": {
+        "type": "object",
+        "properties": {
+          "dailyRate": {
+            "type": "number"
+          },
+          "hourlyRate": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          },
+          "extraHours": {
+            "type": "number"
+          },
+          "rentalAmount": {
+            "type": "number"
+          },
+          "depositAmount": {
+            "type": "number"
+          },
+          "oneWayFee": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "dailyRate",
+          "hourlyRate",
+          "days",
+          "extraHours",
+          "rentalAmount",
+          "depositAmount",
+          "oneWayFee"
+        ]
+      },
+      "OrderDepositView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "holdbackAmount": {
+            "type": "number"
+          },
+          "deductedAmount": {
+            "type": "number"
+          },
+          "debtAmount": {
+            "type": "number"
+          },
+          "refundAmount": {
+            "type": "number"
+          },
+          "holdbackUntil": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "holdbackAmount",
+          "deductedAmount",
+          "debtAmount",
+          "refundAmount",
+          "holdbackUntil"
+        ]
+      },
+      "CustomerRisk": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number"
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "score",
+          "threshold"
+        ]
+      },
+      "OrderView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "Trạng thái FSM; giao diện hiển thị nhãn tiếng Việt"
+          },
+          "version": {
+            "type": "number"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "vehicleModelId": {
+            "type": "string"
+          },
+          "vehicleId": {
+            "type": "string",
+            "nullable": true
+          },
+          "vehicle": {
+            "nullable": true,
+            "description": "Khách chỉ thấy sau khi đã giao xe (BR-S37)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderVehicleView"
+              }
+            ]
+          },
+          "pickupBranchId": {
+            "type": "string"
+          },
+          "returnBranchId": {
+            "type": "string"
+          },
+          "pickupAt": {
+            "type": "string"
+          },
+          "returnAt": {
+            "type": "string"
+          },
+          "returnedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "holdExpiresAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "contractAccepted": {
+            "type": "boolean"
+          },
+          "extensionAmount": {
+            "type": "number"
+          },
+          "reviewed": {
+            "type": "boolean"
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceSnapshot": {
+            "nullable": true,
+            "description": "null khi đơn chưa chốt giá (chờ duyệt, bị từ chối)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderPriceView"
+              }
+            ]
+          },
+          "deposit": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderDepositView"
+              }
+            ]
+          },
+          "handoverInspectionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "returnInspectionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "customerName": {
+            "type": "string",
+            "description": "Chỉ nhân viên"
+          },
+          "customerPhone": {
+            "type": "string",
+            "description": "Chỉ NVVH, ROM"
+          },
+          "customerRisk": {
+            "nullable": true,
+            "description": "Chỉ NVVH, ROM ở chi tiết đơn; null là chưa đủ dữ liệu",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerRisk"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "version",
+          "customerId",
+          "channel",
+          "createdAt",
+          "vehicleModelId",
+          "vehicleId",
+          "vehicle",
+          "pickupBranchId",
+          "returnBranchId",
+          "pickupAt",
+          "returnAt",
+          "returnedAt",
+          "holdExpiresAt",
+          "contractAccepted",
+          "extensionAmount",
+          "reviewed",
+          "cancelReason",
+          "priceSnapshot",
+          "deposit",
+          "handoverInspectionId",
+          "returnInspectionId",
+          "allowedActions"
+        ]
+      },
+      "OrderPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderView"
+            }
+          },
+          "meta": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "items",
+          "meta"
+        ]
+      },
+      "CancellationQuoteView": {
+        "type": "object",
+        "properties": {
+          "rentalOrderId": {
+            "type": "string"
+          },
+          "cancellable": {
+            "type": "boolean"
+          },
+          "depositPaid": {
+            "type": "number"
+          },
+          "forfeitAmount": {
+            "type": "number"
+          },
+          "refundAmount": {
+            "type": "number"
+          },
+          "policy": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "rentalOrderId",
+          "cancellable",
+          "depositPaid",
+          "forfeitAmount",
+          "refundAmount",
+          "policy"
+        ]
+      },
+      "ReservationAccepted": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "status"
+        ]
+      },
+      "RejectOrderDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CancelOrderDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateOrderDto": {
+        "type": "object",
+        "properties": {
+          "vehicleModelId": {
+            "type": "string"
+          },
+          "pickupBranchId": {
+            "type": "string"
+          },
+          "returnBranchId": {
+            "type": "string",
+            "description": "Bỏ trống là trả tại chi nhánh nhận"
+          },
+          "pickupAt": {
+            "type": "string",
+            "description": "ISO 8601 có múi giờ"
+          },
+          "returnAt": {
+            "type": "string",
+            "description": "ISO 8601 có múi giờ"
+          },
+          "customerId": {
+            "type": "string",
+            "description": "Bắt buộc khi NVVH đặt hộ; khách đặt thì bỏ qua"
+          },
+          "priceListVersion": {
+            "type": "number",
+            "description": "Phiên bản giá khách đã xem; lệch thì 422 PRICE_CHANGED"
+          }
+        },
+        "required": [
+          "vehicleModelId",
+          "pickupBranchId",
+          "pickupAt",
+          "returnAt"
+        ]
+      },
+      "QuoteDto": {
+        "type": "object",
+        "properties": {
+          "vehicleModelId": {
+            "type": "string"
+          },
+          "pickupBranchId": {
+            "type": "string"
+          },
+          "returnBranchId": {
+            "type": "string",
+            "description": "Bỏ trống là trả tại chi nhánh nhận"
+          },
+          "pickupAt": {
+            "type": "string",
+            "description": "ISO 8601 có múi giờ"
+          },
+          "returnAt": {
+            "type": "string",
+            "description": "ISO 8601 có múi giờ"
+          }
+        },
+        "required": [
+          "vehicleModelId",
+          "pickupBranchId",
+          "pickupAt",
+          "returnAt"
+        ]
+      },
+      "QuoteView": {
+        "type": "object",
+        "properties": {
+          "vehicleModelId": {
+            "type": "string"
+          },
+          "pickupBranchId": {
+            "type": "string"
+          },
+          "returnBranchId": {
+            "type": "string"
+          },
+          "pickupAt": {
+            "type": "string"
+          },
+          "returnAt": {
+            "type": "string"
+          },
+          "days": {
+            "type": "number"
+          },
+          "extraHours": {
+            "type": "number"
+          },
+          "dailyRate": {
+            "type": "number"
+          },
+          "hourlyRate": {
+            "type": "number"
+          },
+          "rentalAmount": {
+            "type": "number"
+          },
+          "depositAmount": {
+            "type": "number"
+          },
+          "oneWayFee": {
+            "type": "number",
+            "description": "Phụ phí điều chuyển, 0 khi trả tại chi nhánh nhận"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "priceListId": {
+            "type": "string"
+          },
+          "priceListVersion": {
+            "type": "number",
+            "description": "Tăng khi giá thuê hoặc mức cọc mới của mẫu xe hiệu lực"
+          },
+          "quotedAt": {
+            "type": "string"
+          },
+          "holdMinutes": {
+            "type": "number",
+            "description": "Số phút giữ chỗ chờ đặt cọc"
+          }
+        },
+        "required": [
+          "vehicleModelId",
+          "pickupBranchId",
+          "returnBranchId",
+          "pickupAt",
+          "returnAt",
+          "days",
+          "extraHours",
+          "dailyRate",
+          "hourlyRate",
+          "rentalAmount",
+          "depositAmount",
+          "oneWayFee",
+          "totalAmount",
+          "priceListId",
+          "priceListVersion",
+          "quotedAt",
+          "holdMinutes"
+        ]
+      },
+      "ReservationView": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "rentalOrderId": {
+            "type": "string"
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "NO_VEHICLE_AVAILABLE",
+              "SCHEDULE_CONFLICT",
+              "INVALID_TRANSITION",
+              "SYSTEM_ERROR"
+            ]
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelSuggestion"
+            }
+          }
+        },
+        "required": [
+          "requestId",
+          "status"
+        ]
+      },
+      "HistoryItem": {
+        "type": "object",
+        "properties": {
+          "rentalOrderId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "pickupAt": {
+            "type": "string"
+          },
+          "returnAt": {
+            "type": "string"
+          },
+          "rentalAmount": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "rentalOrderId",
+          "status",
+          "pickupAt",
+          "returnAt",
+          "rentalAmount"
+        ]
+      },
+      "RentalHistoryView": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object"
+          },
+          "summary": {
+            "type": "object"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryItem"
+            }
+          },
+          "riskAssessment": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "customer",
+          "summary",
+          "items",
+          "riskAssessment"
         ]
       },
       "ProblemDetails": {

@@ -42,6 +42,9 @@ Trạng thái: DRAFT. Mục "Cần nhóm quyết định" chỉ gồm những đ
 | D-31 | Khóa tham số theo SQL của nhóm: `K` → `COMPLAINT_WINDOW_DAYS`, `T` → `HANDOVER_ACK_MINUTES` (phút) | WI-11 |
 | D-32 | `hourlyRate` bắt buộc khi tạo bảng giá; bỏ mặc định 1/8 giá ngày ở máy chủ | WI-13 |
 | D-33 | `reservation_request` thêm `kind`, `created_by_account_id`, `target_order_id` (đơn đầu vào của duyệt, gia hạn; `rental_order_id` chỉ là đơn kết quả của tạo); `stored_file` thêm `id` (là `fileId`), `purpose`, `status` (`PENDING_UPLOAD`, `ATTACHED`), `checksum` cho phép rỗng khi chưa tải. Chi tiết [12](12-dong-bo-erd-12-12.md) S-9, bản gửi nhóm [13-gui-nhom](13-gui-nhom/README.md) | WI-14 đến WI-18, WI-22 |
+| D-34 | `ONE_WAY_FEE`: VNĐ, miền 0 đến 2.000.000, mặc định 0, khách đọc được; lấy giá trị lúc tạo đơn, ghi `price_snapshot.one_way_fee`. `[PROPOSED]`: nhóm xác nhận miền và thêm vào `tab:thamso` | WI-18 |
+| D-35 | Thang Bonus-Malus (phần trăm): khởi điểm 20; duyệt các lượt thuê đã xong theo thứ tự `actual_return_at`, lượt có sự cố quy trách nhiệm +20 cho mỗi sự cố, lượt không sự cố −5; giới hạn 0 đến 100 **sau mỗi lượt** (hạng sàn, điểm sạch không để dành được). Chưa có lượt thuê xong và chưa có sự cố thì "chưa đủ dữ liệu" (không chờ duyệt, giao diện hiện rõ). Sự cố quy trách nhiệm = sự cố `CLOSED` có khoản phí `INCIDENT` số tiền > 0 trên đơn của khách, **kể cả vi phạm giao thông** (D-36); sự cố tính vào lượt thuê của đơn đó, không theo ngày đóng sự cố. `[PROPOSED]` các con số 20, +20, −5: báo cáo không nêu, nhóm xác nhận | WI-14 |
+| D-36 | Vi phạm giao thông là sự cố (`incident_type = TRAFFIC_VIOLATION`, UC-21): tính vào Bonus-Malus như sự cố khác. Thời gian giữ cọc dự phòng (`HOLDBACK_RATE`, `HOLDBACK_DAYS`) là để chờ kết quả phạt: tiền phạt ROM đã duyệt trừ vào khoản đang giữ (D08 HOLDBACK → SETTLING); vượt khoản giữ thì ghi công nợ (D07, D13). Chưa hoàn phần giữ khi còn vi phạm `RECORDED`, `VERIFIED`, `PROPOSAL` của đơn (guard D09, D14, D15). Người dùng chốt 12/12/2026 | WI-14, WI-26, WI-20 |
 | Q-01 | Tiền thuê: ngày đủ 24 giờ × `daily_rate`; giờ lẻ (làm tròn lên) ≤ M thì × `hourly_rate`, không vượt `daily_rate`; > M thì tính thêm một ngày | WI-18 |
 | Q-02 | Phí trễ: cùng công thức với phần trễ sau ân hạn G phút, đơn giá theo Price Snapshot, không có hệ số phạt | WI-18 |
 | Q-04 | Hoàn tiền tự động qua API hoàn tiền của VNPay (toàn phần hoặc một phần); `FAILED` thì báo ROM, ROM hoàn bằng chuyển khoản và ghi mã chứng từ; cọc tiền mặt hoàn tại quầy | WI-20 |
@@ -69,6 +72,7 @@ Các xung đột phát sinh khi làm theo ERD (ERD-07, 08, 10, 13, 14, 15, 16, 1
 | Q-07 | Như D-09 | — | — |
 | Q-08 | Khách rút đồng ý `AI_PERSONALIZATION` thì có tính điểm rủi ro không (BR-L11 nêu đánh giá rủi ro trong mục đích xin đồng ý)? | Không dùng cho gợi ý; điểm rủi ro theo Bonus-Malus từ lịch sử nội bộ vẫn tính | BR-L11, FR-16 |
 | Q-09 | Công thức chi tiết từng KPI của QT-18 (doanh thu ghi nhận lúc nào, tỷ lệ sử dụng theo giờ hay ngày, ngưỡng bất thường) | Theo FR-20 và mock | FR-20 |
+| Q-10 | Kết quả phạt nguội đến **sau** khi đã hết thời gian giữ cọc và đã hoàn phần giữ (D09): thu thế nào? Cọc đã đóng nên không trừ được, cũng không quay lại DEBT | Vẫn ghi sự cố và khoản phí (tính vào Bonus-Malus); ROM liên hệ khách thu ngoài hệ thống, ghi chú vào sự cố; không mở lại cọc | 05 Deposit FSM, UC-21 |
 
 ## 5. Giả định đang dùng
 

@@ -29,6 +29,8 @@ export const PARAMETERS: readonly ParameterSpec[] = [
   b('V', 'gio', 1, 24, 6),
   b('N', 'ngay', 15, 60, 30),
   b('HANDOVER_ACK_MINUTES', 'phut', 15, 120, 60),
+  // Miền chờ nhóm xác nhận (D-34); mặc định 0 để mở one-way mà không tự đặt giá.
+  b('ONE_WAY_FEE', 'vnd', 0, 2_000_000, 0, true),
   b('L', 'lenh', 2, 5, 3),
   b('P', 'phut', 15, 30, 15, true),
   b('HOLDBACK_RATE', '%', 10, 50, 30),

@@ -27,6 +27,6 @@ import { SessionService } from './session.service';
   ],
   controllers: [AuthController, MeController, AccountsController, BranchesController, ConsentsController],
   providers: [AccountSecurityService, ConsentsService, AuthService, MeService, AccountsService, BranchesService, PasswordResetService, RoleAssignmentService, PrincipalService, SessionService, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [PrincipalService, SessionService],
+  exports: [PrincipalService, SessionService, ConsentsService],
 })
 export class IdentityModule {}

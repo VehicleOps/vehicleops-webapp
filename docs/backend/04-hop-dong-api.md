@@ -71,6 +71,19 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 | Phương thức | Đường dẫn | Ứng dụng | Nguồn | Trạng thái | Phase |
 |---|---|---|---|---|---|
 | POST | `/rental-orders/quote` | KH, TN | PL | OK | 3 |
+
+Lát 1 của P3 `[PROPOSED]`:
+
+- `priceListId` là thời điểm hiệu lực (như `GET /price-lists`). `priceListVersion` là số bản ghi `price_list` cộng số bản ghi `deposit_rate` của mẫu xe đã hiệu lực đến lúc báo giá, dùng để phát hiện giá hoặc mức cọc mới. Nó khác `version` của bảng giá (dùng cho ETag, luôn 1 vì bảng giá không sửa tại chỗ).
+- Khi tạo đơn (lát 2), máy chủ tính lại `priceListVersion`; khác số khách gửi thì 422 `GUARD_FAILED`, `errors: [{ code: 'PRICE_CHANGED', target: 'priceListVersion' }]`, giao diện hiện KH-06b.
+- `returnBranchId` khác chi nhánh nhận được chấp nhận; báo giá trả `oneWayFee` (tham số `ONE_WAY_FEE`, D-34), cộng vào `totalAmount`; `price_snapshot.one_way_fee` ghi giá trị tại lúc tạo đơn.
+- `GET /availability` nhận `vehicleModelId` và trả `suggestions`: mẫu cùng `vehicleType` còn xe tại chi nhánh nhận trong khung giờ đang hỏi. Luôn có, không phụ thuộc `RP02_ENABLED`; cờ này chỉ quyết định việc sắp theo dự báo nhu cầu (P7).
+- Báo giá gia hạn (`rentalOrderId`) làm cùng `/extend`, dùng chung hàm tính tiền.
+- `POST /rental-orders` `[PROPOSED]`: thân như báo giá, thêm `customerId` (bắt buộc khi NVVH đặt hộ) và `priceListVersion` (tùy chọn, giao diện khách gửi). 422 `CONSENT_REQUIRED` khi khách chưa đồng ý mục bắt buộc.
+- `GET /reservation-requests/{id}`: `reason` là `NO_VEHICLE_AVAILABLE` (kèm `suggestions` cùng dạng với `/availability`), `SCHEDULE_CONFLICT`, `INVALID_TRANSITION` (duyệt đơn đã được xử lý) hoặc `SYSTEM_ERROR`. Đơn chờ duyệt là `SUCCEEDED` với `orderStatus = PENDING_APPROVAL`. Người xem: người gửi, khách của yêu cầu, NVVH và ROM của chi nhánh nhận.
+- Đơn thuê `[PROPOSED]`: `priceSnapshot` và `deposit` là `null` khi đơn chưa chốt giá (chờ duyệt, bị từ chối), khác mock; giao diện phải xử lý ở P8. `allowedActions` chỉ gồm lệnh đã có (`cancel`, `approve`, `reject`). `customerRisk` chỉ ở chi tiết đơn, `null` là chưa đủ dữ liệu. Khách không thấy `cancelReason` của đơn `REJECTED` (BR-S24). `lateFee` thêm khi có nhận lại xe.
+- `approve` (202) đi qua hàng đợi giữ lịch, giá và tham số chốt lúc duyệt; 422 `IN_PAST` khi thời gian thuê đã qua. `cancel` nhận `reason` tùy chọn; 422 `PICKUP_TIME_PASSED` khi khách tự hủy sau giờ nhận, `DEPOSIT_HELD` khi đơn đã giữ cọc (tới P4). `reject` cần `reason` 5 đến 300 ký tự.
+- Hết hạn giữ chỗ P: máy chủ quét mỗi 15 giây, hủy đơn web còn `CONFIRMED` và cọc `PENDING` (BR-S36).
 | POST | `/rental-orders` (202) | KH, TN | PL | OK | 3 |
 | GET | `/reservation-requests/{id}` | KH, TN, QT | PL | OK | 3 |
 | GET | `/rental-orders`, `/rental-orders/{id}` | Tất cả theo phạm vi | PL, 19.20, C-60 | OK | 3 |

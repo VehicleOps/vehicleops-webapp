@@ -13,7 +13,7 @@ describe('tham số chính sách (WI-11)', () => {
   it('khách và công khai chỉ thấy tham số hiển thị cho khách; nhân viên thấy tất cả, lọc theo nhóm', async () => {
     const pub = await t.http().get('/api/v1/policy-parameters');
     expect(pub.status).toBe(200);
-    expect(pub.body.map((p: { key: string }) => p.key).sort()).toEqual(['COMPLAINT_WINDOW_DAYS', 'FORFEIT_RATE', 'G', 'H', 'M', 'P']);
+    expect(pub.body.map((p: { key: string }) => p.key).sort()).toEqual(['COMPLAINT_WINDOW_DAYS', 'FORFEIT_RATE', 'G', 'H', 'M', 'ONE_WAY_FEE', 'P']);
     expect((await t.http().get('/api/v1/policy-parameters/W')).status).toBe(404);
     const staff = await t.http().get('/api/v1/policy-parameters').set('Authorization', await bearer(t, 'rom1'));
     expect(staff.body.length).toBeGreaterThan(15);

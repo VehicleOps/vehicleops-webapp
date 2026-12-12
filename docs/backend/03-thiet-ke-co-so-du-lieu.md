@@ -93,7 +93,7 @@ Bộ quản lý giao dịch đặt `set_config('app.staff_id', <account id>, tru
 2. **Tuần tự hóa theo mẫu xe**: tạo đơn, duyệt đơn chờ duyệt và gia hạn đi qua hàng đợi pg-boss `reservation` chính sách `key_strict_fifo`, `singletonKey = vehicle_model_id` `[REPORT]` BR-S35. Yêu cầu cùng mẫu xử lý lần lượt theo thời điểm máy chủ tiếp nhận; khác mẫu chạy song song.
 3. **Giao dịch của bộ xử lý**: chọn xe, chèn hold, tạo đơn hoặc cập nhật đơn, chốt Price Snapshot, tạo cọc D01, đặt hạn giữ chỗ tạm, tất cả trong một giao dịch; bước nào không thỏa thì hủy toàn bộ `[REPORT]`.
 4. **Kết quả bị từ chối là tác vụ hoàn tất**, không phải tác vụ lỗi, vì `key_strict_fifo` chặn cả khóa khi có tác vụ lỗi `[REPORT]`, đã xác minh với tài liệu pg-boss.
-5. **Lỗi hạ tầng** (mất kết nối CSDL) để pg-boss thử lại có giới hạn; khi hết lần thử, tác vụ chuyển `failed`, khóa mẫu xe bị chặn. Bộ giám sát kiểm `getBlockedKeys('reservation')` mỗi phút, đánh dấu `reservation_request` liên quan là `REJECTED` với lý do `SYSTEM_ERROR` và gỡ tác vụ để mở khóa `[PROPOSED]`. Đây là rủi ro R-03 ở [09](09-quyet-dinh-va-van-de-mo.md).
+5. **Lỗi hạ tầng** (mất kết nối CSDL) để pg-boss thử lại 3 lần; ở lần thử cuối bộ xử lý ghi `REJECTED` với `SYSTEM_ERROR` và kết thúc tác vụ, nên khóa mẫu xe không bị chặn. Chỉ khi cả việc ghi từ chối cũng hỏng thì khóa mới bị chặn; rủi ro còn lại này chưa có bộ giám sát `getBlockedKeys` (R-03 ở [09](09-quyet-dinh-va-van-de-mo.md)).
 
 Không dùng khóa Redis; không dựa vào kiểm tra khả dụng của client.
 

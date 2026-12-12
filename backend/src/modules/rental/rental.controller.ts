@@ -1,0 +1,116 @@
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { ApiAcceptedResponse, ApiBearerAuth, ApiHeader, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { Public, Roles, Scope } from '../../platform/access/decorators';
+import type { AccessScope } from '../../platform/access/scope';
+import { ApiConflict } from '../../platform/api-conflict';
+import { Idempotent } from '../../platform/idempotency';
+import { etagOf } from '../../platform/occ';
+import { AvailabilityService } from './availability.service';
+import { OrderCommandsService } from './order-commands.service';
+import { CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView } from './orders.dto';
+import { OrdersService } from './orders.service';
+import { QuoteService } from './quote.service';
+import { ReservationService } from './reservation.service';
+import { AvailabilityQuery, AvailabilityView, CreateOrderDto, QuoteDto, QuoteView, ReservationAccepted, ReservationView } from './rental.dto';
+
+@ApiTags('availability')
+@Controller('availability')
+export class AvailabilityController {
+  constructor(private readonly availability: AvailabilityService) {}
+
+  @Public() @Get() @ApiOkResponse({ type: AvailabilityView })
+  search(@Query() query: AvailabilityQuery) {
+    return this.availability.search(query);
+  }
+}
+
+@ApiTags('rental-orders')
+@Controller('rental-orders')
+export class RentalOrdersController {
+  constructor(
+    private readonly quotes: QuoteService,
+    private readonly reservations: ReservationService,
+    private readonly orders: OrdersService,
+    private readonly commands: OrderCommandsService,
+  ) {}
+
+  @Get() @Roles('CUSTOMER', 'NVVH', 'ROM', 'GIAM_DOC') @ApiBearerAuth() @ApiOkResponse({ type: OrderPage })
+  list(@Query() query: ListOrdersQuery, @Scope() scope: AccessScope) {
+    return this.orders.list(scope, query);
+  }
+
+  @Get(':id') @Roles('CUSTOMER', 'NVVH', 'ROM', 'GIAM_DOC') @ApiBearerAuth() @ApiOkResponse({ type: OrderView, headers: { ETag: { schema: { type: 'string' } } } })
+  async get(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<OrderView> {
+    return this.withEtag(res, await this.orders.get(scope, id));
+  }
+
+  @Get(':id/cancellation-quote') @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiOkResponse({ type: CancellationQuoteView })
+  cancellationQuote(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.commands.cancellationQuote(scope, id);
+  }
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Post(':id/approve') @HttpCode(202) @Roles('ROM') @ApiBearerAuth() @ApiHeader({ name: 'If-Match', required: true }) @ApiAcceptedResponse({ type: ReservationAccepted })
+  async approve(@Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch: string | undefined, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<ReservationAccepted> {
+    const accepted = await this.reservations.submitApproval(scope, id, ifMatch);
+    res.setHeader('Location', `/api/v1/reservation-requests/${accepted.requestId}`).setHeader('Retry-After', '1');
+    return accepted;
+  }
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Post(':id/reject') @HttpCode(200) @Roles('ROM') @ApiBearerAuth() @ApiHeader({ name: 'If-Match', required: true }) @ApiOkResponse({ type: OrderView })
+  async reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectOrderDto, @Headers('if-match') ifMatch: string | undefined, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<OrderView> {
+    await this.commands.reject(scope, id, ifMatch, dto.reason);
+    return this.withEtag(res, await this.orders.get(scope, id));
+  }
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Post(':id/cancel') @HttpCode(200) @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiHeader({ name: 'If-Match', required: true }) @ApiOkResponse({ type: OrderView })
+  async cancel(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelOrderDto, @Headers('if-match') ifMatch: string | undefined, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<OrderView> {
+    await this.commands.cancel(scope, id, ifMatch, dto.reason);
+    return this.withEtag(res, await this.orders.get(scope, id));
+  }
+
+  private withEtag(res: Response, view: OrderView): OrderView {
+    res.setHeader('ETag', etagOf(view.version));
+    return view;
+  }
+
+  @Post() @HttpCode(202) @Roles('CUSTOMER', 'NVVH') @ApiBearerAuth() @Idempotent({ required: true })
+  @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiAcceptedResponse({ type: ReservationAccepted, headers: { Location: { schema: { type: 'string' } }, 'Retry-After': { schema: { type: 'string' } } } })
+  async create(@Body() dto: CreateOrderDto, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<ReservationAccepted> {
+    const accepted = await this.reservations.submit(scope, dto);
+    res.setHeader('Location', `/api/v1/reservation-requests/${accepted.requestId}`).setHeader('Retry-After', '1');
+    return accepted;
+  }
+
+  @Post('quote') @HttpCode(200) @Roles('CUSTOMER', 'NVVH') @ApiBearerAuth() @ApiOkResponse({ type: QuoteView })
+  quote(@Body() dto: QuoteDto, @Scope() scope: AccessScope) {
+    return this.quotes.quote(scope, dto);
+  }
+}
+
+@ApiTags('reservation-requests')
+@Controller('reservation-requests')
+export class ReservationRequestsController {
+  constructor(private readonly reservations: ReservationService) {}
+
+  @Get(':id') @Roles('CUSTOMER', 'NVVH', 'ROM') @ApiBearerAuth() @ApiOkResponse({ type: ReservationView })
+  async get(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<ReservationView> {
+    const view = await this.reservations.get(scope, id);
+    if (view.status === 'QUEUED') res.setHeader('Retry-After', '1');
+    return view;
+  }
+}
+
+@ApiTags('customers')
+@Controller('customers')
+export class CustomersController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Get(':id/rental-history') @Roles('NVVH', 'ROM') @ApiBearerAuth() @ApiOkResponse({ type: RentalHistoryView })
+  history(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.orders.history(scope, id);
+  }
+}

@@ -1,0 +1,26 @@
+import { type AccessScope, canAccessBranch } from '../../platform/access/scope';
+
+type Owned = { customer_id: string; pickup_branch_id: string; return_branch_id: string; status: string };
+
+export const canSeeOrder = (scope: AccessScope, order: Owned): boolean =>
+  scope.audience === 'customer'
+    ? order.customer_id === scope.customerId
+    : canAccessBranch(scope, order.pickup_branch_id) || canAccessBranch(scope, order.return_branch_id);
+
+// Người hủy được: chính khách, NVVH hoặc ROM của chi nhánh nhận.
+export const canCancelFor = (scope: AccessScope, order: Owned): boolean =>
+  scope.audience === 'customer'
+    ? order.customer_id === scope.customerId
+    : (scope.activeRole === 'NVVH' || scope.activeRole === 'ROM') && canAccessBranch(scope, order.pickup_branch_id);
+
+// Khách không tự hủy sau giờ nhận (UC-07); nhân viên vẫn hủy được, ví dụ giấy tờ không đạt tại quầy.
+export const cancellable = (scope: AccessScope, order: Owned & { pickup_at: Date }, now: Date): boolean =>
+  order.status === 'CONFIRMED' && canCancelFor(scope, order) && (scope.audience !== 'customer' || order.pickup_at > now);
+
+// Chỉ liệt kê lệnh đã có; các phase sau bổ sung lệnh của mình.
+export function allowedActions(scope: AccessScope, order: Owned & { pickup_at: Date }, now: Date): string[] {
+  const actions: string[] = [];
+  if (cancellable(scope, order, now)) actions.push('cancel');
+  if (order.status === 'PENDING_APPROVAL' && scope.activeRole === 'ROM' && canAccessBranch(scope, order.pickup_branch_id)) actions.push('approve', 'reject');
+  return actions;
+}

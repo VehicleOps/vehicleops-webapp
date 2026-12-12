@@ -241,6 +241,17 @@ Sửa sau review P2 (12/12/2026): (1) đổi liên hệ hủy liên kết đặt
 
 Nhóm đã cập nhật ERD, `02_integrity_constraints.sql`, `schema.prisma` (D-27 đến D-32 ở `09`). S-1 đến S-8 của [12-dong-bo-erd-12-12.md](12-dong-bo-erd-12-12.md) đã làm; `lint`, `typecheck` sạch, 141 test đạt trên PostgreSQL thật; snapshot OpenAPI đã cập nhật, chưa được duyệt. Việc tiếp theo sau khi review: P3.
 
+### 5.4. P3 (bắt đầu 12/12/2026)
+
+Chia ba lát, dừng review sau mỗi lát.
+
+| Lát | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Công thức tiền, `GET /availability`, `POST /rental-orders/quote` (module `rental`), one-way (D-34) | Xong |
+| 2 | Hàng đợi giữ lịch, `POST /rental-orders`, `GET /reservation-requests/{id}`, R01, R02, Price Snapshot, cọc D01, điểm rủi ro (D-35) | Xong |
+| 3 | Danh sách, chi tiết đơn, duyệt (R03), từ chối (R04), hủy (R05), hết hạn giữ chỗ P, `cancellation-quote`, `rental-history` | Xong, chờ review. Chưa làm: hủy đơn đã cọc (D03, D04: P4), khách không đến R06 (P5), thông báo khách (P7) |
+| Sau | Gia hạn (WI-16, WI-17): `/extend` và báo giá gia hạn làm cùng một lượt. `08` đang xếp chờ ERD-19; SQL mới của nhóm đã sửa `trg_rental_extension_after`, cần nhóm xác nhận để gỡ chặn | Chờ |
+
 ## 6. Nguyên tắc làm việc
 
 ### 6.1. Quy trình

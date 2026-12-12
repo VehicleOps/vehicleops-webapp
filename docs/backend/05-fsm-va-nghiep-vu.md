@@ -122,6 +122,8 @@ Sự cố quá hạn V chưa xác minh: tác vụ báo ROM, mục vào Hộp th�
 | D14 | DEBT → CLEARED | Thanh toán đủ hoặc tác vụ hết thời gian giữ | Khách, NVVH, Hệ thống | Nợ = 0; hết giữ; không còn vi phạm chờ | R13 |
 | D15 | DEBT → WRITTEN_OFF | `POST /deposits/{id}/write-off` | ROM | Hết giữ; không còn vi phạm chờ; có lý do | R13; lưu số tiền, lý do, người quyết định |
 
+Vi phạm giao thông (D-36): thời gian giữ cọc dự phòng dùng để chờ kết quả phạt. Tiền phạt ROM đã duyệt trừ vào khoản đang giữ qua D08, vượt thì ghi nợ qua D07 hoặc D13; tác vụ hết thời gian giữ (D09, D14) bỏ qua đơn còn vi phạm chưa xử lý xong. Kết quả phạt đến sau khi đã hoàn phần giữ: xem Q-10 ở `09`.
+
 Thanh toán thành công đến sau khi cọc `CANCELLED` (BR-S36): ghi `payment` IN và tạo `payment` OUT hoàn toàn bộ trạng thái `PENDING`; không đổi trạng thái cọc; không phục hồi đơn.
 
 ## 7. ShiftHandover

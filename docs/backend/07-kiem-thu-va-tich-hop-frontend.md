@@ -52,6 +52,9 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-30 | ERD-21, BR-S13, BR-S30 | Ghi vi phạm giao thông sau khi xe đã đổi chi nhánh nhờ đơn one-way | Ghi được | Tích hợp | Chi nhánh của sự cố là chi nhánh nhận của đơn |
 | T-31 | ERD-06 | Công bố điều khoản có hiệu lực từ ngày mai, rồi đăng ký và ký hợp đồng hôm nay | Dùng bản hiện hành | Tích hợp | Sự đồng ý, hợp đồng tham chiếu bản hiện hành; ngày mai tham chiếu bản mới |
 | T-32 | Q-04, ERD-19 | Hoàn qua VNPay trả `FAILED`, ROM hoàn thủ công cùng số tiền | Được | Tích hợp | Hai `payment` OUT; tổng hoàn tác thành công không vượt giao dịch gốc |
+| T-33 | D-35 | Bonus-Malus theo thứ tự: 8 lượt sạch rồi 2 lượt có sự cố; 20 lượt sạch rồi 4 lượt có sự cố; 1 sự cố rồi 3 lượt sạch; khách mới | 40; 80; 25; `null` | Đơn vị | Giới hạn 0–100 sau mỗi lượt; với θ = 30 hai ca đầu chờ duyệt, ca thứ ba không |
+| T-34 | D-35, D-36 | Đơn có vi phạm giao thông đã `CLOSED`, có khoản phí `INCIDENT` | Tính là sự cố quy trách nhiệm của lượt thuê đó | Tích hợp | Sự cố đóng sau lượt thuê kế tiếp vẫn tính vào đúng lượt của đơn vi phạm |
+| T-35 | D-36 | Hết `holdback_until` khi đơn còn vi phạm `VERIFIED` | Không hoàn phần giữ | Tích hợp | Sau khi vi phạm `PROCESSED`, tiền phạt trừ vào khoản giữ (D08) rồi mới hoàn phần còn lại |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 

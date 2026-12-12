@@ -32,7 +32,7 @@ export function specErrors(s: Spec): ProblemDetail[] {
 export class ModelsService {
   constructor(private readonly db: Database, private readonly clock: Clock, private readonly audit: AuditService, private readonly prices: PricesService) {}
 
-  private async views(rows: VehicleModel[], tx: Tx = this.db.client): Promise<VehicleModelView[]> {
+  async views(rows: VehicleModel[], tx: Tx = this.db.client): Promise<VehicleModelView[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
     const license = await tx.$queryRaw<{ model_id: string; required_license_class: string }[]>`SELECT model_id, required_license_class FROM v_vehicle_model_license WHERE model_id = ANY(${ids}::uuid[])`;
