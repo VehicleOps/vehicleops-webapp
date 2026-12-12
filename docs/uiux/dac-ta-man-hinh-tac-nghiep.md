@@ -79,8 +79,8 @@ Quy ước riêng: mọi màn có header hiển thị chi nhánh và `sync-badge
 2. **Truy cập.** TN-01, TN-00c.
 3. **Bố cục.** Đầu trang: mã đơn, `badge`, khách (tên, điện thoại, rủi ro RP-02), xe (biển số), thời gian; khối tiền và cọc; liên kết "Dòng thời gian"; thanh nút dưới phải theo trạng thái.
 4. **Thành phần.** a đã xác nhận: "Bắt đầu giao xe" → TN-19a. b quá hạn: banner attention "Trễ x giờ" (so với G, M, X), nút "Nhận lại xe", "Gia hạn hộ", "Gọi khách" `[PROPOSED]`. c đang thuê: "Nhận lại xe", "Gia hạn hộ". d vừa được cập nhật (412). e khách không đến (`NO_SHOW` sau W phút; chỉ đọc).
-5. **Dữ liệu.** `GET /rental-orders/{id}`, `GET /rental-orders/{id}/handover-readiness`.
-6. **Tương tác.** Theo trạng thái.
+5. **Dữ liệu.** `GET /rental-orders/{id}`, `GET /rental-orders/{id}/handover-readiness`, `GET /refunds?rentalOrderId=` (khối Hoàn tiền), `POST /refunds/{id}/complete` với `{ method: CASH }` và `Idempotency-Key`.
+6. **Tương tác.** Theo trạng thái. Khối "Hoàn tiền" chỉ hiện khi đơn có khoản hoàn: mỗi khoản có lý do, số tiền, kênh (tiền mặt tại quầy hoặc qua cổng thanh toán) và `badge` (Đang hoàn, Đã hoàn, Hoàn không thành công). Khoản tiền mặt đang chờ có nút "Chi tiền hoàn" mở `dialog` danger; xác nhận thì ghi khoản chi vào Cash Float của ca, banner good "Đã ghi nhận chi hoàn". Mất mạng thì nút tắt, nhãn "(cần mạng)".
 7. **Trạng thái.** a đến e.
 8. **Quy tắc.** Nút giao xe bật theo `allowedActions` và kết quả `handover-readiness` do máy chủ trả; giao diện không tự tính khung giờ. Mốc giao sớm do máy chủ áp dụng (khoảng đệm G, BR-S02) `[PROPOSED]`.
 9. **Responsive.** `bottom-bar`.
@@ -122,7 +122,7 @@ Giống KH-12 về dữ liệu, trạng thái và quy tắc (`POST /rental-order
 2. **Truy cập.** TN-04b/c; sau TN-13.
 3. **Bố cục.** a: thông tin đơn, giờ trả thực tế, trễ (so với G, M), nút "Lập biên bản nhận lại". b: bảng quyết toán: cọc đang giữ, tiền thuê thêm, phụ phí trễ, khấu trừ hư hỏng, giữ cọc dự phòng (30%, 15 ngày), số hoàn / số khách còn thiếu.
 4. **Thành phần.** Bảng số liệu; `banner tone=info` giải thích phần giữ dự phòng; nút "Xác nhận quyết toán".
-5. **Dữ liệu.** `POST /rental-orders/{id}/return`; `GET /rental-orders/{id}/deposit` (bảng quyết toán). Quyết toán do Hệ thống tự thực hiện khi biên bản nhận lại và kết quả đối chiếu hoàn tất (R12, D05 đến D07), nên không có lệnh xác nhận quyết toán; nút ở TN-08b chỉ chuyển sang bước tiếp theo sau khi NVVH đã giải thích bảng quyết toán cho khách. `[REPORT]`
+5. **Dữ liệu.** `POST /rental-orders/{id}/return`; `GET /rental-orders/{id}/deposit` (bảng quyết toán); khối "Hoàn tiền" như TN-04 dưới bảng quyết toán. Quyết toán do Hệ thống tự thực hiện khi biên bản nhận lại và kết quả đối chiếu hoàn tất (R12, D05 đến D07), nên không có lệnh xác nhận quyết toán; nút ở TN-08b chỉ chuyển sang bước tiếp theo sau khi NVVH đã giải thích bảng quyết toán cho khách. `[REPORT]`
 6. **Tương tác.** —
 7. **Trạng thái.** a; b; c đã quyết toán, chờ hoàn tiền (đơn `OPERATIONALLY_CLOSED`, xe sang kiểm tra sẵn sàng); d khách còn thiếu tiền → TN-07d.
 8. **Quy tắc.** Trễ ≤ G không tính phí; quá M giờ tính thêm ngày. Giữ cọc dự phòng cho vi phạm giao thông có thể phát hiện sau.

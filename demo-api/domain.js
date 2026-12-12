@@ -5,7 +5,6 @@
 module.exports = (H) => {
   const HOLDBACK_RATE = 0.2;          // ty le giu coc du phong (BR-P05) -- hang so cua mock, khong phai tham so chinh sach
   const HOLDBACK_DAYS = 7;
-  const LATE_FEE_RATE = 0.1;          // phi tre moi gio = 10% gia ngay (BR-L09)
 
   const db = () => H.db;
   const userById = (id) => Object.values(H.USERS).find((x) => x.id === id);
@@ -27,9 +26,24 @@ module.exports = (H) => {
   }
   function requestRefund(o, d, amount, reason) {
     if (amount <= 0) return null;
-    const r = { id: H.nid('RF'), depositId: d.id, orderId: o.id, amount, reason, status: 'REQUESTED' };
-    db().refunds.push(r); return r;
+    const channel = d.paidVia || (o.channel === 'ONLINE' ? 'VNPAY' : 'CASH');
+    const r = { id: H.nid('RF'), depositId: d.id, orderId: o.id, amount, reason, channel, status: 'PENDING', requestedAt: H.now().toISOString() };
+    db().refunds.push(r);
+    if (channel === 'CASH') notifyBranch(o.returnBranchId || o.pickupBranchId, `Đơn ${o.id} có khoản hoàn ${amount.toLocaleString('vi-VN')} đ cần chi tại quầy`, `/don/${o.id}`);
+    return r;
   }
+  H.schedulers.push(() => {                                       // goi API hoan tien cua VNPay cho khoan hoan dang cho
+    const out = [];
+    for (const r of db().refunds.filter((x) => x.status === 'PENDING' && x.channel === 'VNPAY')) {
+      const fail = r.simulateGatewayFailure === true;
+      r.status = fail ? 'FAILED' : 'SUCCEEDED'; r.processedAt = H.now().toISOString(); if (fail) r.failureCode = 'GATEWAY_REJECTED';
+      H.audit('Refund', r.id, '-', 'PENDING', r.status, 'VNPAY');
+      if (fail) notifyRom(`Hoàn tiền ${r.id} của đơn ${r.orderId} không thành công, cần hoàn thủ công`, `/don/${r.orderId}`);
+      else { const o = db().orders[r.orderId]; if (o) H.notify(o.customerId, `Đã hoàn ${r.amount.toLocaleString('vi-VN')} VNĐ cho đơn ${o.id}`, `/don/${o.id}`); }
+      out.push(`REFUND:${r.id}:${r.status}`);
+    }
+    return out;
+  });
   function holdsOf(orderId) { return db().holds.filter((h) => h.orderId === orderId); }
   function releaseHolds(orderId) { holdsOf(orderId).forEach((h) => (h.active = false)); }
   function staffOfBranch(branchId, role = 'NVVH') {
@@ -318,7 +332,7 @@ module.exports = (H) => {
     return out;
   }
 
-  return { HOLDBACK_RATE, HOLDBACK_DAYS, LATE_FEE_RATE, TYPE_RULES, userById, iso, dep, sum, setVehicle, setOrder, setDeposit, requestRefund, holdsOf, releaseHolds,
+  return { HOLDBACK_RATE, HOLDBACK_DAYS, TYPE_RULES, userById, iso, dep, sum, setVehicle, setOrder, setDeposit, requestRefund, holdsOf, releaseHolds,
     staffOfBranch, notifyBranch, notifyRom, addDeduction, finishOrder, settleDeposit, deductNow, payDebt, writeOffDebt, settleCancelledOrder, pendingIncidents,
     createIncident, proposalFor, INCIDENT_TYPE_LABELS, maintenanceDue, incidentView, canSeeIncident, createMaintenance, diffOf, completeReturn, timelineFor, schedule };
 };

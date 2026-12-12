@@ -266,3 +266,21 @@ Nguồn: `docs/danh-gia-uiux-khach-hang-2026-12-10.md`. Ba điểm dưới đây
 Thay đổi khác không đổi nghiệp vụ: logo mới ở mọi phân hệ, favicon và icon PWA; KH-06 tách tiền thuê và tiền cọc; KH-07 hiện mã đơn, xe, thời gian, đếm ngược; KH-05 đưa khối đặt xe lên đầu kèm tiền thuê ước tính; ô ngày giờ có dòng đọc lại theo định dạng Việt.
 
 Logo dùng xanh navy và xanh ngọc, khác màu `primary` (#0F5C4D) của design system; chưa đổi token.
+
+### 19.34. Quyết định ngày 11/12/2026: lược đồ và API theo ERD
+
+Nhóm quyết định lấy ERD (kèm 7 trang Mapping, `DACN/schema.prisma`, `DACN/02_integrity_constraints.sql`) làm chuẩn, ưu tiên hơn các quyết định trước, và chỉnh API, báo cáo khi cần. Đối chiếu đầy đủ ở `docs/backend/10-erd-discrepancy-register.md` mục 7; hợp đồng mới ở `docs/backend/04-hop-dong-api.md` mục 7. Báo cáo đã sửa (Chương 4, Chương 5, Phụ lục). Front-end, mock và CLAUDE.md chưa sửa.
+
+| ID | Quyết định | Lý do | Đã làm |
+|---|---|---|---|
+| C-74 | `id` của mọi thực thể mạnh là UUID; bỏ mã `DT-…`, `SC-…`, `XE-…`, `CN-…`; thiết bị sinh UUID cho biên bản và sự cố ghi ngoại tuyến; `staffCode` giữ. Thay C-52 ở phần mã làm `id` | ERD, `schema.prisma` | Báo cáo (Chương 5 "Định danh"). Chưa: front-end (khoảng 42 tệp hiển thị `id`, cần cách hiển thị ngắn `[UNCONFIRMED]`), mock, Figma |
+| C-75 | Mỗi chi nhánh đang hoạt động có đúng một ROM; `/branches` trả `manager` thay `managers[]`; thêm `PUT /branches/{id}/manager`; ROM thứ hai trả 422 `BRANCH_MANAGER_EXISTS`. Thay C-54 | ERD Mapping 1 ràng buộc 4 | Báo cáo (Chương 4, Phụ lục). Chưa: HT-04, mock |
+| C-76 | Tỷ lệ rủi ro và θ theo phần trăm 0–100 (θ 30, miền 10–90) | ERD Mapping 7 ràng buộc 1 | Báo cáo (`tab:thamso`, test case). Chưa: CLAUDE.md 1.5, `RiskScore`, GD-02, mock |
+| C-77 | `/assignments`: bỏ `kind`, `dueAt`, `note`; POST `{ targetType, targetId, staffId }`; mỗi cặp một lần (409 `ALREADY_ASSIGNED`); `id` ghép | ERD Mapping 5 ràng buộc 3 | Báo cáo (Phụ lục API). Chưa: QT-11, QT-12, QT-17, TN-17, mock |
+| C-78 | Loại biên bản `PICKUP`, `RETURN`; `handoverInspectionId` đổi thành `pickupInspectionId`. Sửa C-60 | ERD Mapping 4 ràng buộc 1 | Chưa: front-end, mock |
+| C-79 | Mỗi mục đích xử lý dữ liệu là một văn bản có phiên bản riêng (`TermsVersion.kind` là mục đích, `versionNo` số nguyên, `id` = `{policyId}:{versionNo}`). `GET /terms-versions/current` thêm `consentDocuments[]` (mỗi phần tử là `TermsVersion` kèm `required`, `title`, `content`); đăng ký và `POST /me/consents` gửi `{ purpose, versionNo }` theo từng mục đích; `GET /me/consents` mỗi mục có `currentVersionNo`, bỏ `meta.currentTermsVersion`. Chi tiết ở `docs/backend/04-hop-dong-api.md` mục 7 | ERD (ConsentRecord trỏ PolicyVersion), UC-31 | Báo cáo đã đúng. Chưa: KH-01 (`RegisterPage`, `TermsText`), KH-03, GD-03 (chọn `kind`), kiểu `TermsVersion`, mock |
+| C-80 | Mẫu xe theo ERD (`brand`, `modelName`, `modelYear`, `vehicleType`, `energySource`, `seatingCapacity`, `engineCc` hoặc `motorPowerKw`, `requiredLicenseClass`); bỏ tập mã `type` ở CLAUDE.md 12.3a, `fuel`, `transmission`. Thay 19.10 phần loại xe | ERD trang 2, Mapping 2; BR-L02, L03, L05 | Báo cáo đã đúng. Chưa: QT-20, KH-04, KH-05, mock, Figma |
+| C-81 | Kiểm tra sẵn sàng gửi đủ C1–C6 (NVVH xác nhận cả sáu, giao diện điền sẵn C2, C4–C6); trái dữ liệu trả 422 `READINESS_CHECK_MISMATCH`. Sửa 19.11 | ERD Mapping 4 ràng buộc 6 | Chưa: TN-14, mock |
+| C-82 | Bỏ `/vehicles/{id}/cleaning-checklist` (danh sách vệ sinh chỉ trên thiết bị, kết quả là C1) và `/vehicles/{id}/maintenance-deferral` (hẹn ngày là lệnh bảo dưỡng có `scheduledStartAt`); nhắc nợ giữ API, lưu là thông báo. Sửa 19.16 | ERD không có các thực thể này | Báo cáo (Phụ lục, Chương 5). Chưa: TN-14, QT-08, mock |
+
+Còn chờ nhóm: cột `version` cho ETag ở các bảng FSM ngoài `incident`, `maintenance_order` (ERD-17); ODO khi hoàn tất bảo dưỡng để tính `last_maintenance_odo` (ERD-14); lỗi trong SQL ràng buộc (ERD-19, ERD-21).

@@ -21,7 +21,7 @@ export interface VehicleModel { id: string; name: string; type: string; seats: n
 export interface Order {
   id: string; status: string; version: number; customerId: string; channel: string; createdAt: string | null;
   vehicleModelId: string; vehicleId: string | null; pickupBranchId: string; returnBranchId: string; pickupAt: string; returnAt: string;
-  priceSnapshot: { dailyRate: number; days: number; rentalAmount: number; depositAmount: number };
+  priceSnapshot: { dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
   allowedActions: string[];
 }
 export interface RentalHistory {
@@ -54,7 +54,7 @@ export interface Vehicle {
   docsExpireAt?: string | null; documents?: VehicleDocument[]; maintenanceDue?: boolean; maintenanceDeferredUntil?: string | null; version?: number;
 }
 export interface VehicleModelFull { id: string; name: string; type: string; seats: number; fuel: string; transmission: string; dailyRate: number; depositAmount: number; version: number }
-export interface PriceList { id: string; status: string; effectiveFrom: string; version: number; items: { vehicleModelId: string; dailyRate: number; depositAmount: number }[] }
+export interface PriceList { id: string; status: string; effectiveFrom: string; version: number; items: { vehicleModelId: string; dailyRate: number; hourlyRate?: number; depositAmount: number }[] }
 export interface VehicleTimelineItem { at: string; entityType: string; entityId: string; transition: string; from: string | null; to: string | null; actor: string | null }
 export interface DepositDetail {
   id: string; rentalOrderId: string; status: string; amount: number; deductedAmount: number; holdbackAmount: number; holdbackUntil: string | null;
@@ -92,3 +92,8 @@ export interface Handover {
   comparison?: { type: string; description: string; declaredValue: number | null; countedValue: number | null; difference: number | null; photoFileIds: string[] }[];
 }
 export interface DemandDay { branchId: string; date: string; expectedOrders: number; level: 'NORMAL' | 'HIGH'; source: string; note: string }
+
+export interface Refund {
+  id: string; rentalOrderId: string; amount: number; reason: string; channel: 'VNPAY' | 'CASH'; status: 'PENDING' | 'SUCCEEDED' | 'FAILED';
+  requestedAt: string | null; processedAt: string | null; completedAt: string | null; completedByName: string | null; manualMethod: 'CASH' | 'BANK_TRANSFER' | null; reference: string | null;
+}

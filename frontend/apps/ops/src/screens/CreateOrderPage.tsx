@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
-import { VEHICLE_TYPE_OPTIONS, formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { VEHICLE_TYPE_OPTIONS, formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
 import { internalApi, useInternalSession } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, EmptyState, Select, SkeletonList, StatusBadge, TextInput } from '@vehicleops/ui';
 import { SearchX } from 'lucide-react';
@@ -13,7 +13,7 @@ import type { RiskAssessment } from '../types';
 
 interface Customer { id: string; fullName: string; phone: string; email: string | null; riskAssessment?: RiskAssessment | null }
 interface Model { id: string; name: string; type: string; seats: number; dailyRate: number; depositAmount: number }
-interface Quote { days: number; dailyRate: number; rentalAmount: number; depositAmount: number; totalAmount: number }
+interface Quote { days: number; extraHours?: number; dailyRate: number; rentalAmount: number; depositAmount: number; totalAmount: number }
 
 const STEPS = ['Khách hàng', 'Xe và thời gian', 'Xác nhận'];
 
@@ -214,7 +214,7 @@ export function CreateOrderPage() {
               <dt>Trả xe</dt><dd>{formatDateTime(toApiIso(to))}</dd>
               {quote.data ? (
                 <>
-                  <dt>Số ngày</dt><dd>{quote.data.days}</dd>
+                  <dt>Thời gian tính tiền</dt><dd>{formatRentalDuration(quote.data.days, quote.data.extraHours)}</dd>
                   <dt>Tiền thuê</dt><dd>{formatMoney(quote.data.rentalAmount)}</dd>
                   <dt>Tiền cọc</dt><dd>{formatMoney(quote.data.depositAmount)}</dd>
                   <dt>Tổng</dt><dd><strong>{formatMoney(quote.data.totalAmount)}</strong></dd>

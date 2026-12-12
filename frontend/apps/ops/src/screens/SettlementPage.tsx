@@ -6,6 +6,7 @@ import { Banner, BottomActionBar, SkeletonList, StatusBadge } from '@vehicleops/
 import { ErrorBanner } from '../ErrorBanner';
 import { useOrder } from '../queries';
 import type { Settlement } from '../types';
+import { RefundPanel } from './RefundPanel';
 
 /**
  * TN-08b/c/d Quyết toán cọc. Quyết toán do hệ thống tự làm khi biên bản nhận lại được khách xác nhận,
@@ -56,6 +57,7 @@ export function SettlementPage() {
           {deposit.holdbackAmount > 0 ? (
             <Banner tone="info">Một phần cọc được giữ dự phòng cho vi phạm giao thông hoặc khoản phát sinh phát hiện sau; phần này hoàn khi hết thời gian giữ.</Banner>
           ) : null}
+          <RefundPanel orderId={id} />
           {debt > 0 ? <Banner tone="attention">Khách còn thiếu {formatMoney(debt)} sau khi khấu trừ. Thu phần thiếu tại quầy hoặc ghi nhận sau.</Banner> : <Banner tone="good">Đã quyết toán, chờ hoàn tiền cho khách.</Banner>}
         </>
       )}

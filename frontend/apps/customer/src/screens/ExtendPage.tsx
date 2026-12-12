@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@vehicleops/api-client';
 import { newIdempotencyKey } from '@vehicleops/api-client';
-import { describeProblem, formatDateTime, formatMoney, guardLabel } from '@vehicleops/domain';
+import { describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration, guardLabel } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, EmptyState, SkeletonList, TextInput } from '@vehicleops/ui';
 import { CircleCheck } from 'lucide-react';
 import { api } from '../api/client';
@@ -143,8 +143,8 @@ export function ExtendPage() {
         <section className="card stack" aria-label="Báo giá gia hạn">
           <h2 className="text-title" style={{ margin: 0 }}>Phần gia hạn</h2>
           <dl className="kv">
-            <dt>Số ngày thêm</dt><dd>{quote.data.extraDays}</dd>
-            <dt>Đơn giá</dt><dd>{formatMoney(quote.data.dailyRate)} / ngày</dd>
+            <dt>Thời gian thêm</dt><dd>{formatRentalDuration(quote.data.extraDays, quote.data.extraHours)}</dd>
+            <dt>Đơn giá</dt><dd>{formatRates(quote.data.dailyRate, quote.data.hourlyRate)}</dd>
             <dt className="text-body-strong">Phí gia hạn</dt><dd className="text-body-strong">{formatMoney(quote.data.extensionAmount)}</dd>
           </dl>
         </section>

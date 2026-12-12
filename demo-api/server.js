@@ -51,11 +51,11 @@ function seed() {
   for (const k of Object.keys(USERS)) if (k.startsWith('acct-')) delete USERS[k];   // tai khoan dang ky trong demo
   db = {
     models: {
-      'VIOS':  { id: 'VIOS', name: 'Toyota Vios', type: 'O_TO', seats: 5, fuel: 'XANG', transmission: 'AT', dailyRate: 800000, deposit: 5000000, version: 1 },
-      'ACCENT':{ id: 'ACCENT', name: 'Hyundai Accent', type: 'O_TO', seats: 5, fuel: 'XANG', transmission: 'AT', dailyRate: 850000, deposit: 5000000, version: 1 },
-      'VISION':{ id: 'VISION', name: 'Honda Vision', type: 'XE_MAY', seats: 2, fuel: 'XANG', transmission: 'AT', dailyRate: 150000, deposit: 2000000, version: 1 },
-      'FELIZ': { id: 'FELIZ', name: 'VinFast Feliz S', type: 'XE_MAY_DIEN', seats: 2, fuel: 'DIEN', transmission: 'AT', dailyRate: 180000, deposit: 3000000, version: 1 },
-      'VF5':   { id: 'VF5', name: 'VinFast VF 5', type: 'O_TO_DIEN', seats: 5, fuel: 'DIEN', transmission: 'AT', dailyRate: 900000, deposit: 5000000, version: 1 },
+      'VIOS':  { id: 'VIOS', name: 'Toyota Vios', type: 'O_TO', seats: 5, fuel: 'XANG', transmission: 'AT', dailyRate: 800000, hourlyRate: 120000, deposit: 5000000, version: 1 },
+      'ACCENT':{ id: 'ACCENT', name: 'Hyundai Accent', type: 'O_TO', seats: 5, fuel: 'XANG', transmission: 'AT', dailyRate: 850000, hourlyRate: 130000, deposit: 5000000, version: 1 },
+      'VISION':{ id: 'VISION', name: 'Honda Vision', type: 'XE_MAY', seats: 2, fuel: 'XANG', transmission: 'AT', dailyRate: 150000, hourlyRate: 30000, deposit: 2000000, version: 1 },
+      'FELIZ': { id: 'FELIZ', name: 'VinFast Feliz S', type: 'XE_MAY_DIEN', seats: 2, fuel: 'DIEN', transmission: 'AT', dailyRate: 180000, hourlyRate: 35000, deposit: 3000000, version: 1 },
+      'VF5':   { id: 'VF5', name: 'VinFast VF 5', type: 'O_TO_DIEN', seats: 5, fuel: 'DIEN', transmission: 'AT', dailyRate: 900000, hourlyRate: 140000, deposit: 5000000, version: 1 },
     },
     vehicles: {
       'XE-01': { id: 'XE-01', modelId: 'VIOS', branchId: 'CN-Q1', plate: '51A-123.45', status: 'AVAILABLE', version: 1, odo: 12400, lastServiceOdo: 10000, energyLevel: 80, docsExpireAt: '2027-06-30', documents: [] },
@@ -237,6 +237,23 @@ function consentView(userId) {
   });
 }
 // Pham vi du lieu: khach chi xem don cua minh; NVVH theo chi nhanh nhan/tra; ROM toan bo.
+function rentalCharge(ms, rate) {                 // ngay du 24 gio; gio le <= M tinh theo gio (khong vuot gia ngay), gio le > M tinh them mot ngay
+  const hourlyRate = rate.hourlyRate || defaultHourlyRate(rate.dailyRate);
+  const hours = Math.max(1, Math.ceil(ms / 3600e3)); let days = Math.floor(hours / 24); let extraHours = hours % 24; let amount = days * rate.dailyRate;
+  if (extraHours > db.policy.M.value) { days += 1; extraHours = 0; amount += rate.dailyRate; }
+  else amount += Math.min(extraHours * hourlyRate, rate.dailyRate);
+  return { days, extraHours, hours, amount };
+}
+function lateCharge(returnAt, returnedAt, rate) {     // BR-P03: phan tre sau an han G phut, cung cong thuc voi tien thue
+  const lateMs = new Date(returnedAt).getTime() - new Date(returnAt).getTime() - db.policy.G.value * 60e3;
+  if (lateMs <= 0) return { lateHours: 0, amount: 0 };
+  const c = rentalCharge(lateMs, rate); return { lateHours: c.hours, amount: c.amount };
+}
+function defaultHourlyRate(dailyRate) { return Math.round(dailyRate / 8 / 1000) * 1000; }
+function snapshotFor(m, pickupAt, returnAt) {
+  const c = rentalCharge(new Date(returnAt) - new Date(pickupAt), m);
+  return { dailyRate: m.dailyRate, hourlyRate: m.hourlyRate || defaultHourlyRate(m.dailyRate), days: c.days, extraHours: c.extraHours, rentalAmount: c.amount, depositAmount: m.deposit };
+}
 function canSeeOrder(u, o) {
   if (u.role === 'CUSTOMER') return o.customerId === u.id;
   if (u.role === 'NVVH') return u.branches.includes(o.pickupBranchId) || u.branches.includes(o.returnBranchId);
@@ -254,7 +271,7 @@ function orderView(o) {
     id: o.id, status: o.status, version: o.version, customerId: o.customerId, channel: o.channel, createdAt: o.createdAt || null,
     vehicleModelId: o.modelId, vehicleId: o.vehicleId, pickupBranchId: o.pickupBranchId, returnBranchId: o.returnBranchId,
     pickupAt: o.pickupAt, returnAt: o.returnAt, returnedAt: o.returnedAt || null, holdExpiresAt: o.holdExpiresAt, contractAccepted: o.contractAccepted,
-    lateFee: o.lateFee || 0, extensionCount: o.extensionCount || 0, reviewed: !!o.reviewId, cancelReason: o.cancelReason || null,
+    lateFee: o.lateFee || 0, extensionCount: o.extensionCount || 0, extensionAmount: (o.extensions || []).reduce((t, x) => t + x.amount, 0), reviewed: !!o.reviewId, cancelReason: o.cancelReason || null,
     priceSnapshot: o.priceSnapshot,
     deposit: d ? { id: d.id, status: d.status, amount: d.amount, txnRef: d.txnRef, holdbackAmount: d.holdbackAmount || 0, holdbackUntil: d.holdbackUntil || null,
       debtAmount: d.debtAmount || 0, refundAmount: d.refundAmount || 0, forfeitAmount: d.forfeitAmount || 0, deductedAmount: d.deductedAmount || 0 } : null,
@@ -320,12 +337,11 @@ function processBooking(reqRec) {
     return;
   }
   const m = db.models[b.vehicleModelId];
-  const days = Math.max(1, Math.ceil((new Date(b.returnAt) - new Date(b.pickupAt)) / 86400e3));
   const o = {
     id: nid('DT'), createdAt: now().toISOString(), customerId: b.customerId, channel: selfService ? 'ONLINE' : 'COUNTER', createdBy: reqRec.actor.id,
     modelId: m.id, vehicleId: veh ? veh.id : null, pickupBranchId: b.pickupBranchId, returnBranchId: b.returnBranchId,
     pickupAt: b.pickupAt, returnAt: b.returnAt, version: 1, contractAccepted: false, documentsVerified: false,
-    priceSnapshot: { dailyRate: m.dailyRate, days, rentalAmount: m.dailyRate * days, depositAmount: m.deposit },
+    priceSnapshot: snapshotFor(m, b.pickupAt, b.returnAt),
   };
   db.orders[o.id] = o;
   if (pending) {
@@ -394,12 +410,12 @@ function ipn(q) {
     if (!ok) return rsp('00', 'Confirm Success');
     if (d.status === 'CANCELLED') {
       // Thanh toan den sau khi don da huy: van ghi nhan, tao yeu cau hoan toan bo (BR-S36)
-      const r = { id: nid('RF'), paymentId: pay.id, amount: d.amount, reason: 'LATE_PAYMENT_AFTER_CANCEL', status: 'REQUESTED' };
+      const r = { id: nid('RF'), paymentId: pay.id, orderId: d.orderId, amount: d.amount, reason: 'LATE_PAYMENT_AFTER_CANCEL', channel: 'VNPAY', status: 'PENDING', requestedAt: now().toISOString() };
       db.refunds.push(r); if (it) it.status = 'REFUNDING';
       audit('Deposit', d.id, '-', 'CANCELLED', 'CANCELLED', `VNPAY (ghi nhan muon, tao hoan tien ${r.id})`);
       return rsp('00', 'Confirm Success');
     }
-    const from = d.status; d.status = 'HELD'; d.version++;
+    const from = d.status; d.status = 'HELD'; d.version++; d.paidVia = 'VNPAY';
     const o = db.orders[d.orderId]; o.version++; o.holdExpiresAt = null;
     audit('Deposit', d.id, 'D02', from, 'HELD', 'VNPAY');
     notify(o.customerId, `Đã nhận tiền cọc đơn ${o.id}`, `/don/${o.id}`);
@@ -638,7 +654,7 @@ async function handle(req, res) {
   }
 
   // ---- Chi nhanh, mau xe, bang gia (doc cong khai; ghi theo vai tro)
-  const modelView = (x) => ({ id: x.id, name: x.name, type: x.type, seats: x.seats, fuel: x.fuel, transmission: x.transmission, dailyRate: x.dailyRate, depositAmount: x.deposit, version: x.version });
+  const modelView = (x) => ({ id: x.id, name: x.name, type: x.type, seats: x.seats, fuel: x.fuel, transmission: x.transmission, dailyRate: x.dailyRate, hourlyRate: x.hourlyRate || defaultHourlyRate(x.dailyRate), depositAmount: x.deposit, version: x.version });
   const branchView = (b, staff) => {                                  // HT-04: ROM phụ trách và số xe chỉ trả cho nhân viên
     const base = { ...b, etag: etag(b) }; if (!staff) return base;
     const managers = Object.values(USERS).filter((x) => hasRole(x, 'ROM') && (x.branches || []).includes(b.id)).map((x) => ({ id: x.id, staffCode: x.staffCode || x.id, fullName: x.name, phone: x.phone || null }));
@@ -685,7 +701,7 @@ async function handle(req, res) {
       if (errs.length) return invalid(res, errs);
       const id = b.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
       if (db.models[id]) return problem(res, 409, 'MODEL_ALREADY_EXISTS', 'Mẫu xe đã tồn tại');
-      db.models[id] = { id, name: b.name, type: b.type, seats: b.seats || 5, fuel: b.fuel || 'XANG', transmission: b.transmission || 'AT', dailyRate: b.dailyRate, deposit: b.depositAmount, version: 1 };
+      db.models[id] = { id, name: b.name, type: b.type, seats: b.seats || 5, fuel: b.fuel || 'XANG', transmission: b.transmission || 'AT', dailyRate: b.dailyRate, hourlyRate: Number.isInteger(b.hourlyRate) && b.hourlyRate > 0 ? b.hourlyRate : defaultHourlyRate(b.dailyRate), deposit: b.depositAmount, version: 1 };
       return send(res, 201, modelView(db.models[id]), { ETag: etag(db.models[id]) });
     }
     if (m === 'PATCH') {
@@ -697,7 +713,7 @@ async function handle(req, res) {
       x.version++; return send(res, 200, modelView(x), { ETag: etag(x) });
     }
   }
-  const priceListView = () => ({ ...db.priceList, items: Object.values(db.models).map((x) => ({ vehicleModelId: x.id, dailyRate: x.dailyRate, depositAmount: x.deposit })) });
+  const priceListView = () => ({ ...db.priceList, items: Object.values(db.models).map((x) => ({ vehicleModelId: x.id, dailyRate: x.dailyRate, hourlyRate: x.hourlyRate || defaultHourlyRate(x.dailyRate), depositAmount: x.deposit })) });
   if (path === '/price-lists' || /^\/price-lists\/[\w-]+$/.test(path)) {
     if (m === 'GET') return send(res, 200, { items: [priceListView()], meta: { total: 1 } }, { ETag: etag(db.priceList) });
     if (u.role !== 'ROM') return problem(res, 403, 'FORBIDDEN', 'Chỉ ROM sửa bảng giá');
@@ -708,10 +724,11 @@ async function handle(req, res) {
       const b = await readBody(req) || {}; const items = Array.isArray(b.items) ? b.items : [];
       const errs = [];
       items.forEach((it, i) => { if (!db.models[it.vehicleModelId]) errs.push({ field: `items[${i}].vehicleModelId`, code: 'UNKNOWN' });
-        for (const k of ['dailyRate', 'depositAmount']) if (!Number.isInteger(it[k]) || it[k] <= 0) errs.push({ field: `items[${i}].${k}`, code: 'INVALID_VALUE' }); });
+        for (const k of ['dailyRate', 'depositAmount']) if (!Number.isInteger(it[k]) || it[k] <= 0) errs.push({ field: `items[${i}].${k}`, code: 'INVALID_VALUE' });
+          if (it.hourlyRate !== undefined && (!Number.isInteger(it.hourlyRate) || it.hourlyRate <= 0)) errs.push({ field: `items[${i}].hourlyRate`, code: 'INVALID_VALUE' }); });
       if (!items.length) errs.push({ field: 'items', code: 'REQUIRED' });
       if (errs.length) return invalid(res, errs);
-      for (const it of items) { const x = db.models[it.vehicleModelId]; x.dailyRate = it.dailyRate; x.deposit = it.depositAmount; x.version++; }
+      for (const it of items) { const x = db.models[it.vehicleModelId]; x.dailyRate = it.dailyRate; if (it.hourlyRate !== undefined) x.hourlyRate = it.hourlyRate; x.deposit = it.depositAmount; x.version++; }
       if (m === 'POST') db.priceList = { id: 'BG-' + now().toISOString().slice(0, 10), status: 'CURRENT', effectiveFrom: b.effectiveFrom || now().toISOString().slice(0, 10), version: 1 };
       else db.priceList.version++;
       audit('PriceList', db.priceList.id, '-', null, 'v' + db.priceList.version, u.id);
@@ -744,9 +761,10 @@ async function handle(req, res) {
       const eo = db.orders[b.rentalOrderId]; if (!eo) return problem(res, 404, 'NOT_FOUND', 'Không có đơn');
       if (!canSeeOrder(u, eo)) return problem(res, 403, 'FORBIDDEN', `Đơn ${eo.id} ngoài phạm vi`);
       const nr = new Date(b.returnAt); if (isNaN(nr) || nr <= new Date(eo.returnAt)) return invalid(res, [{ field: 'returnAt', code: isNaN(nr) ? 'INVALID_DATE' : 'BEFORE_CURRENT_RETURN' }]);
-      const extraDays = Math.max(1, Math.ceil((nr - new Date(eo.returnAt)) / 86400e3)); const extensionAmount = eo.priceSnapshot.dailyRate * extraDays;
-      return send(res, 200, { rentalOrderId: eo.id, extension: true, currentReturnAt: eo.returnAt, newReturnAt: nr.toISOString(), extraDays,
-        dailyRate: eo.priceSnapshot.dailyRate, extensionAmount, newRentalAmount: eo.priceSnapshot.rentalAmount + extensionAmount, quotedAt: now().toISOString() });
+      const c = rentalCharge(nr - new Date(eo.returnAt), eo.priceSnapshot); const prior = (eo.extensions || []).reduce((t, x) => t + x.amount, 0);
+      return send(res, 200, { rentalOrderId: eo.id, extension: true, currentReturnAt: eo.returnAt, newReturnAt: nr.toISOString(), extraDays: c.days, extraHours: c.extraHours,
+        dailyRate: eo.priceSnapshot.dailyRate, hourlyRate: eo.priceSnapshot.hourlyRate || defaultHourlyRate(eo.priceSnapshot.dailyRate), extensionAmount: c.amount,
+        newRentalAmount: eo.priceSnapshot.rentalAmount + prior + c.amount, quotedAt: now().toISOString() });
     }
     const x = db.models[b.vehicleModelId]; if (!x) errs.push({ field: 'vehicleModelId', code: b.vehicleModelId ? 'UNKNOWN' : 'REQUIRED' });
     if (!b.pickupBranchId || !db.branches[b.pickupBranchId]) errs.push({ field: 'pickupBranchId', code: b.pickupBranchId ? 'UNKNOWN' : 'REQUIRED' });
@@ -754,9 +772,9 @@ async function handle(req, res) {
     if (isNaN(pa)) errs.push({ field: 'pickupAt', code: 'INVALID_DATE' }); if (isNaN(ra)) errs.push({ field: 'returnAt', code: 'INVALID_DATE' });
     if (!isNaN(pa) && !isNaN(ra) && ra <= pa) errs.push({ field: 'returnAt', code: 'BEFORE_PICKUP' });
     if (errs.length) return invalid(res, errs);
-    const days = Math.max(1, Math.ceil((ra - pa) / 86400e3)); const rentalAmount = x.dailyRate * days;
+    const ps = snapshotFor(x, pa, ra); const rentalAmount = ps.rentalAmount;
     return send(res, 200, { vehicleModelId: x.id, pickupBranchId: b.pickupBranchId, returnBranchId: b.returnBranchId || b.pickupBranchId, pickupAt: pa.toISOString(), returnAt: ra.toISOString(),
-      days, dailyRate: x.dailyRate, rentalAmount, depositAmount: x.deposit, totalAmount: rentalAmount + x.deposit,
+      days: ps.days, extraHours: ps.extraHours, dailyRate: x.dailyRate, hourlyRate: ps.hourlyRate, rentalAmount, depositAmount: x.deposit, totalAmount: rentalAmount + x.deposit,
       priceListId: db.priceList.id, priceListVersion: db.priceList.version, quotedAt: now().toISOString(), holdMinutes: db.policy.P.value });
   }
   if (m === 'GET' && path === '/rental-orders') {
@@ -1120,7 +1138,37 @@ async function handle(req, res) {
     db.terms[t.id] = t; return send(res, 201, termsView(t, true), { ETag: termsEtag(t), Location: `/api/v1/terms-versions/${t.id}` });
   }
 
-  if (m === 'GET' && path === '/refunds') return send(res, 200, db.refunds);
+  const refundView = (x) => ({ id: x.id, rentalOrderId: x.orderId, amount: x.amount, reason: x.reason, channel: x.channel, status: x.status, requestedAt: x.requestedAt || null,
+    processedAt: x.processedAt || null, failureCode: x.failureCode || null, completedAt: x.completedAt || null, completedBy: x.completedBy || null,
+    completedByName: x.completedBy ? (Object.values(USERS).find((y) => y.id === x.completedBy) || {}).name || x.completedBy : null, manualMethod: x.manualMethod || null, reference: x.reference || null });
+  if (m === 'GET' && path === '/refunds') {
+    if (!['ROM', 'GIAM_DOC', 'NVVH'].some((r) => hasRole(u, r))) return problem(res, 403, 'FORBIDDEN', 'Không có quyền xem khoản hoàn');
+    const st = (url.searchParams.get('status') || '').split(',').filter(Boolean); const oid = url.searchParams.get('rentalOrderId');
+    const items = db.refunds.filter((x) => (!st.length || st.includes(x.status)) && (!oid || x.orderId === oid) && (!db.orders[x.orderId] || canSeeOrder(u, db.orders[x.orderId])));
+    return send(res, 200, { items: items.map(refundView), total: items.length });
+  }
+  const rfm = path.match(/^\/refunds\/([^/]+)\/complete$/);
+  if (m === 'POST' && rfm) {                              // hoan thu cong: tien mat tai quay hoac chuyen khoan khi cong thanh toan tu choi
+    const r = db.refunds.find((x) => x.id === rfm[1]); if (!r) return problem(res, 404, 'NOT_FOUND', 'Không có khoản hoàn');
+    const ro = db.orders[r.orderId]; if (ro && !canSeeOrder(u, ro)) return problem(res, 403, 'FORBIDDEN', `Đơn ${ro.id} ngoài phạm vi`);
+    const idem = req.headers['idempotency-key'];
+    if (idem && db.idemOps[`refund:${idem}`]) return send(res, 200, db.idemOps[`refund:${idem}`]);
+    const b = await readBody(req) || {}; const errs = [];
+    if (!['CASH', 'BANK_TRANSFER'].includes(b.method)) errs.push({ field: 'method', code: 'INVALID_VALUE' });
+    if (b.method === 'BANK_TRANSFER' && !(typeof b.reference === 'string' && b.reference.trim())) errs.push({ field: 'reference', code: 'REQUIRED' });
+    if (errs.length) return invalid(res, errs);
+    const allowed = b.method === 'CASH' ? r.channel === 'CASH' && r.status === 'PENDING' && hasRole(u, 'NVVH') : r.status === 'FAILED' && hasRole(u, 'ROM');
+    if (b.method === 'CASH' && !idem) return problem(res, 428, 'PRECONDITION_REQUIRED', 'Thiếu Idempotency-Key');
+    if (!allowed) return problem(res, 409, 'INVALID_TRANSITION', `Khoản hoàn ${r.id} ở ${r.status} (${r.channel}) không hoàn thủ công bằng ${b.method} được`, { currentStatus: r.status });
+    r.status = 'SUCCEEDED'; r.completedBy = u.id; r.completedAt = now().toISOString(); r.manualMethod = b.method; r.reference = (b.reference || '').trim() || null;
+    audit('Refund', r.id, '-', r.channel === 'CASH' ? 'PENDING' : 'FAILED', 'SUCCEEDED', u.id);
+    if (b.method === 'CASH') {
+      const shift = Object.values(db.shifts).filter((s) => (s.staffIds || []).includes(u.id)).pop();
+      db.cashEntries.push({ id: nid('TM'), shiftId: shift ? shift.id : null, userId: u.id, orderId: r.orderId, purpose: 'REFUND', amount: -r.amount, at: now().toISOString() });
+    }
+    if (ro) notify(ro.customerId, `Đã hoàn ${r.amount.toLocaleString('vi-VN')} đ cho đơn ${ro.id}`, `/don/${ro.id}`);
+    const view = refundView(r); if (idem) db.idemOps[`refund:${idem}`] = view; return send(res, 200, view);
+  }
 
   return problem(res, 404, null, 'Khong co duong dan nay');
 }
@@ -1128,7 +1176,7 @@ async function handle(req, res) {
 // ---------------------------------------------------------------- noi dung mo rong
 const H = {
   get db() { return db; }, USERS, BASE, PORT, crypto, now, nid, audit, notify, emit, send, problem, invalid, checkIfMatch, etag, readBody,
-  canSeeOrder, riskOf, orderView, orderViewFor, enqueue, overlaps, findFreeVehicle, suggestions, processBooking, BUFFER_H, audOf, publicUser, userKeyOf,
+  canSeeOrder, rentalCharge, lateCharge, snapshotFor, riskOf, orderView, orderViewFor, enqueue, overlaps, findFreeVehicle, suggestions, processBooking, BUFFER_H, audOf, publicUser, userKeyOf,
   normPhone, passwordErrors, findAccountByIdentifier, rolesOf, hasRole, vnpSecret, policyValue: (k) => db.policy[k].value, schedulers: [], demo: {},
 };
 const dom = require('./domain')(H); H.dom = dom;

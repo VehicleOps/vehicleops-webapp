@@ -122,10 +122,10 @@ module.exports = (H) => {
       if (errs.length) return invalid(res, errs), true;
       if (!['IN_PROGRESS', 'OVERDUE'].includes(o.status)) return problem(res, 409, 'INVALID_TRANSITION', `Không có chuyển trạng thái "return" từ ${o.status}`, { currentStatus: o.status }), true;
       const late = o.status === 'OVERDUE' || now().getTime() > new Date(o.returnAt).getTime();
-      const hours = late ? Math.ceil((now().getTime() - new Date(o.returnAt).getTime()) / 3600e3) : 0;
+      const lc = late ? H.lateCharge(o.returnAt, now(), o.priceSnapshot) : { lateHours: 0, amount: 0 }; const hours = lc.lateHours;
       v.odo = b.odo; v.energyLevel = b.energyLevel; dom.setVehicle(v, 'RETURNED_INSPECTING', 'V05', u.id);
       const wasOverdue = o.status === 'OVERDUE';
-      o.returnedAt = now().toISOString(); o.returnedBy = u.id; o.lateFee = hours > 0 ? hours * Math.round(o.priceSnapshot.dailyRate * dom.LATE_FEE_RATE) : 0;
+      o.returnedAt = now().toISOString(); o.returnedBy = u.id; o.lateFee = lc.amount;
       dom.setOrder(o, 'RETURNED', wasOverdue ? 'R11' : 'R10', u.id);
       if (o.lateFee > 0) dom.addDeduction(o, { reason: `Phí trả xe trễ ${hours} giờ`, amount: o.lateFee, kind: 'LATE_FEE' });
       dom.releaseHolds(o.id);
@@ -151,7 +151,7 @@ module.exports = (H) => {
       if (b.purpose === 'DEPOSIT') {
         if (o.status !== 'CONFIRMED' || !d || d.status !== 'PENDING') return problem(res, 409, 'INVALID_TRANSITION', `Đơn ở ${o.status}, cọc ${d ? d.status : 'chưa có'}: không thu cọc được`, { currentStatus: o.status }), true;
         if (b.amount !== d.amount) return problem(res, 422, 'GUARD_FAILED', 'Số tiền không khớp mức cọc', { errors: [{ code: 'AMOUNT_MISMATCH', target: 'amount', expected: d.amount }] }), true;
-        dom.setDeposit(d, 'HELD', 'D02', u.id); o.holdExpiresAt = null; o.version++;
+        d.paidVia = 'CASH'; dom.setDeposit(d, 'HELD', 'D02', u.id); o.holdExpiresAt = null; o.version++;
         H.notify(o.customerId, `Đã nhận tiền cọc đơn ${o.id} tại quầy`, `/don/${o.id}`);
       } else {
         const rs = dom.payDebt(o, b.amount, u.id);

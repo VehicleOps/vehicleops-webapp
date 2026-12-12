@@ -38,7 +38,7 @@ module.exports = (H) => {
   function opsKpis(branchIds, from, to) {
     const orders = Object.values(db().orders).filter((o) => branchIds.includes(o.pickupBranchId) && new Date(o.createdAt || o.pickupAt).getTime() >= from && new Date(o.createdAt || o.pickupAt).getTime() < to);
     const revenueOrders = orders.filter((o) => ['RETURNED', 'OPERATIONALLY_CLOSED', 'SETTLED', 'IN_PROGRESS', 'OVERDUE'].includes(o.status));
-    const revenue = dom.sum(revenueOrders.map((o) => o.priceSnapshot.rentalAmount + (o.lateFee || 0)));
+    const revenue = dom.sum(revenueOrders.map((o) => o.priceSnapshot.rentalAmount + (o.extensions || []).reduce((t, x) => t + x.amount, 0) + (o.lateFee || 0)));
     const incidents = db().incidents.filter((i) => branchIds.includes(i.branchId) && new Date(i.createdAt).getTime() >= from && new Date(i.createdAt).getTime() < to);
     const vehicles = Object.values(db().vehicles).filter((v) => branchIds.includes(v.branchId));
     const periodMs = Math.max(1, to - from);
@@ -59,10 +59,9 @@ module.exports = (H) => {
   function mkOrder({ customer, vehicleId, status, pickupOffsetH, returnOffsetH, deposit = 'HELD', handover = true, branch = 'CN-Q1' }) {
     const v = db().vehicles[vehicleId]; const m = db().models[v.modelId];
     const pickupAt = iso(now().getTime() + pickupOffsetH * 3600e3); const returnAt = iso(now().getTime() + returnOffsetH * 3600e3);
-    const days = Math.max(1, Math.ceil((new Date(returnAt) - new Date(pickupAt)) / 86400e3));
     const o = { id: nid('DT'), createdAt: iso(now().getTime() - 3 * 86400e3), customerId: customer.id, channel: 'ONLINE', createdBy: customer.id, modelId: m.id, vehicleId: v.id,
       pickupBranchId: branch, returnBranchId: branch, pickupAt, returnAt, version: 1, contractAccepted: true, documentsVerified: true, status,
-      priceSnapshot: { dailyRate: m.dailyRate, days, rentalAmount: m.dailyRate * days, depositAmount: m.deposit }, holdExpiresAt: null };
+      priceSnapshot: H.snapshotFor(m, pickupAt, returnAt), holdExpiresAt: null };
     db().orders[o.id] = o;
     db().holds.push({ vehicleId: v.id, orderId: o.id, from: new Date(pickupAt).getTime(), to: new Date(returnAt).getTime() + H.BUFFER_H * 3600e3, active: !['RETURNED', 'OPERATIONALLY_CLOSED', 'SETTLED'].includes(status) });
     const d = { id: nid('DEP'), orderId: o.id, status: deposit, amount: m.deposit, version: 1 }; d.txnRef = `TXN-${d.id}`; db().deposits[d.id] = d; o.depositId = d.id;
@@ -91,7 +90,7 @@ module.exports = (H) => {
     'pending-approval': () => { const { kh2 } = FIX(); const m = db().models.VIOS; const pa = iso(now().getTime() + 48 * 3600e3);
       const o = { id: nid('DT'), createdAt: now().toISOString(), customerId: kh2.id, channel: 'ONLINE', createdBy: kh2.id, modelId: m.id, vehicleId: null, pickupBranchId: 'CN-Q1', returnBranchId: 'CN-Q1',
         pickupAt: pa, returnAt: iso(now().getTime() + 96 * 3600e3), version: 1, contractAccepted: false, documentsVerified: false, status: 'PENDING_APPROVAL',
-        priceSnapshot: { dailyRate: m.dailyRate, days: 2, rentalAmount: m.dailyRate * 2, depositAmount: m.deposit } };
+        priceSnapshot: H.snapshotFor(m, 0, 2 * 86400e3) };
       db().orders[o.id] = o; audit('RentalOrder', o.id, 'R01', null, 'PENDING_APPROVAL', 'SYSTEM'); dom.notifyRom(`Đơn ${o.id} chờ duyệt`, '/hop-thu-quyet-dinh'); return { rentalOrderId: o.id }; },
     'in-progress': () => { const { kh1 } = FIX(); const v = freeVehicle(['XE-01']); resetVehicle(v.id, 'IN_USE');
       const o = mkOrder({ customer: kh1, vehicleId: v.id, status: 'IN_PROGRESS', pickupOffsetH: -20, returnOffsetH: 28 }); return { rentalOrderId: o.id, vehicleId: v.id }; },
@@ -113,6 +112,10 @@ module.exports = (H) => {
     settled: () => { const { kh1 } = FIX(); const v = freeVehicle(['XE-01', 'XE-02']);
       const o = mkOrder({ customer: kh1, vehicleId: v.id, status: 'SETTLED', pickupOffsetH: -200, returnOffsetH: -150, deposit: 'REFUNDED' }); o.returnedAt = iso(now().getTime() - 150 * 3600e3); o.settledAt = o.returnedAt;
       const d = dom.dep(o); d.refundAmount = d.amount; d.deductedAmount = 0; return { rentalOrderId: o.id }; },
+    'refund-failed': () => { const r = H.demo.settled(); const o = db().orders[r.rentalOrderId]; const d = dom.dep(o); d.paidVia = 'VNPAY';
+      const rf = dom.requestRefund(o, d, d.amount, 'DEPOSIT_SETTLEMENT'); rf.simulateGatewayFailure = true; dom.schedule(); return { rentalOrderId: o.id, refundId: rf.id, refundStatus: rf.status }; },
+    'refund-cash': () => { const r = H.demo.settled(); const o = db().orders[r.rentalOrderId]; o.channel = 'COUNTER'; const d = dom.dep(o); d.paidVia = 'CASH';
+      const rf = dom.requestRefund(o, d, d.amount, 'DEPOSIT_SETTLEMENT'); return { rentalOrderId: o.id, refundId: rf.id, refundStatus: rf.status }; },
     history: () => { const out = []; for (let k = 0; k < 4; k++) out.push(H.demo.settled().rentalOrderId); return { rentalOrderIds: out }; },
     'maintenance-flag': () => { const v = db().vehicles['XE-04']; let mo = null; for (let k = 0; k < db().policy.L.value; k++) mo = dom.createMaintenance({ vehicle: v, reason: 'Kiểm tra định kỳ (kịch bản)', source: 'SCHEDULED', createdBy: 'ROM-1' });
       mo.consecutive = db().policy.L.value; mo.needsRomAttention = true;                       // các lệnh tạo trong cùng một mili giây nên đặt thẳng

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
-import { describeProblem, formatDateTime, formatMoney } from '@vehicleops/domain';
+import { describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, SkeletonList } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { Quote, VehicleModel } from '../api/types';
@@ -132,8 +132,8 @@ export function BookPage() {
         <section className="card stack" aria-label="Báo giá">
           <h2 className="text-title" style={{ margin: 0 }}>Báo giá</h2>
           <dl className="kv">
-            <dt>Đơn giá</dt><dd>{formatMoney(quote.dailyRate)} / ngày</dd>
-            <dt>Số ngày</dt><dd>{quote.days}</dd>
+            <dt>Đơn giá</dt><dd>{formatRates(quote.dailyRate, quote.hourlyRate)}</dd>
+            <dt>Thời gian tính tiền</dt><dd>{formatRentalDuration(quote.days, quote.extraHours)}</dd>
             <dt className="text-body-strong">Tiền thuê</dt><dd className="text-body-strong">{formatMoney(quote.rentalAmount)}</dd>
           </dl>
           <div className="deposit-box">

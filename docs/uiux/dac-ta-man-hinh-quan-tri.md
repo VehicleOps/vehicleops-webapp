@@ -139,7 +139,7 @@ Quy ước riêng: bộ chọn chi nhánh trên thanh bên lọc mọi danh sác
 
 #### QT-15 Chi tiết đơn thuê (Quản trị)
 
-Tương tự TN-04 ở chế độ chỉ đọc, thêm dòng thời gian và tiền. `[REPORT]` UC-30. Dữ liệu `GET /rental-orders/{id}`, `/timeline`. `[FIGMA]` QT-15.
+Tương tự TN-04 ở chế độ chỉ đọc, thêm dòng thời gian và tiền. `[REPORT]` UC-30. Dữ liệu `GET /rental-orders/{id}`, `/timeline`, `GET /refunds?rentalOrderId=`. `[FIGMA]` QT-15. Khối "Hoàn tiền" liệt kê khoản hoàn của đơn; khi có khoản cổng thanh toán từ chối thì hiện banner attention và nút "Ghi nhận đã chuyển khoản" mở `dialog` danger có ô bắt buộc "Mã chứng từ chuyển khoản", gửi `POST /refunds/{id}/complete` với `{ method: BANK_TRANSFER, reference }`. ROM nhận thông báo dẫn tới trang này khi cổng từ chối hoàn tiền (FR-25). `[PROPOSED]` chưa có khung Figma.
 
 #### QT-16 Vi phạm giao thông
 

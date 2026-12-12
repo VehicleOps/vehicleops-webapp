@@ -6,8 +6,22 @@ import {
   formatMoney,
   formatMoneyShort,
   formatRelative,
+  formatRates,
+  formatRentalDuration,
   statusPresentation,
 } from './index';
+
+describe('formatRentalDuration', () => {
+  it('ghép ngày và giờ lẻ', () => {
+    expect(formatRentalDuration(2, 0)).toBe('2 ngày');
+    expect(formatRentalDuration(1, 4)).toBe('1 ngày 4 giờ');
+    expect(formatRentalDuration(0, 3)).toBe('3 giờ');
+  });
+  it('đơn giá kèm giá giờ khi có', () => {
+    expect(formatRates(150000)).toBe('150.000 đ / ngày');
+    expect(formatRates(150000, 30000)).toBe('150.000 đ / ngày · 30.000 đ / giờ');
+  });
+});
 
 describe('formatMoney', () => {
   it('dùng dấu chấm phân cách nghìn và hậu tố đ', () => {

@@ -37,6 +37,8 @@ export interface ApiResponse<T> {
   retryAfterSeconds: number | null;
 }
 
+export const REFRESH_LOCK = 'vehicleops-refresh';
+
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
@@ -52,8 +54,15 @@ export function createApiClient(options: ApiClientOptions) {
   // Các yêu cầu đồng thời nhận 401 chờ chung một lần refresh (Mục 11.1).
   let refreshing: Promise<string | null> | null = null;
 
+  // D-22: máy chủ thu hồi cả họ phiên khi refresh token đã thay bị dùng lại, nên các tab cùng origin
+  // (dùng chung cookie) phải refresh lần lượt; tab đến sau gửi cookie mới mà tab trước vừa nhận.
+  async function refreshAcrossTabs(): Promise<string | null> {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    return locks ? await locks.request(REFRESH_LOCK, () => options.refresh()) : options.refresh();
+  }
+
   function refreshOnce(): Promise<string | null> {
-    refreshing ??= options.refresh().finally(() => {
+    refreshing ??= refreshAcrossTabs().finally(() => {
       refreshing = null;
     });
     return refreshing;
@@ -140,7 +149,7 @@ export function createApiClient(options: ApiClientOptions) {
       startEventStream({
         url: buildUrl(path, undefined),
         getToken: options.getAccessToken,
-        refresh: options.refresh,
+        refresh: refreshOnce,
         ...(options.fetchImpl && { fetchImpl: options.fetchImpl }),
         ...handlers,
       }),

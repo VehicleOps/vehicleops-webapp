@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
-import { describeProblem, formatDateTime, formatMoney, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
+import { describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
 import { Banner, Button, NotFoundPage, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { CreatedPayment, Incident, ListResponse, Payment, TimelineItem } from '../api/types';
@@ -117,9 +117,10 @@ export function OrderDetailPage() {
       <section className="card stack" aria-label="Thanh toán và cọc">
         <h2 className="text-title" style={{ margin: 0 }}>Thanh toán và cọc</h2>
         <dl className="kv">
-          <dt>Đơn giá</dt><dd>{formatMoney(order.priceSnapshot.dailyRate)} / ngày</dd>
-          <dt>Số ngày</dt><dd>{order.priceSnapshot.days}</dd>
+          <dt>Đơn giá</dt><dd>{formatRates(order.priceSnapshot.dailyRate, order.priceSnapshot.hourlyRate)}</dd>
+          <dt>Thời gian tính tiền</dt><dd>{formatRentalDuration(order.priceSnapshot.days, order.priceSnapshot.extraHours)}</dd>
           <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
+          {order.extensionAmount ? (<><dt>Phí gia hạn</dt><dd>{formatMoney(order.extensionAmount)}</dd></>) : null}
           {order.lateFee > 0 ? (<><dt>Phí trả trễ</dt><dd>{formatMoney(order.lateFee)}</dd></>) : null}
           {deposit && depositStatus ? (
             <>

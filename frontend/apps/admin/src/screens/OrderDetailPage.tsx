@@ -1,11 +1,12 @@
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Button, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
 import { useBranches } from '../lib';
 import type { OrderRow, TimelineItem, ListResponse } from '../types';
+import { RefundSection } from './RefundSection';
 
 /** QT-15 Chi tiết đơn thuê: chỉ đọc, kèm tiền và dòng thời gian. Đổi xe, hủy mở ở QT-14. */
 export function OrderDetailPage() {
@@ -52,7 +53,7 @@ export function OrderDetailPage() {
         <h2 className="text-h2" style={{ margin: 0 }}>Tiền và cọc</h2>
         <dl className="kv">
           <dt>Giá thuê mỗi ngày</dt><dd>{formatMoney(o.priceSnapshot.dailyRate)}</dd>
-          <dt>Tiền thuê ({o.priceSnapshot.days} ngày)</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd>
+          <dt>Tiền thuê ({formatRentalDuration(o.priceSnapshot.days, o.priceSnapshot.extraHours)})</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd>
           <dt>Tiền cọc</dt><dd>{formatMoney(o.priceSnapshot.depositAmount)}</dd>
           {o.lateFee ? <><dt>Phí trả xe trễ</dt><dd>{formatMoney(o.lateFee)}</dd></> : null}
           {o.deposit && dep ? (
@@ -66,6 +67,7 @@ export function OrderDetailPage() {
           ) : null}
         </dl>
       </section>
+      <RefundSection orderId={id} />
       <section className="card stack" aria-label="Dòng thời gian">
         <h2 className="text-h2" style={{ margin: 0 }}>Dòng thời gian</h2>
         {timeline.isPending ? <SkeletonList rows={3} /> : timeline.isError ? <ErrorBanner error={timeline.error} onRetry={() => void timeline.refetch()} /> : (

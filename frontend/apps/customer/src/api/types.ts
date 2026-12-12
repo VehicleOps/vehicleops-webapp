@@ -79,7 +79,9 @@ export interface Quote {
   pickupAt: string;
   returnAt: string;
   days: number;
+  extraHours?: number;
   dailyRate: number;
+  hourlyRate?: number;
   rentalAmount: number;
   depositAmount: number;
   totalAmount: number;
@@ -125,9 +127,10 @@ export interface Order {
   handoverInspectionId: string | null;
   returnInspectionId: string | null;
   lateFee: number;
+  extensionAmount?: number;
   reviewed: boolean;
   cancelReason: string | null;
-  priceSnapshot: { dailyRate: number; days: number; rentalAmount: number; depositAmount: number };
+  priceSnapshot: { dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
   deposit: DepositView | null;
   vehicle: { plate?: string; modelName?: string } | null;
   allowedActions: string[];
@@ -181,7 +184,9 @@ export interface ExtensionQuote {
   currentReturnAt: string;
   newReturnAt: string;
   extraDays: number;
+  extraHours?: number;
   dailyRate: number;
+  hourlyRate?: number;
   extensionAmount: number;
   newRentalAmount: number;
 }

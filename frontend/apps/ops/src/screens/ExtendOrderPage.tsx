@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { newIdempotencyKey } from '@vehicleops/api-client';
-import { formatDateTime, formatMoney, guardMessage } from '@vehicleops/domain';
+import { formatDateTime, formatMoney, formatRates, formatRentalDuration, guardMessage } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, SkeletonList, TextInput } from '@vehicleops/ui';
 import { ApiError } from '@vehicleops/api-client';
@@ -10,7 +10,7 @@ import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { toApiIso, useOnlineNow, useReservationOutcome } from '../lib';
 import { useOrder } from '../queries';
 
-interface ExtensionQuote { extraDays: number; dailyRate: number; extensionAmount: number }
+interface ExtensionQuote { extraDays: number; extraHours?: number; dailyRate: number; hourlyRate?: number; extensionAmount: number }
 
 function Outcome({ requestId, orderId, onRetry }: { requestId: string; orderId: string; onRetry: () => void }) {
   const { query, done, exhausted } = useReservationOutcome(requestId);
@@ -69,7 +69,7 @@ export function ExtendOrderPage() {
       {quote.isSuccess && !invalid ? (
         <section className="card stack" aria-label="Báo giá gia hạn">
           <h2 className="text-title" style={{ margin: 0 }}>Phần gia hạn</h2>
-          <dl className="kv"><dt>Số ngày thêm</dt><dd>{quote.data.extraDays}</dd><dt>Đơn giá</dt><dd>{formatMoney(quote.data.dailyRate)} / ngày</dd><dt>Phí gia hạn</dt><dd><strong>{formatMoney(quote.data.extensionAmount)}</strong></dd></dl>
+          <dl className="kv"><dt>Thời gian thêm</dt><dd>{formatRentalDuration(quote.data.extraDays, quote.data.extraHours)}</dd><dt>Đơn giá</dt><dd>{formatRates(quote.data.dailyRate, quote.data.hourlyRate)}</dd><dt>Phí gia hạn</dt><dd><strong>{formatMoney(quote.data.extensionAmount)}</strong></dd></dl>
         </section>
       ) : null}
       <BottomActionBar>

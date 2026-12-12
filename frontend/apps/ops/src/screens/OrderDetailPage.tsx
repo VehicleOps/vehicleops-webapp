@@ -9,6 +9,7 @@ import { StaleNotice } from '../StaleNotice';
 import { useNow, useOnlineNow } from '../lib';
 import { OrderSummary } from '../orderUi';
 import { useOrder } from '../queries';
+import { RefundPanel } from './RefundPanel';
 
 /** TN-04 Chi tiết đơn thuê: a đã xác nhận, b quá hạn, c đang thuê, d vừa được cập nhật (412), e khách không đến. */
 export function OrderDetailPage() {
@@ -44,6 +45,7 @@ export function OrderDetailPage() {
       {order.status === 'OVERDUE' ? <Banner tone="attention">Quá hạn trả xe, trễ khoảng {lateHours} giờ so với {formatDateTime(order.returnAt)}.</Banner> : null}
       {order.status === 'NO_SHOW' ? <Banner tone="info">Khách không đến nhận xe trong thời gian chờ. Đơn chỉ xem.</Banner> : null}
       <OrderSummary order={order} showRisk />
+      <RefundPanel orderId={id} />
       <p style={{ margin: 0 }}><Link to={`/don/${id}/dong-thoi-gian`} className="link">Dòng thời gian</Link></p>
 
       {order.status === 'CONFIRMED' ? (

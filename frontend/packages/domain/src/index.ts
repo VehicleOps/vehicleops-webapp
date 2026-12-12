@@ -6,3 +6,4 @@ export * from './vehicle';
 export * from './incident';
 export * from './inbox';
 export * from './inspection';
+export * from './refund';

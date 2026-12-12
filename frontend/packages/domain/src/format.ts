@@ -17,6 +17,19 @@ export function formatMoneyShort(amount: number): string {
   return `${shortFormat.format(amount / 1_000)} k VNĐ`;
 }
 
+/** Thời gian tính tiền theo API: `2 ngày 4 giờ`, `3 giờ`, `1 ngày`. */
+export function formatRentalDuration(days: number, extraHours = 0): string {
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} ngày`);
+  if (extraHours > 0) parts.push(`${extraHours} giờ`);
+  return parts.length ? parts.join(' ') : '0 giờ';
+}
+
+/** Đơn giá thuê: `150.000 đ / ngày`, kèm giá giờ khi API trả. */
+export function formatRates(dailyRate: number, hourlyRate?: number): string {
+  return hourlyRate ? `${formatMoney(dailyRate)} / ngày · ${formatMoney(hourlyRate)} / giờ` : `${formatMoney(dailyRate)} / ngày`;
+}
+
 const partsFormat = new Intl.DateTimeFormat('vi-VN', {
   timeZone: TIME_ZONE,
   hour: '2-digit',

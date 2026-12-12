@@ -24,9 +24,9 @@ module.exports = (H) => {
       const maxMs = Math.min(...conflicts.map((h) => h.from)) - H.BUFFER_H * 3600e3;
       return reject('SCHEDULE_CONFLICT', { maxReturnAt: maxMs > new Date(o.returnAt).getTime() ? new Date(maxMs).toISOString() : null });
     }
-    const extraDays = Math.max(1, Math.ceil((newReturnAt - new Date(o.returnAt)) / 86400e3));
-    const amount = o.priceSnapshot.dailyRate * extraDays;
-    o.priceSnapshot.rentalAmount += amount; o.returnAt = newReturnAt.toISOString(); o.extensionCount = (o.extensionCount || 0) + 1;
+    const amount = H.rentalCharge(newReturnAt - new Date(o.returnAt), o.priceSnapshot).amount;
+    (o.extensions = o.extensions || []).push({ id: H.nid('GH'), oldReturnAt: o.returnAt, newReturnAt: newReturnAt.toISOString(), amount, createdAt: H.now().toISOString() });
+    o.returnAt = newReturnAt.toISOString(); o.extensionCount = (o.extensionCount || 0) + 1;
     if (own) own.to = to;
     o.version++; audit('RentalOrder', o.id, 'R08', 'IN_PROGRESS', 'IN_PROGRESS', rec.actor.id);
     notify(o.customerId, `Đơn ${o.id} được gia hạn đến ${o.returnAt}`, `/don/${o.id}`);
@@ -72,7 +72,7 @@ module.exports = (H) => {
       const d = dom.dep(o);
       return send(res, 200, { rentalOrderId: o.id, deposit: d ? H.orderView(o).deposit : null,
         deductions: db().deductions.filter((x) => x.orderId === o.id).map((x) => ({ id: x.id, kind: x.kind, incidentId: x.incidentId, reason: x.reason, amount: x.amount, status: x.status, createdAt: x.createdAt })),
-        refunds: db().refunds.filter((x) => x.orderId === o.id).map((x) => ({ id: x.id, amount: x.amount, reason: x.reason, status: x.status })),
+        refunds: db().refunds.filter((x) => x.orderId === o.id).map((x) => ({ id: x.id, amount: x.amount, reason: x.reason, channel: x.channel, status: x.status })),
         lateFee: o.lateFee || 0 }, d ? { ETag: etag(d) } : {}), true;
     }
 

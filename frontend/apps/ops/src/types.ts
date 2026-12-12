@@ -49,7 +49,7 @@ export interface Order {
   returnedAt: string | null;
   contractAccepted: boolean;
   lateFee: number;
-  priceSnapshot: { dailyRate: number; days: number; rentalAmount: number; depositAmount: number };
+  priceSnapshot: { dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
   deposit: Deposit | null;
   allowedActions: string[];
 }
@@ -91,3 +91,8 @@ export interface ShiftHandover extends Handover {
 }
 
 export interface AssignableUser { id: string; staffCode: string; name: string }
+
+export interface Refund {
+  id: string; rentalOrderId: string; amount: number; reason: string; channel: 'VNPAY' | 'CASH'; status: 'PENDING' | 'SUCCEEDED' | 'FAILED';
+  requestedAt: string | null; processedAt: string | null; completedAt: string | null; completedByName: string | null; manualMethod: 'CASH' | 'BANK_TRANSFER' | null; reference: string | null;
+}

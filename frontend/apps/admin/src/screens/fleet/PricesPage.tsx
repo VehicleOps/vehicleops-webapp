@@ -38,6 +38,7 @@ export function PricesPage() {
           columns={[
             { key: 'm', header: 'Mẫu xe', render: (i) => nameOf(i.vehicleModelId) },
             { key: 'r', header: 'Giá một ngày', render: (i) => formatMoney(i.dailyRate) },
+            { key: 'h', header: 'Giá một giờ', render: (i) => (i.hourlyRate ? formatMoney(i.hourlyRate) : '') },
             { key: 'd', header: 'Mức cọc', render: (i) => formatMoney(i.depositAmount) },
           ]} />
       ) : null}
@@ -48,7 +49,7 @@ export function PricesPage() {
             {(lists.data ?? []).map((l) => (
               <section key={l.id} className="card stack" aria-label={`Bảng giá ${l.id}`}>
                 <div className="row row--between"><span className="text-body-strong">Hiệu lực từ {formatDate(l.effectiveFrom)}</span>{l === current ? <StatusBadge tone="good" label="Hiện hành" /> : <StatusBadge tone="neutral" label="Đã thay" />}</div>
-                <ul className="plain-list">{l.items.map((i) => <li key={i.vehicleModelId}>{nameOf(i.vehicleModelId)}: {formatMoney(i.dailyRate)} một ngày, cọc {formatMoney(i.depositAmount)}</li>)}</ul>
+                <ul className="plain-list">{l.items.map((i) => <li key={i.vehicleModelId}>{nameOf(i.vehicleModelId)}: {formatMoney(i.dailyRate)} một ngày{i.hourlyRate ? `, ${formatMoney(i.hourlyRate)} một giờ` : ''}, cọc {formatMoney(i.depositAmount)}</li>)}</ul>
               </section>
             ))}
           </div>
@@ -61,15 +62,15 @@ export function PricesPage() {
 function NewPriceDrawer({ current, nameOf, onClose }: { current: PriceList; nameOf: (id: string) => string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [effectiveFrom, setEffectiveFrom] = useState(today());
-  const [rows, setRows] = useState(() => current.items.map((i) => ({ id: i.vehicleModelId, rate: String(i.dailyRate), deposit: String(i.depositAmount) })));
+  const [rows, setRows] = useState(() => current.items.map((i) => ({ id: i.vehicleModelId, rate: String(i.dailyRate), hourly: String(i.hourlyRate ?? ''), deposit: String(i.depositAmount) })));
   const past = effectiveFrom !== '' && effectiveFrom < today();
   const save = useMutation({
-    mutationFn: () => internalApi.post('/price-lists', { body: { effectiveFrom, items: rows.map((r) => ({ vehicleModelId: r.id, dailyRate: Number(r.rate), depositAmount: Number(r.deposit) })) } }),
+    mutationFn: () => internalApi.post('/price-lists', { body: { effectiveFrom, items: rows.map((r) => ({ vehicleModelId: r.id, dailyRate: Number(r.rate), ...(r.hourly !== '' ? { hourlyRate: Number(r.hourly) } : {}), depositAmount: Number(r.deposit) })) } }),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['price-lists'] }); await queryClient.invalidateQueries({ queryKey: ['vehicle-models'] }); onClose(); },
   });
   const errors = fieldErrorsOf(save.error);
-  const set = (id: string, k: 'rate' | 'deposit', v: string) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: v } : r)));
-  const valid = effectiveFrom !== '' && !past && rows.every((r) => Number(r.rate) > 0 && Number(r.deposit) > 0);
+  const set = (id: string, k: 'rate' | 'hourly' | 'deposit', v: string) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: v } : r)));
+  const valid = effectiveFrom !== '' && !past && rows.every((r) => Number(r.rate) > 0 && Number(r.deposit) > 0 && (r.hourly === '' || Number(r.hourly) > 0));
   return (
     <Drawer title="Đặt giá mới" onClose={onClose} footer={<>
       <Button kind="secondary" onClick={onClose}>Hủy</Button>
@@ -82,6 +83,7 @@ function NewPriceDrawer({ current, nameOf, onClose }: { current: PriceList; name
           <fieldset key={r.id} className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="text-body-strong">{nameOf(r.id)}</legend>
             <TextInput label={`Giá một ngày, ${nameOf(r.id)} (đ)`} type="number" min={1} value={r.rate} onChange={(e) => set(r.id, 'rate', e.target.value)} />
+            <TextInput label={`Giá một giờ, ${nameOf(r.id)} (đ)`} type="number" min={1} value={r.hourly} onChange={(e) => set(r.id, 'hourly', e.target.value)} hint="Áp dụng cho phần lẻ không quá ngưỡng tính thêm một ngày" />
             <TextInput label={`Mức cọc, ${nameOf(r.id)} (đ)`} type="number" min={1} value={r.deposit} onChange={(e) => set(r.id, 'deposit', e.target.value)} />
           </fieldset>
         ))}

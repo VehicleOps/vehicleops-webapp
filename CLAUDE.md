@@ -32,7 +32,7 @@ Mọi khẳng định quan trọng đều gắn nhãn nguồn:
 | Nguồn | Vị trí | Tình trạng |
 |---|---|---|
 | Báo cáo | `main.tex`, `chapters/00_*.tex` đến `11_phuluc.tex`; bản PDF `main.pdf` | Đã cập nhật theo góp ý UI/UX và đã thống nhất với API và Figma ngày 02/12/2026 (vai trò Giám đốc, năm phân hệ, năm ứng dụng giao diện, thang mức độ và ưu tiên mới, thời hạn xác minh sự cố, các endpoint phục vụ giao diện). Danh sách thống nhất ở Mục 19.1. |
-| Đặc tả API | Mục Thiết kế API ở `chapters/05_phantichthietke.tex`; Phụ lục API ở `chapters/11_phuluc.tex` (109 dòng, khoảng 140 cặp phương thức và đường dẫn); bản tách `thiet-ke-chung/api/api_section.tex` | `api_section.tex` là bản sao của mục Thiết kế API trong chương 5, được tạo lại ngày 02/12/2026. Khi sửa API, sửa chương 5 và phụ lục trước rồi sao lại. |
+| Đặc tả API | Mục Thiết kế API ở `chapters/05_phantichthietke.tex`; Phụ lục API ở `chapters/11_phuluc.tex` (111 dòng, khoảng 140 cặp phương thức và đường dẫn); bản tách `thiet-ke-chung/api/api_section.tex` | `api_section.tex` là bản sao của mục Thiết kế API trong chương 5, được tạo lại ngày 02/12/2026. Khi sửa API, sửa chương 5 và phụ lục trước rồi sao lại. |
 | Figma | https://www.figma.com/design/07HYDPnnz8G8OJN0ILGRdA/UI_UX | 12 page: Design system, Bìa, và 10 page prototype (5 phân hệ × 2 thiết bị). Bản máy tính có 251 màn và 129 flow. Đã truy cập đầy đủ qua Figma MCP. |
 | Đặc tả màn cũ | `thiet-ke-chung/dac-ta-man-hinh-figma.md` | Viết trước khi có Figma và trước khi tách vai trò Giám đốc (25/11/2026); đầu tệp đã ghi chú là bản cũ. Chỉ dùng để hiểu ý đồ màn. |
 | Sitemap | `thiet-ke-chung/sitemap/sitemap.drawio`, `images/sitemap/SM-0` đến `SM-5`; mã sinh ở `thiet-ke-chung/wireframes/src/sitemap.py` | Đã cập nhật năm phân hệ. |
@@ -121,7 +121,7 @@ Mọi con số dưới đây trên prototype chỉ là giá trị minh họa. Fr
 |---|---|---|---|---|
 | Khách hàng | (không hiển thị vai trò) | Khách hàng | Chỉ dữ liệu của chính mình | Tìm và đặt xe theo mẫu xe, xác nhận hợp đồng, đặt cọc trực tuyến, gia hạn, hủy, gửi sự cố, khiếu nại, đánh giá, quản lý tài khoản và sự đồng ý dữ liệu cá nhân. |
 | NVVH (Nhân viên vận hành) | "Nhân viên vận hành" | Tác nghiệp | Chỉ chi nhánh được gán | Tạo đơn hộ, kiểm tra trước giao xe, giấy tờ, biên bản kiểm tra, giao và nhận xe, thu tiền tại quầy, vệ sinh và kiểm tra sẵn sàng, ghi nhận và xác minh sự cố, lệnh bảo dưỡng, bàn giao và tiếp nhận ca. |
-| ROM (Rental Operations Manager) | "Quản lý vận hành"; với chi nhánh: "Quản lý chi nhánh" | Quản trị | Các chi nhánh được gán (thường toàn bộ) | Hộp thư quyết định: duyệt đơn chờ duyệt, xét duyệt đề xuất RP-01, khiếu nại, cờ bảo dưỡng, biên bản bị phản đối, công nợ quá hạn; xử lý vi phạm giao thông, chênh lệch và quá hạn bàn giao ca; quản lý đội xe, mẫu xe, bảng giá; phân công; báo cáo. |
+| ROM (Rental Operations Manager) | "Quản lý vận hành"; với chi nhánh: "Quản lý chi nhánh" | Quản trị | Các chi nhánh mình phụ trách (mỗi chi nhánh đang hoạt động có đúng một ROM, C-75); doanh nghiệp chỉ có một ROM thì là toàn bộ | Hộp thư quyết định: duyệt đơn chờ duyệt, xét duyệt đề xuất RP-01, khiếu nại, cờ bảo dưỡng, biên bản bị phản đối, công nợ quá hạn; xử lý vi phạm giao thông, chênh lệch và quá hạn bàn giao ca; quản lý đội xe, mẫu xe, bảng giá; phân công; báo cáo. |
 | Giám đốc | "Giám đốc" | Quản trị chính sách | Toàn bộ chi nhánh | **Vai trò duy nhất được thay đổi chính sách**: tham số chính sách, tham số AI, phát hành văn bản điều khoản; xem báo cáo vận hành. |
 | IT Admin | "Quản trị hệ thống" | Quản trị hệ thống | Toàn bộ chi nhánh | Tài khoản (kèm mã nhân viên), vai trò, chi nhánh (kèm ROM phụ trách), hỗ trợ truy cập, kết nối dịch vụ bên ngoài (VNPay, email, LLM), nhật ký thay đổi. Không quyết định nghiệp vụ, không đổi chính sách. |
 
@@ -681,6 +681,7 @@ Khi mất mạng, nút của thao tác cần mạng bị tắt kèm lý do "Cầ
 | QT-18, QT-19, GD-05 | `/reports/operations` (`compareTo`), `/reports/service-reviews` | — |
 | QT-20, QT-21 | `/vehicle-models`, `/price-lists` | `/vehicle-models`, `/price-lists` |
 | QT-22 | `/deposits`, `/deposits/{id}` (có `reminders`) | `/deposits/{id}/reminders`, `/deposits/{id}/write-off` |
+| TN-04, TN-08, QT-15 (khối Hoàn tiền) | `/refunds?rentalOrderId=` | `/refunds/{id}/complete` (`CASH` kèm `Idempotency-Key` ở Tác nghiệp; `BANK_TRANSFER` kèm `reference` ở Quản trị) |
 | GD-01, GD-02 | `/policy-parameters` | `PUT /policy-parameters/{key}` |
 | GD-03 | `/terms-versions`, `/terms-versions/{id}` | `/terms-versions`, `PUT /{id}` (sửa nháp), `/{id}/publish` |
 | GD-04 | `/audit-events` (lọc thay đổi tham số và văn bản điều khoản) | — |
