@@ -10,7 +10,7 @@ module.exports = (H) => {
   const paged = (res, list, url, map = (x) => x) => { const { n, size } = page(url); return send(res, 200, { items: list.slice((n - 1) * size, n * size).map(map), meta: { total: list.length, page: n, pageSize: size } }); };
   const customerById = (id) => Object.values(H.USERS).find((x) => x.id === id && x.role === 'CUSTOMER');
   const vehicleView = (v) => ({ id: v.id, modelId: v.modelId, modelName: db().models[v.modelId].name, branchId: v.branchId, plate: v.plate, status: v.status,
-    odo: v.odo, energyLevel: v.energyLevel, docsExpireAt: v.docsExpireAt, documents: v.documents, maintenanceDue: dom.maintenanceDue(v).due, maintenanceDeferredUntil: v.maintenanceDeferredUntil || null, version: v.version });
+    odo: v.odo, energyLevel: v.energyLevel, docsExpireAt: v.docsExpireAt, documents: v.documents, maintenanceDue: dom.maintenanceDue(v).due, version: v.version });
   const orderRef = (o) => ({ id: o.id, status: o.status, etag: etag(o) });
   const inBranch = (u, branchId) => u.role === 'ROM' || (u.branches || []).includes(branchId);
   const ensure = (res, cond, status, code, detail, extra) => (cond ? false : (problem(res, status, code, detail, extra), true));
@@ -482,7 +482,7 @@ module.exports = (H) => {
     }
 
     // ================================================================ lenh bao duong cho NVVH
-    const moOut = (mo) => ({ ...mo, ...vehicleRef(mo.vehicleId), createdByName: actorName(mo.createdBy),
+    const moOut = (mo) => ({ ...mo, ...vehicleRef(mo.vehicleId), vehicleStatus: db().vehicles[mo.vehicleId]?.status, createdByName: actorName(mo.createdBy),
       ...(mo.romDecision && { romDecision: { ...mo.romDecision, byName: (dom.userById(mo.romDecision.by) || {}).name || null } }) });
     if (m === 'GET' && path === '/maintenance-orders') {
       if (!['NVVH', 'ROM'].includes(u.role)) return problem(res, 403, 'FORBIDDEN', 'Chỉ NVVH và ROM xem lệnh bảo dưỡng'), true;
@@ -500,20 +500,47 @@ module.exports = (H) => {
       if (u.role !== 'NVVH') return problem(res, 403, 'FORBIDDEN', 'Chỉ NVVH thực hiện lệnh này'), true;
       if (checkIfMatch(req, res, mo, () => mo)) return true;
       const b = await body(); const wrong = (need) => problem(res, 409, 'INVALID_TRANSITION', `Không có chuyển trạng thái "${act}" từ ${mo.status}`, { currentStatus: mo.status, requiredStatus: need });
+      const activate = () => {
+        if (mo.needsRomAttention) {
+          problem(res, 422, 'GUARD_FAILED', 'Chờ quản lý quyết định tiếp tục sửa', { errors: [{ code: 'CONSECUTIVE_DECISION_REQUIRED', target: 'maintenanceOrder' }] });
+          return false;
+        }
+        if (mo.status !== 'OPEN') return true;
+        if (!['AVAILABLE', 'MAINTENANCE'].includes(v.status)) {
+          problem(res, 409, 'INVALID_TRANSITION', 'Xe chưa thể bảo dưỡng');
+          return false;
+        }
+        const start = now().getTime();
+        if (Date.parse(mo.scheduledStartAt) > start) {
+          if (db().holds.some((h) => h.active && h.vehicleId === v.id && h.maintenanceOrderId !== mo.id && h.from < start + 86400e3 && h.to > start)) {
+            problem(res, 409, 'SCHEDULE_CONFLICT', 'Xe có lịch khác');
+            return false;
+          }
+          dom.releaseMaintenance(mo);
+          dom.holdMaintenance(mo, start);
+        }
+        if (v.status === 'AVAILABLE') dom.setVehicle(v, 'MAINTENANCE', 'V11', u.id);
+        return true;
+      };
       if (act === 'start') {                                              // M02
         if (mo.status !== 'OPEN') return wrong('OPEN'), true;
         if (mo.assigneeId !== u.id) return problem(res, 422, 'GUARD_FAILED', 'ROM chưa phân công lệnh cho nhân viên này', { errors: [{ code: 'NOT_ASSIGNED', target: 'maintenanceOrder' }] }), true;
+        if (!activate()) return true;
         mo.status = 'IN_PROGRESS'; mo.startedAt = now().toISOString(); mo.version++; audit('MaintenanceOrder', mo.id, 'M02', 'OPEN', 'IN_PROGRESS', u.id);
         return send(res, 200, mo, { ETag: etag(mo) }), true;
       }
       if (act === 'send-to-garage') {                                     // M03, M04
         if (!['OPEN', 'IN_PROGRESS'].includes(mo.status)) return wrong('OPEN hoặc IN_PROGRESS'), true;
         const errs = [];
-        if (!b.garageName) errs.push({ field: 'garageName', code: 'REQUIRED' });
+        for (const field of ['garageName', 'garageContact']) {
+          if (typeof b[field] !== 'string' || !b[field].trim()) errs.push({ field, code: 'REQUIRED' });
+          else if (b[field].length > 150) errs.push({ field, code: 'TOO_LONG' });
+        }
         if (!Array.isArray(b.handoverPhotoFileIds) || !b.handoverPhotoFileIds.length) errs.push({ field: 'handoverPhotoFileIds', code: 'REQUIRED' });
-        if (errs.length) return problem(res, 422, 'GUARD_FAILED', 'Giao xe cho garage cần biên bản kèm ảnh (BR-P11)', { errors: errs.map((e) => ({ code: 'HANDOVER_REPORT_REQUIRED', target: e.field })) }), true;
+        if (errs.length) return invalid(res, errs), true;
         if (mo.status === 'IN_PROGRESS') { const rom = b.romApprovedBy ? dom.userById(b.romApprovedBy) : null; if (!rom || !H.hasRole(rom, 'ROM') || rom.id === u.id) return problem(res, 422, 'GUARD_FAILED', 'Cần ROM khác người thực hiện đồng ý chuyển garage (BR-S14)', { errors: [{ code: 'ROM_APPROVAL_REQUIRED', target: 'romApprovedBy' }] }), true; }
-        const from = mo.status; mo.status = 'AT_GARAGE'; mo.garageName = b.garageName; mo.handoverPhotoFileIds = b.handoverPhotoFileIds; mo.version++;
+        if (!activate()) return true;
+        const from = mo.status; mo.status = 'AT_GARAGE'; mo.garageName = b.garageName.trim(); mo.garageContact = b.garageContact.trim(); mo.handoverPhotoFileIds = b.handoverPhotoFileIds; mo.version++;
         audit('MaintenanceOrder', mo.id, from === 'OPEN' ? 'M03' : 'M04', from, 'AT_GARAGE', u.id);
         return send(res, 200, mo, { ETag: etag(mo) }), true;
       }
@@ -522,11 +549,14 @@ module.exports = (H) => {
       if (typeof b.result !== 'string' || b.result.trim().length < 3) errs.push({ field: 'result', code: 'REQUIRED' });
       if (mo.status === 'AT_GARAGE' && (!Array.isArray(b.receiptPhotoFileIds) || !b.receiptPhotoFileIds.length)) errs.push({ field: 'receiptPhotoFileIds', code: 'REQUIRED' });
       if (b.actualCost !== undefined && !(Number.isInteger(b.actualCost) && b.actualCost >= 0)) errs.push({ field: 'actualCost', code: 'INVALID_VALUE' });
-      if (b.odo !== undefined && !(Number.isInteger(b.odo) && b.odo >= 0 && (!v || b.odo >= v.odo))) errs.push({ field: 'odo', code: 'INVALID_VALUE' });   // ODO không được nhỏ hơn số đã ghi
+      if (b.odo === undefined) errs.push({ field: 'odo', code: 'REQUIRED' });
+      else if (!Number.isInteger(b.odo) || b.odo < 0 || b.odo > 2_000_000_000) errs.push({ field: 'odo', code: 'INVALID_VALUE' });
+      else if (v && b.odo < v.odo) errs.push({ field: 'odo', code: 'LESS_THAN_PREVIOUS' });
       if (errs.length) return invalid(res, errs), true;
       if (b.actualCost !== undefined) mo.actualCost = b.actualCost;
-      if (b.odo !== undefined) { mo.odo = b.odo; if (v) v.odo = b.odo; }
-      if (v) v.lastServiceOdo = v.odo;
+      mo.odo = b.odo;
+      if (v) v.lastServiceOdo = v.odo = b.odo;
+      dom.releaseMaintenance(mo);
       const from = mo.status; mo.status = 'COMPLETED'; mo.result = b.result.trim(); mo.receiptPhotoFileIds = b.receiptPhotoFileIds || []; mo.completedAt = now().toISOString(); mo.version++;
       audit('MaintenanceOrder', mo.id, from === 'IN_PROGRESS' ? 'M05' : 'M06', from, 'COMPLETED', u.id);
       if (v && v.status === 'MAINTENANCE') dom.setVehicle(v, 'CLEANING', 'V12', u.id);
