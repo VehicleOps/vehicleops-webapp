@@ -86,7 +86,7 @@ export class IncidentDecisionService {
         const lost = await tx.vehicle.update({ where: { id: row.vehicle_id }, data: { version: { increment: 1 } } });
         await this.audit.record({ action: 'CONFIRM_LOSS', entityType: 'Vehicle', entityId: lost.id, entityVersion: lost.version,
           branchId: row.branch_id, fromState: lost.status, toState: lost.status, payload: { incidentId: row.id, rentalOrderId: order.id } });
-        await closeLostRental(tx, order, id, now, this.audit, this.settlement, await this.incidents.hasOpen(order.id));
+        await closeLostRental(tx, order, id, row.occurred_at, this.audit, this.settlement, await this.incidents.hasOpen(order.id));
       }
       if (order) {
         const content = dto.customerMessage?.trim()

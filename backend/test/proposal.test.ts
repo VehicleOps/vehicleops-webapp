@@ -244,6 +244,30 @@ describe('I02 và I03 trên PostgreSQL', () => {
     debt_amount::int AS debt FROM deposit WHERE rental_order_id=$1`, [orderId]))[0];
   const adjust = (deductionAmount: number) => ({ decision: 'ADJUST', deductionAmount, reason: 'Theo báo giá garage' });
 
+  it.each([0, 3])('T-69: chốt mất xe sau %s ngày vẫn dừng phí trễ ở lúc ghi nhận', async (days) => {
+    const { orderId, vehicleId } = await deliveredOrder();
+    t.clock.advance(5 * 24 * 60);
+    const staff = await bearer(t, 'nvvh-q1');
+    const manager = await bearer(t, 'rom1');
+    const path = '/vehicles/' + vehicleId;
+    const version = (await api(staff).get(path)).body.version as number;
+    expect((await api(staff).post(path + '/out-of-service', version, { reason: 'Mất xe khi thuê' })).status).toBe(200);
+    const [row] = await ownerQuery<{ id: string; occurred_at: Date }>('SELECT id, occurred_at FROM incident WHERE rental_order_id=$1', [orderId]);
+    const incident = '/incidents/' + row!.id;
+    expect((await api(staff).post(incident + '/verify', 1, { findings })).status).toBe(200);
+    await waitForProposal(manager, incident);
+    t.clock.advance(days * 24 * 60);
+    const decider = await bearer(t, 'rom1');
+    expect((await api(decider).post(incident + '/decision', 3, { ...adjust(0), blocksOperation: true, unrecoverable: true })).status).toBe(200);
+    const [order] = await ownerQuery<{ actual_return_at: Date; return_at: Date }>('SELECT actual_return_at, return_at FROM rental_order WHERE id=$1', [orderId]);
+    expect(order!.actual_return_at).toEqual(row!.occurred_at);
+    const [audit] = await ownerQuery<{ hours: number }>(`SELECT (payload->>'lateHours')::int AS hours FROM audit_event WHERE entity_id=$1 AND action='RETURN'`, [orderId]);
+    const lateMinutes = (row!.occurred_at.getTime() - order!.return_at.getTime()) / 60_000;
+    expect(lateMinutes).toBeGreaterThan(60);
+    expect(audit!.hours).toBeGreaterThan(0);
+    expect(audit!.hours * 60).toBeLessThan(lateMinutes + 24 * 60);
+  });
+
   it.each([false, true])('D-49 chỉ chốt mất xe khi chưa thu hồi, đã thu hồi %s', async (recovered) => {
     const { orderId, vehicleId, nvvh, rom } = await deliveredOrder();
     const path = '/vehicles/' + vehicleId;

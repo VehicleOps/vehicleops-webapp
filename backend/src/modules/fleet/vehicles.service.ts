@@ -104,7 +104,7 @@ export class VehiclesService {
       const created = await tx.vehicle.create({
         data: { vin: dto.vin.toUpperCase(), plate_number: plate, color: dto.color?.trim() ?? null, status: 'OUT_OF_SERVICE', odometer: dto.odo ?? 0, commissioned_at: this.clock.now(), managing_branch_id: dto.branchId, model_id: dto.modelId },
       });
-      await this.audit.record({ action: 'CREATE', entityType: 'Vehicle', entityId: created.id, entityVersion: 1, toState: 'OUT_OF_SERVICE', branchId: dto.branchId });
+      await this.audit.record({ action: 'CREATE', entityType: 'Vehicle', entityId: created.id, entityVersion: 1, toState: 'OUT_OF_SERVICE', branchId: dto.branchId, payload: { odometer: created.odometer } });
       return this.detailView((await this.load(created.id, tx))!);
     });
   }
@@ -195,7 +195,7 @@ export class VehiclesService {
         }
       }
       const updated = await tx.vehicle.update({ where: { id }, data: { status: to, version: { increment: 1 }, ...extra } });
-      await this.audit.record({ action, entityType: 'Vehicle', entityId: id, entityVersion: updated.version, fromState: v.status, toState: to, branchId: v.managing_branch_id, payload: { transition: code } });
+      await this.audit.record({ action, entityType: 'Vehicle', entityId: id, entityVersion: updated.version, fromState: v.status, toState: to, branchId: v.managing_branch_id, payload: { transition: code, ...(code === 'V01' && { odometer: updated.odometer }) } });
       return this.detailView((await this.load(id, tx))!);
     });
   }

@@ -18,11 +18,17 @@ async function world() {
 }
 
 describe('Việc hôm nay, Hộp thư, Thông báo', () => {
-  it('xe máy đang vệ sinh chạm 3.000 km thì ROM có thể mở lệnh ngay', async () => {
+  it('T-72: xe máy chạm 3.000 km, chỉ xe sẵn sàng mới mở được lệnh ngay', async () => {
     const { rom, vehicleId, vios } = await world();
     await ownerQuery("UPDATE vehicle_model SET vehicle_type='MOTORCYCLE', seating_capacity=2, engine_cc=125 WHERE id=$1", [vios]);
-    await ownerQuery("UPDATE vehicle SET status='CLEANING', odometer=3000 WHERE id=$1", [vehicleId]);
-    expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(true);
+    for (const status of ['RESERVED', 'CLEANING']) {
+      await ownerQuery('UPDATE vehicle SET status=$2, odometer=3000 WHERE id=$1', [vehicleId, status]);
+      expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(true);
+      const refused = await api(rom).post('/maintenance-orders', undefined, { vehicleId, reason: 'Bảo dưỡng định kỳ' });
+      expect(refused.body.code).toBe('INVALID_TRANSITION');
+      expect(await ownerQuery('SELECT status FROM vehicle WHERE id=$1', [vehicleId])).toEqual([{ status }]);
+    }
+    await ownerQuery("UPDATE vehicle SET status='AVAILABLE' WHERE id=$1", [vehicleId]);
     const result = await api(rom).post('/maintenance-orders', undefined, { vehicleId, reason: 'Bảo dưỡng định kỳ' });
     expect(result.body.vehicleStatus).toBe('MAINTENANCE');
     expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(false);

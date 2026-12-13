@@ -166,7 +166,7 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
       const vehicle = await this.locked(scope, id, ifMatch);
       this.assertStatus(vehicle, 'send-to-maintenance', 'RETURNED_INSPECTING');
       const moved = await this.move(tx, vehicle, 'MAINTENANCE', 'V08', { reason });
-      const maintenanceOrderId = await this.maintenance.open(tx, { vehicleId: id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason: reason.trim() });
+      const maintenanceOrderId = await this.maintenance.open(tx, { vehicleId: id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason: reason.trim(), repair: true });
       return { vehicle: moved, maintenanceOrderId };
     });
   }

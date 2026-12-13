@@ -9,7 +9,6 @@ import { assertIfMatch } from '../../platform/occ';
 import { pageWindow } from '../../platform/pagination';
 import { ProblemError, problems } from '../../platform/problem';
 import { vnDateOf } from '../../platform/vn-date';
-import { periodicDue } from './periodic';
 import { FilesService } from '../files/files.service';
 import { ParametersService } from '../policy/parameters.service';
 import type {
@@ -43,6 +42,7 @@ interface Facts {
   limit: number;
 }
 interface NewOrder {
+  repair?: boolean; // V08: sửa hư hỏng, không đặt lại mốc bảo dưỡng định kỳ
   vehicleId: string;
   staffId: string;
   branchId: string;
@@ -125,7 +125,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     const created = await tx.maintenanceOrder.create({
       data: { vehicle_id: order.vehicleId, created_by_staff_id: order.staffId, readiness_check_id: order.readinessCheckId ?? null, incident_id: incidentId, previous_order_id: previous, reason: order.reason, mode: 'INTERNAL', status: 'OPEN', opened_at: this.clock.now() },
     });
-    await this.audit.record({ action: 'OPEN', entityType: 'MaintenanceOrder', entityId: created.id, entityVersion: 1, toState: 'OPEN', branchId: order.branchId, payload: { transition: 'M01', incidentId, ...(order.date && { date: order.date }) } });
+    await this.audit.record({ action: 'OPEN', entityType: 'MaintenanceOrder', entityId: created.id, entityVersion: 1, toState: 'OPEN', branchId: order.branchId, payload: { transition: 'M01', incidentId, ...(order.date && { date: order.date }), ...(order.repair && { repair: true }) } });
     await this.schedule(tx, created.id, order.vehicleId, order.branchId, order.date, order.strict === true);
     if (previous && (await this.chainOf([created.id])).get(created.id)! >= (await this.parameters.current('L'))) {
       await this.notifyManagers(tx, order.branchId, 'MAINTENANCE_CONSECUTIVE', 'MaintenanceOrder', created.id, 'Xe đã chạm ngưỡng lệnh bảo dưỡng liên tiếp, cần quyết định.');
@@ -322,11 +322,9 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     // Lệnh hẹn sau đang chờ được dùng lại khi xe phải sửa ngay vì sự cố.
     const bringForward = !later && Boolean(incidentId) && existing?.status === 'OPEN' && existing.schedule_holds.some((h) => h.start_at > this.clock.now());
     if (existing && !bringForward) throw problems.conflict('MAINTENANCE_ALREADY_OPEN', 'Xe đã có lệnh bảo dưỡng đang mở');
-    const dueOnReturn = !later && ['RETURNED_INSPECTING', 'CLEANING'].includes(vehicle.status)
-      && (await periodicDue(tx, { ids: [vehicle.id] })).length > 0;
     const blocked = later
       ? ['RETIRED', 'OUT_OF_SERVICE'].includes(vehicle.status)
-      : !['AVAILABLE', 'MAINTENANCE', ...(incidentId || dueOnReturn ? ['RETURNED_INSPECTING', 'CLEANING'] : [])].includes(vehicle.status);
+      : !['AVAILABLE', 'MAINTENANCE', ...(incidentId ? ['RETURNED_INSPECTING', 'CLEANING'] : [])].includes(vehicle.status);
     if (blocked) throw problems.conflict('INVALID_TRANSITION', `Không lập được lệnh khi xe đang ${vehicle.status}`);
     const id = await this.open(tx, { vehicleId: vehicle.id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason, incidentId, date: later ? date : undefined, strict: later || !incidentId });
     if (!later && vehicle.status !== 'MAINTENANCE') {

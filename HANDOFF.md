@@ -2,6 +2,11 @@
 
 Trạng thái tại 13/12/2026, mã nền ở commit `0f80fd6` (nhánh `main`, đã đẩy lên `origin/main`). Đọc [AGENTS.md](AGENTS.md) trước, rồi tệp này.
 
+## Sửa D-49 và thêm D-54 (13/12/2026, sau 7005f17)
+
+- D-49: `actual_return_at` là `occurred_at` của sự cố mất xe, phí trễ dừng ở đó. Tiền thuê đã chốt không đổi.
+- D-54: mốc km chỉ đặt lại sau lệnh định kỳ (lệnh V08 không sự cố được đánh dấu `repair` trong lưu vết). Chưa có thì lấy ODO lúc V01, rồi lúc tạo xe; xe không có lưu vết thì chưa bật cờ. "Bảo dưỡng ngay" chỉ cho xe `AVAILABLE`. Thay các mô tả ở mục dưới. Mock chưa đổi theo.
+
 ## Cờ bảo dưỡng và xe mất (13/12/2026, sau a25e47e)
 
 - Đã nối API thật với Hộp thư, chi tiết xe và kiểm tra sẵn sàng. Cờ `DUE` tính từ ODO lần hoàn tất gần nhất, dùng 0 nếu chưa có mốc. Ngưỡng là 3.000 km cho xe hai bánh và 5.000 km cho ô tô. Lệnh hẹn tương lai ẩn cờ, đến giờ thì lệnh chặn C5. Không cần migration.

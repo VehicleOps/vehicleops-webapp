@@ -35,7 +35,7 @@ Thiết lập thêm: [cơ sở dữ liệu](#cơ-sở-dữ-liệu), [dịch vụ
 | P7 Vận hành | Bàn giao ca, việc hôm nay, hộp thư quyết định, thông báo, sự kiện đẩy, dòng thời gian, đánh giá, báo cáo | Xong, trừ cấu hình dịch vụ ngoài và dự báo nhu cầu |
 | P8 Tích hợp | Chạy năm ứng dụng với back-end thật, đóng gói phát hành | Chưa |
 
-Lần kiểm 13/12/2026: 145 thao tác API; 303 test trên PostgreSQL 16 thật, lần chạy đầy đủ đạt 302. Test trượt (hủy đơn sau giờ nhận, `orders.test.ts`) đạt khi chạy riêng tệp; chưa xác định được nguyên nhân.
+Lần kiểm 13/12/2026: 145 thao tác API; 306 test trên PostgreSQL 16 thật đạt. Ở một lần chạy trước, test hủy đơn sau giờ nhận (`orders.test.ts`) trượt một lần, chưa xác định được nguyên nhân.
 
 **Chưa làm**
 
@@ -55,7 +55,7 @@ Lần kiểm 13/12/2026: 145 thao tác API; 303 test trên PostgreSQL 16 thật,
 
 ### Front-end
 
-Cả năm phân hệ đã có màn hình và test. Lần kiểm 13/12/2026 với mock API: 348 test đơn vị (4 test tích hợp bỏ qua), 123 ca E2E và 5 ca PWA đạt.
+Cả năm phân hệ đã có màn hình và test. Lần kiểm 13/12/2026 với mock API: 349 test đơn vị (4 test tích hợp bỏ qua), 123 ca E2E và 5 ca PWA đạt.
 
 Một số màn còn lệch hợp đồng của back-end thật, đáng chú ý là **phân công** và **vi phạm giao thông** (bị từ chối). Danh sách: [docs/backend/14](docs/backend/14-viec-front-end.md). Chưa làm: ảnh xe thật, khối gợi ý ở trang chủ, đối chiếu bố cục với Figma, thử trên iOS và trình đọc màn hình.
 

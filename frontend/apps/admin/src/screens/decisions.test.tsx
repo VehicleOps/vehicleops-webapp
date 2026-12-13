@@ -61,6 +61,22 @@ describe('QT-08 Quyết định bảo dưỡng', () => {
   });
 });
 
+describe('QT-08 Xe đến hạn bảo dưỡng', () => {
+  it('xe đang giữ cho đơn chỉ được hẹn ngày', async () => {
+    const item = inbox('MAINTENANCE_FLAG', 'V-1', 'Vehicle');
+    stubApi((r) => {
+      if (r.path === '/decision-inbox') return { body: { ...item, items: [{ ...item.items[0], flagKind: 'DUE' }] } };
+      if (r.path === '/vehicles/V-1') return { body: { id: 'V-1', plate: '51A-123.45', modelName: 'Toyota Vios', status: 'RESERVED', branchId: 'CN-Q1', odo: 6000 } };
+      if (r.path === '/maintenance-orders') return { body: { items: [] } };
+      return undefined;
+    });
+    renderApp('/hop-thu/MAINTENANCE_FLAG~V-1');
+    expect(await screen.findByText(/Xe đang giữ cho đơn: hẹn ngày/)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Bảo dưỡng ngay' })).toBeDisabled();
+    expect(screen.getByLabelText('Quyết định')).toHaveValue('LATER');
+  });
+});
+
 describe('QT-22 Công nợ quá hạn', () => {
   const dep = (over: Record<string, unknown> = {}) => ({ id: 'DEP-1', rentalOrderId: 'DT-1', status: 'DEBT', amount: 5000000, deductedAmount: 5000000, holdbackAmount: 0, holdbackUntil: null, debtAmount: 300000, debtSince: '2026-11-01T08:00:00+07:00', overdueDate: true, overdueDebt: true, version: 1, deductions: [{ id: 'X1', reason: 'Sửa cản', amount: 700000, status: 'APPLIED' }], ...over });
   const h = (d: unknown, extra?: Handler) => withInbox('OVERDUE_DEBT', 'DEP-1', 'Deposit', (r) => (r.path === '/deposits/DEP-1' ? { body: d, headers: { ETag: '"d1"' } } : extra?.(r)));

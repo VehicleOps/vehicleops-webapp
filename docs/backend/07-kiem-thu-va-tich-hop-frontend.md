@@ -88,6 +88,10 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-66 | D-53, BR-S32 | Chuỗi chạm L; NVVH bắt đầu, gửi garage; ROM `CONTINUE` rồi bắt đầu lại | 422 `CONSECUTIVE_DECISION_REQUIRED`; sau `CONTINUE` thì đạt | Tích hợp | — |
 | T-67 | D-53, BR-S32 | Ba sự cố từ cùng lần nhận lại, lần lượt ba lệnh | Không lệnh nào có `previous_order_id`; không bật cờ liên tiếp | Tích hợp | — |
 | T-68 | D-53, C-82 | Gọi `POST /vehicles/{id}/maintenance-deferral` | 404 | Hợp đồng | Đường dẫn đã bỏ |
+| T-69 | D-49 | Xe mất ghi nhận lúc t0 (đơn đã quá hạn); ROM chốt mất hẳn lúc t0 + 3 ngày | `actual_return_at = t0`; phí trễ tính đến t0, bằng với khi ROM chốt ngay tại t0 | Tích hợp | So hai lần chốt |
+| T-70 | D-54 | Xe hoàn tất lệnh từ V08 (có sự cố), rồi lệnh từ V10, rồi lệnh định kỳ | Mốc km chỉ đổi sau lệnh định kỳ; cờ đến hạn vẫn bật sau hai lệnh sửa nếu quãng đường đã vượt | Tích hợp | — |
+| T-71 | D-54 | Xe nhập với ODO 40.000, chưa có lệnh định kỳ, đi thêm dưới ngưỡng | Không bật cờ đến hạn; mốc là 40.000 | Tích hợp | — |
+| T-72 | D-54 | Quyết định "Bảo dưỡng ngay" cho xe `RESERVED` | Back-end từ chối, xe và đơn không đổi; lỗi có nhãn tiếng Việt | Tích hợp | — |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 

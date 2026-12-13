@@ -51,3 +51,4 @@ Cập nhật: 13/12/2026. Mỗi khi một lớp back-end làm lệch giao diện
 | F-41 | Đối soát vi phạm cần thêm `location`, `violationCode`, `dueAt` (bắt buộc); thiếu thì 400 và không tạo được vi phạm. | `admin` QT-16, mock |
 | F-42 | `ops` TN-17 ghép `assignmentId` từ Việc hôm nay; back-end trả dạng `INCIDENT:{sự cố}:{nhân viên}`. Kiểm lại đường dẫn khi chạy thật. | `ops` |
 | F-43 | Đã có ở back-end, chưa chạy giao diện: bàn giao ca, gia hạn, dòng thời gian, đánh giá, nhắc nợ, báo cáo, `/events/stream`. Nhãn cần thêm: `ORDER_OVERDUE`, `ALREADY_ASSIGNED`, `ALREADY_REVIEWED`, `OUTSIDE_RENTAL`. | cả năm ứng dụng, `packages/domain` |
+| F-44 | D-54: QT-08 tắt "Bảo dưỡng ngay" khi xe ở "Đã giữ cho đơn", lý do "Xe đang giữ cho đơn: hẹn ngày sau lượt thuê hoặc đổi xe cho đơn trước"; thêm nhãn cho mã lỗi back-end trả khi xe không ở trạng thái sẵn sàng. Đã làm ngày 13/12/2026 (`admin`; mock chưa đổi). |

@@ -6,7 +6,7 @@ import { at, bodyFor, customerId, rentalApi } from './rental-fixtures';
 
 let t: Started;
 const { api, upload } = inspectionApi(() => t);
-const { setup, book } = rentalApi(() => t);
+const { setup, book, setParameter } = rentalApi(() => t);
 beforeAll(async () => { t = await startApp(); });
 beforeEach(async () => { t.clock.reset(); await resetData(t); });
 afterAll(async () => { await t.app.close(); });
@@ -22,6 +22,49 @@ const holds = (vehicleId: string) => ownerQuery<{ start_at: Date; end_at: Date; 
 const vehicleStatus = async (id: string) => (await ownerQuery<{ status: string }>('SELECT status FROM vehicle WHERE id=$1', [id]))[0]!.status;
 
 describe('lệnh bảo dưỡng (M01 đến M06)', () => {
+  it('T-70, T-71: mốc km là lúc đưa vào khai thác, chỉ lệnh định kỳ đặt lại', async () => {
+    const { rom, nvvh, vios, q1 } = await world();
+    await setParameter('L', 5); // ba lệnh liên tiếp trong ca này không phải điều đang kiểm
+    // Xe nhập với 40.000 km, chưa có lệnh định kỳ.
+    const added = await api(rom).post('/vehicles', undefined, { modelId: vios, branchId: q1, plate: '51A-400.00', vin: 'RLHPC0420NY400000', odo: 40000 });
+    const vehicleId = added.body.id as string;
+    for (const docType of ['REGISTRATION', 'TECHNICAL_INSPECTION', 'LIABILITY_INSURANCE']) {
+      await api(rom).post(`/vehicles/${vehicleId}/documents`, undefined, { docType, docNumber: 'x', validUntil: '2030-01-01' });
+    }
+    const path = '/vehicles/' + vehicleId;
+    const imported = (await api(rom).get(path)).body.version as number;
+    expect((await api(rom).post(path + '/activate', imported)).status).toBe(200);
+    const due = async () => (await api(rom).get(path)).body.maintenanceDue as boolean;
+    const finish = async (orderId: string, odo: number) => {
+      const order = '/maintenance-orders/' + orderId;
+      const current = (await api(nvvh).get(order)).body.version as number;
+      const assigned = await api(rom).post(order + '/assign', current, { assigneeId: await customerId('nvvh-q1') });
+      const started = await api(nvvh).post(order + '/start', assigned.body.version as number);
+      expect([assigned.status, assigned.body.errors ?? assigned.body.detail, started.status]).toEqual([200, undefined, 200]);
+      expect((await api(nvvh).post(order + '/complete', started.body.version, { result: 'Đã xong', odo })).status).toBe(200);
+    };
+    await ownerQuery('UPDATE vehicle SET odometer=44999 WHERE id=$1', [vehicleId]);
+    expect(await due()).toBe(false);
+    await ownerQuery("UPDATE vehicle SET odometer=45000, status='RETURNED_INSPECTING' WHERE id=$1", [vehicleId]);
+    expect(await due()).toBe(true);
+
+    const version = (await api(nvvh).get(path)).body.version as number;
+    const repair = await api(nvvh).post(path + '/send-to-maintenance', version, { reason: 'Hỏng phanh' });
+    await finish(repair.body.maintenanceOrderId as string, 45000);
+    expect(await due()).toBe(true);
+
+    const cleaned = (await api(nvvh).get(path)).body.version as number;
+    const checked = await api(nvvh).post(path + '/readiness-checks', cleaned, { confirmed: true, energyLevel: 90, checks: { C1: false, C2: true, C3: true, C4: true, C5: false, C6: true } });
+    expect(checked.body.errors ?? checked.body.result).toBe('FAILED_MAINTENANCE');
+    await finish(checked.body.maintenanceOrderId as string, 45000);
+    expect(await due()).toBe(true);
+
+    await ownerQuery("UPDATE vehicle SET status='AVAILABLE' WHERE id=$1", [vehicleId]);
+    const periodic = await api(rom).post('/maintenance-orders', undefined, { vehicleId, reason: 'Bảo dưỡng định kỳ' });
+    await finish(periodic.body.id as string, 45000);
+    expect(await due()).toBe(false);
+  });
+
   it('lệnh định kỳ: phân quyền, một lệnh mở mỗi xe, gửi garage từ lệnh mới và nhận lại', async () => {
     const { rom, nvvh, vehicleId, staffId, q1 } = await world();
     const body = { vehicleId, reason: 'Bảo dưỡng định kỳ' };

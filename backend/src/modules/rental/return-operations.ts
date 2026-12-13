@@ -23,11 +23,12 @@ export async function closeOperations(tx: Tx, order: RentalOrder, audit: AuditSe
 }
 
 
-// D-49. Đơn, cọc, xe và sự cố đã khóa tại I04. Không có V05 hay biên bản nhận lại.
-export async function closeLostRental(tx: Tx, order: RentalOrder, incidentId: string, now: Date, audit: AuditService, settlement: SettlementService, hasOpen: boolean) {
+// D-49. Tiền thuê và phí trễ dừng ở lúc ghi nhận mất xe, không phụ thuộc ROM chốt nhanh hay chậm.
+// Đơn, cọc, xe và sự cố đã khóa tại I04. Không có V05 hay biên bản nhận lại.
+export async function closeLostRental(tx: Tx, order: RentalOrder, incidentId: string, lostAt: Date, audit: AuditService, settlement: SettlementService, hasOpen: boolean) {
   const { policy, rates } = await policyOf(tx, order.id);
-  const late = lateCharge(order.return_at, now, policy.G, rates, policy.M);
-  const returned = await tx.rentalOrder.update({ where: { id: order.id }, data: { status: 'RETURNED', actual_return_at: now, version: { increment: 1 } } });
+  const late = lateCharge(order.return_at, lostAt, policy.G, rates, policy.M);
+  const returned = await tx.rentalOrder.update({ where: { id: order.id }, data: { status: 'RETURNED', actual_return_at: lostAt, version: { increment: 1 } } });
   await tx.vehicleScheduleHold.updateMany({ where: { rental_order_id: order.id, is_active: true }, data: { is_active: false } });
   if (late.amount > 0) await settlement.addCharge(tx, order.id, late.amount);
   await audit.record({

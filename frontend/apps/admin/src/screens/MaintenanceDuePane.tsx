@@ -11,6 +11,13 @@ import type { ListResponse, MaintenanceOrder, Vehicle } from '../types';
 import { useDecider } from './DecisionPanes';
 import { maintenanceDate as ymd, maintenanceErrors } from './maintenanceSchedule';
 
+const NOT_READY: Record<string, string> = {
+  RESERVED: 'Xe đang giữ cho đơn: hẹn ngày sau lượt thuê hoặc đổi xe cho đơn trước',
+  IN_USE: 'Xe đang cho thuê. Hãy hẹn ngày sau khi trả xe.',
+  RETURNED_INSPECTING: 'Xe đang kiểm tra sau khi trả: hãy hẹn ngày.',
+  CLEANING: 'Xe đang vệ sinh, kiểm tra sẵn sàng: hãy hẹn ngày.',
+};
+
 export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; nextTo: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -22,8 +29,10 @@ export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; n
   const [result, setResult] = useState<{ text: string; by: string } | null>(null);
 
   const vehicle = useQuery({ queryKey: ['vehicles', vehicleId], queryFn: async () => { const r = await internalApi.get<Vehicle>(`/vehicles/${vehicleId}`); return { vehicle: r.data, etag: r.etag }; } });
-  const inUse = vehicle.data?.vehicle.status === 'IN_USE';
-  const choice = inUse ? 'LATER' : requested;
+  const status = vehicle.data?.vehicle.status;
+  // Mở lệnh định kỳ ngay chỉ khi xe đang sẵn sàng; các trạng thái khác chỉ hẹn ngày.
+  const notReady = status !== undefined && status !== 'AVAILABLE';
+  const choice = notReady ? 'LATER' : requested;
   const history = useQuery({
     queryKey: ['maintenance-orders', 'vehicle', vehicleId],
     queryFn: async () => (await internalApi.get<ListResponse<MaintenanceOrder>>('/maintenance-orders', { query: { vehicleId, pageSize: 10 } })).data.items,
@@ -72,10 +81,10 @@ export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; n
       ) : (
         <section className="card stack" aria-label="Quyết định của quản lý">
           <Select label="Quyết định" value={choice} onChange={(e) => { save.reset(); setChoice(e.target.value as 'NOW' | 'LATER'); }}>
-            <option value="NOW" disabled={inUse}>Bảo dưỡng ngay</option>
+            <option value="NOW" disabled={notReady}>Bảo dưỡng ngay</option>
             <option value="LATER">Hẹn ngày</option>
           </Select>
-          {inUse ? <Banner tone="info">Xe đang cho thuê. Hãy hẹn ngày sau khi trả xe.</Banner> : null}
+          {notReady ? <Banner tone="info">{NOT_READY[status] ?? 'Xe chưa sẵn sàng: hãy hẹn ngày.'}</Banner> : null}
           {choice === 'LATER' ? <TextInput label="Ngày bảo dưỡng" type="date" required min={ymd(1)} max={ymd(30)} value={date} onChange={(e) => { save.reset(); setDate(e.target.value); }} hint="Từ ngày mai đến 30 ngày tới" error={errors.scheduledStartAt} /> : null}
           <TextArea label="Lý do" required value={reason} onChange={(e) => setReason(e.target.value)} hint="Bắt buộc, ít nhất 5 ký tự" error={errors.reason} />
         </section>
