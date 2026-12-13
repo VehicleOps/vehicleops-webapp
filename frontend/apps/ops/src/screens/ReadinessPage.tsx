@@ -28,14 +28,19 @@ export function ReadinessPage() {
   const queryClient = useQueryClient();
   const online = useOnlineNow();
   const vehicleQuery = useVehicle(id);
-  const checklist = useQuery({
-    queryKey: ['vehicles', id, 'cleaning'],
-    queryFn: async () => (await internalApi.get<CleaningChecklist>(`/vehicles/${id}/cleaning-checklist`)).data,
-  });
-  // C2, C4, C5, C6 do máy chủ tính; màn chỉ xem trước (GET) và NVVH đánh dấu C1, C3.
+  const [energy, setEnergy] = useState('');
+  const [cleanOk, setCleanOk] = useState(false);
   const preview = useQuery({
     queryKey: ['vehicles', id, 'readiness-preview'],
-    queryFn: async () => (await internalApi.get<ReadinessPreview>(`/vehicles/${id}/readiness-checks`)).data,
+    queryFn: async () => (await internalApi.get<ReadinessPreview>('/vehicles/' + id + '/readiness-checks')).data,
+  });
+  const pv = preview.data;
+  const measure = pv?.C2 === null;
+  const measured = /^\d+$/.test(energy) && Number(energy) <= 100;
+  const checklist = useQuery({
+    enabled: !!pv && !measure,
+    queryKey: ['vehicles', id, 'cleaning'],
+    queryFn: async () => (await internalApi.get<CleaningChecklist>(`/vehicles/${id}/cleaning-checklist`)).data,
   });
   const [accessoriesOk, setAccessoriesOk] = useState(false);
   const [readings, setReadings] = useState<{ odo: string; energy: string } | null>(null);
@@ -66,20 +71,22 @@ export function ReadinessPage() {
     onSuccess: async () => { setReadings(null); await refresh(); },
   });
   const confirm = useMutation({
-    mutationFn: (checks: { C1: boolean; C3: boolean }) => internalApi.post<ReadinessResult>(`/vehicles/${id}/readiness-checks`, { ...withEtag, body: { confirmed: true, checks } }),
+    mutationFn: (checks: { C1: boolean; C3: boolean }) => internalApi.post<ReadinessResult>(`/vehicles/${id}/readiness-checks`, { ...withEtag, body: measure && pv ? {
+      confirmed: true, energyLevel: Number(energy),
+      checks: { ...checks, C2: Number(energy) >= pv.detail.energyMin, C4: pv.C4, C5: pv.C5, C6: pv.C6 },
+    } : { confirmed: true, checks } }),
     onSuccess: async (res) => { setResult(res.data); await refresh(); },
   });
 
-  if (vehicleQuery.isPending || checklist.isPending) return <SkeletonList rows={4} />;
-  if (vehicleQuery.isError || checklist.isError) {
-    return <ErrorBanner error={vehicleQuery.error ?? checklist.error} onRetry={() => { void vehicleQuery.refetch(); void checklist.refetch(); }} />;
+  if (vehicleQuery.isPending || preview.isPending || (preview.isSuccess && !measure && checklist.isPending)) return <SkeletonList rows={4} />;
+  if (vehicleQuery.isError || preview.isError || (!measure && checklist.isError)) {
+    return <ErrorBanner error={vehicleQuery.error ?? preview.error ?? checklist.error} onRetry={() => { void vehicleQuery.refetch(); void preview.refetch(); if (!measure) void checklist.refetch(); }} />;
   }
   const { vehicle } = vehicleQuery.data;
   const status = statusPresentation('Vehicle', vehicle.status);
-  const cleaned = checklist.data.items.every((i) => i.done);
-  const pv = preview.data;
+  const cleaned = measure ? cleanOk : !!checklist.data?.items.every((i) => i.done);
   const blockers = pv?.detail.openIncidentIds ?? [];
-  const reload = () => { void vehicleQuery.refetch(); sendClean.reset(); sendMaintenance.reset(); confirm.reset(); saveReadings.reset(); };
+  const reload = () => { void vehicleQuery.refetch(); void preview.refetch(); sendClean.reset(); sendMaintenance.reset(); confirm.reset(); saveReadings.reset(); };
   const failure = sendClean.error ?? confirm.error ?? toggle.error;
   const readingErrors = fieldErrorsOf(saveReadings.error);
   const reasonOk = (maintenanceReason ?? '').trim().length >= 5;
@@ -100,7 +107,7 @@ export function ReadinessPage() {
         <dl className="kv">
           <dt>Xe</dt><dd>{vehicle.modelName} · {vehicle.plate}</dd>
           <dt>Số km</dt><dd>{vehicle.odo.toLocaleString('vi-VN')} km</dd>
-          <dt>Nhiên liệu hoặc pin</dt><dd>{vehicle.energyLevel}%</dd>
+          {!measure ? <><dt>Nhiên liệu hoặc pin</dt><dd>{vehicle.energyLevel}%</dd></> : null}
           <dt>Giấy tờ xe hết hạn</dt><dd>{vehicle.docsExpireAt ? new Date(vehicle.docsExpireAt).toLocaleDateString('vi-VN') : 'Chưa có'}</dd>
         </dl>
       </section>
@@ -119,7 +126,7 @@ export function ReadinessPage() {
         <>
           <section className="card stack" aria-label="Vệ sinh">
             <h2 className="text-h2" style={{ margin: 0 }}>Danh mục vệ sinh</h2>
-            {checklist.data.items.map((item) => (
+            {measure ? <Checkbox label="Đã kiểm tra vệ sinh và an toàn cơ bản" checked={cleanOk} onChange={(e) => setCleanOk(e.target.checked)} /> : checklist.data?.items.map((item) => (
               <Checkbox key={item.code} label={item.label} checked={item.done} disabled={!online || toggle.isPending} onChange={(e) => toggle.mutate({ code: item.code, done: e.target.checked })} />
             ))}
           </section>
@@ -129,9 +136,12 @@ export function ReadinessPage() {
             <ul className="plain-list">
               <li><StatusBadge tone={cleaned ? 'good' : 'attention'} label={cleaned ? 'Đạt' : 'Chưa đạt'} /> Vệ sinh và an toàn cơ bản</li>
               <li>
+                {measure ? <TextInput label="Mức nhiên liệu hoặc pin (%)" inputMode="numeric" value={energy} required
+                  onChange={(e) => setEnergy(e.target.value)} error={energy && !measured ? 'Nhập mức từ 0 đến 100.' : undefined}
+                  hint={!measured ? 'Chờ đo' : Number(energy) >= pv.detail.energyMin ? 'Đạt' : 'Chưa đạt mức tối thiểu ' + pv.detail.energyMin + '%'} /> : <>
                 <StatusBadge tone={pv ? (pv.C2 ? 'good' : 'attention') : 'neutral'} label={pv ? (pv.C2 ? 'Đạt' : 'Chưa đạt') : 'Đang kiểm tra'} />
                 {' '}Mức nhiên liệu hoặc pin {vehicle.energyLevel}%{pv ? ` (tối thiểu ${pv.detail.energyMin}%)` : ''}
-                <Button kind="ghost" size="md" disabled={!online} onClick={() => setReadings({ odo: String(vehicle.odo), energy: String(vehicle.energyLevel) })}>Cập nhật mức năng lượng</Button>
+                <Button kind="ghost" size="md" disabled={!online} onClick={() => setReadings({ odo: String(vehicle.odo), energy: String(vehicle.energyLevel) })}>Cập nhật mức năng lượng</Button></>}
               </li>
               <li><Checkbox label="Phụ kiện đủ (xe điện có cáp sạc)" checked={accessoriesOk} onChange={(e) => setAccessoriesOk(e.target.checked)} /></li>
               <li>
@@ -142,9 +152,9 @@ export function ReadinessPage() {
               <li><StatusBadge tone={pv ? (pv.C6 ? 'good' : 'attention') : 'neutral'} label={pv ? (pv.C6 ? 'Đạt' : 'Chưa đạt') : 'Đang kiểm tra'} /> Đăng kiểm và bảo hiểm còn hiệu lực</li>
             </ul>
           </section>
-          {blockers.length > 0 || !cleaned || (pv && !pv.C5) ? <Banner tone="waiting">Điều kiện chưa đạt sẽ chuyển xe sang bảo dưỡng; sự cố chưa xử lý cần quản lý quyết định trước.</Banner> : <Banner tone="good">Đủ điều kiện để xác nhận sẵn sàng.</Banner>}
+          {measure && (!measured || !cleaned || !accessoriesOk || Number(energy) < pv.detail.energyMin) ? <Banner tone="waiting">Kiểm tra vệ sinh, phụ kiện và mức năng lượng trước khi xác nhận.</Banner> : blockers.length > 0 || !cleaned || (pv && !pv.C5) ? <Banner tone="waiting">Điều kiện chưa đạt sẽ chuyển xe sang bảo dưỡng; sự cố chưa xử lý cần quản lý quyết định trước.</Banner> : <Banner tone="good">Đủ điều kiện để xác nhận sẵn sàng.</Banner>}
           <BottomActionBar>
-            <Button size="lg" disabled={!online} loading={confirm.isPending} loadingLabel="Đang xác nhận..."
+            <Button size="lg" disabled={!online || (measure && (!measured || !cleaned || !accessoriesOk || Number(energy) < pv.detail.energyMin))} loading={confirm.isPending} loadingLabel="Đang xác nhận..."
               onClick={() => confirm.mutate({ C1: cleaned, C3: accessoriesOk })}>
               Xác nhận sẵn sàng
             </Button>

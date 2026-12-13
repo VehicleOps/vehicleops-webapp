@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@vehicleops/api-client';
-import { formatMoney, fuelLabel, transmissionLabel, vehicleTypeLabel } from '@vehicleops/domain';
+import { hasRentalPrice, rentalModel, type RentalModelResponse, formatMoney, fuelLabel, transmissionLabel, vehicleTypeLabel } from '@vehicleops/domain';
 import { Banner, Button, NotFoundPage, Select, SkeletonList, StatusBadge, TextInput } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { VehicleModel } from '../api/types';
@@ -27,7 +27,8 @@ export function ModelDetailPage() {
 
   const model = useQuery({
     queryKey: ['vehicle-models', id],
-    queryFn: async () => (await api.get<VehicleModel>(`/vehicle-models/${id}`, { anonymous: true })).data,
+    queryFn: async () => (await api.get<RentalModelResponse>(`/vehicle-models/${id}`, { anonymous: true })).data,
+    select: rentalModel,
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
   });
 
@@ -38,7 +39,7 @@ export function ModelDetailPage() {
       (
         await api.get<AvailabilityResponse>('/availability', {
           anonymous: true,
-          query: { branchId, from: toApiIso(booking.from), to: toApiIso(booking.to) },
+          query: { branchId, vehicleModelId: id, from: toApiIso(booking.from), to: toApiIso(booking.to) },
         })
       ).data,
   });
@@ -52,9 +53,12 @@ export function ModelDetailPage() {
   }
 
   const m = model.data;
+  if (!hasRentalPrice(m)) {
+    return <Banner tone="attention">Mẫu xe này chưa có giá thuê và tiền cọc hiện hành. Vui lòng chọn mẫu khác.</Banner>;
+  }
   const soldOut = availability.isSuccess && !availability.data.items.some((x) => x.id === m.id);
   const update = (patch: Partial<typeof booking>) => setParams(writeBooking({ ...booking, branch: branchId, ...patch }), { replace: true });
-  const canBook = timesValid && Boolean(branchId) && !soldOut && !availability.isFetching;
+  const canBook = timesValid && Boolean(branchId) && availability.isSuccess && !soldOut && !availability.isFetching;
   // Ước tính trước khi gửi (Mục 14.5); số chính thức là báo giá của máy chủ ở bước xác nhận.
   const days = timesValid ? Math.max(1, Math.ceil((new Date(toApiIso(booking.to)).getTime() - new Date(toApiIso(booking.from)).getTime()) / 86_400_000)) : 0;
 
@@ -86,6 +90,7 @@ export function ModelDetailPage() {
               <TextInput label="Nhận xe" type="datetime-local" value={booking.from} hint={whenHint(booking.from)} onChange={(e) => update({ from: e.target.value })} error={booking.from || booking.to ? times.from : undefined} />
               <TextInput label="Trả xe" type="datetime-local" value={booking.to} hint={whenHint(booking.to)} onChange={(e) => update({ to: e.target.value })} error={booking.from || booking.to ? times.to : undefined} />
             </div>
+            {availability.isError && <Banner tone="warning" action={<Button kind="secondary" onClick={() => void availability.refetch()}>Thử lại</Button>}>Chưa kiểm tra được xe trống.</Banner>}
             {soldOut ? <Banner tone="warning">Mẫu xe này đã hết xe trong khung thời gian đã chọn. Hãy chọn thời gian khác.</Banner> : null}
             {!timesValid && !booking.from && !booking.to ? <p className="text-small text-muted" style={{ margin: 0 }}>Chọn thời gian nhận và trả xe để đặt.</p> : null}
             {days > 0 ? (
@@ -102,7 +107,7 @@ export function ModelDetailPage() {
             <dl className="kv">
               <dt>Số chỗ</dt><dd>{m.seats} chỗ</dd>
               <dt>Nhiên liệu</dt><dd>{fuelLabel(m.fuel)}</dd>
-              <dt>Hộp số</dt><dd>{transmissionLabel(m.transmission)}</dd>
+              {m.transmission ? <><dt>Hộp số</dt><dd>{transmissionLabel(m.transmission)}</dd></> : null}
               <dt>Tiền cọc (hoàn lại)</dt><dd>{formatMoney(m.depositAmount)}</dd>
             </dl>
           </section>

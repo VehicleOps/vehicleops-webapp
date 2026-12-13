@@ -36,7 +36,7 @@ export function IncidentListPage() {
   });
   const rows = query.data?.items ?? [];
   const total = query.data?.meta?.total ?? 0;
-  const level = (i: Row) => i.decision ?? i.proposal ?? null;
+  const level = (i: Row) => i.decision ?? i.proposal ?? (i.severity && i.priority ? { severity: i.severity, priority: i.priority } : null);
   const overdue = (i: Row) => i.status === 'RECORDED' && !!i.verifyDeadlineAt && new Date(i.verifyDeadlineAt).getTime() < now;
 
   return (
@@ -68,7 +68,7 @@ export function IncidentListPage() {
             <>
               {overdue(i) ? <Button kind="secondary" onClick={() => navigate(`/su-co/phan-cong?incident=${i.id}`)}>Phân công xác minh</Button> : null}
               {i.status === 'PROCESSED' ? <Button kind="secondary" onClick={() => navigate(`/su-co/phan-cong?incident=${i.id}`)}>Phân công</Button> : null}
-              {i.status === 'PROPOSAL' ? <Button kind="secondary" onClick={() => navigate(`/hop-thu/AI_PROPOSAL~${i.id}`)}>Xét duyệt</Button> : null}
+              <Button kind="secondary" onClick={() => navigate(`/su-co/${i.id}/xet-duyet`)}>{i.status === 'PROPOSAL' ? 'Xét duyệt' : 'Xem chi tiết'}</Button>
               {i.status === 'DISPUTED' ? <Button kind="secondary" onClick={() => navigate(`/hop-thu/DISPUTE~${i.id}`)}>Giải quyết khiếu nại</Button> : null}
             </>
           )} />

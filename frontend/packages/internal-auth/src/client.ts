@@ -17,7 +17,8 @@ export async function refreshAccessToken(): Promise<string | null> {
   try {
     const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { Accept: 'application/json' } });
     if (!res.ok) return null;
-    accessToken = ((await res.json()) as { accessToken: string }).accessToken;
+    const data = (await res.json()) as { accessToken: string; aud?: string };
+    accessToken = data.aud && data.aud !== 'internal' ? null : data.accessToken;
     return accessToken;
   } catch {
     return null;

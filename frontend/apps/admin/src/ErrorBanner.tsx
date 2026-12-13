@@ -18,6 +18,7 @@ export function ErrorBanner({ error, onReload, onRetry }: { error: unknown; onRe
   if (error instanceof ApiError) {
     const reload = onReload ? <Button kind="secondary" onClick={onReload}>Tải lại</Button> : undefined;
     if (error.status === 412) return <Banner tone="attention" action={reload}>Bản ghi vừa được cập nhật bởi người khác, vui lòng tải lại.</Banner>;
+    if (error.status === 409 && error.code === 'MAINTENANCE_ALREADY_OPEN') return <Banner tone="attention">{guardMessage(error.code)}</Banner>;
     if (error.status === 409) return <Banner tone="attention" action={reload}>Thao tác không còn phù hợp với trạng thái hiện tại.</Banner>;
     if (error.status === 403) return <Banner tone="attention">Bạn không có quyền thực hiện thao tác này.</Banner>;
     if (error.status === 422) {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDate, formatDateTime, statusPresentation } from '@vehicleops/domain';
+import { maintenanceDate, maintenanceErrors } from '../maintenanceSchedule';
+import { formatDateTime, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, Button, Checkbox, ConfirmDialog, DataTable, Drawer, EmptyState, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../../ErrorBanner';
@@ -65,7 +66,7 @@ export function MaintenancePage() {
             { key: 'reason', header: 'Lý do', render: (m) => m.reason },
             { key: 'who', header: 'Người được giao', render: (m) => (m.assigneeId ? 'Đã phân công' : <span className="text-muted">Chưa phân công</span>) },
             { key: 'status', header: 'Trạng thái', render: (m) => <StatusBadge {...statusPresentation('MaintenanceOrder', m.status)} /> },
-            { key: 'date', header: 'Ngày', render: (m) => (m.plannedAt ? `Dự kiến ${formatDate(m.plannedAt.slice(0, 10))}` : formatDateTime(m.createdAt)) },
+            { key: 'date', header: 'Ngày', render: (m) => (m.scheduledStartAt ? `Dự kiến ${formatDateTime(m.scheduledStartAt).slice(6)}` : formatDateTime(m.createdAt)) },
           ]}
           actions={(m) => ACTIVE.includes(m.status) ? (
             <>
@@ -89,7 +90,7 @@ export function MaintenancePage() {
 function CreateDrawer({ branchId, onClose, onDone }: { branchId: string; onClose: () => void; onDone: () => Promise<unknown> }) {
   const [vehicleId, setVehicleId] = useState('');
   const [reason, setReason] = useState('');
-  const [plannedAt, setPlannedAt] = useState('');
+  const [scheduledStartAt, setScheduledStartAt] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const available = useQuery({
     queryKey: ['vehicles', 'available', branchId],
@@ -98,23 +99,25 @@ function CreateDrawer({ branchId, onClose, onDone }: { branchId: string; onClose
   const vehicle = available.data?.find((v) => v.id === vehicleId);
   const assignees = useAssignees(vehicle?.branchId);
   const create = useMutation({
-    mutationFn: () => internalApi.post('/maintenance-orders', { body: { vehicleId, reason: reason.trim(), ...(plannedAt && { plannedAt }), ...(assigneeId && { assigneeId }) } }),
+    mutationFn: () => internalApi.post('/maintenance-orders', { body: { vehicleId, reason: reason.trim(), ...(scheduledStartAt && { scheduledStartAt }), ...(assigneeId && { assigneeId }) } }),
     onSuccess: async () => { await onDone(); onClose(); },
   });
-  const errors = fieldErrorsOf(create.error);
+  const errors = maintenanceErrors(create.error);
+  const dateError = errors.scheduledStartAt;
   return (
     <Drawer title="Lập lệnh bảo dưỡng định kỳ" onClose={onClose} footer={<>
       <Button kind="secondary" onClick={onClose}>Hủy</Button>
       <Button disabled={!vehicleId || reason.trim().length < 3} loading={create.isPending} loadingLabel="Đang lập..." onClick={() => create.mutate()}>Lập lệnh</Button>
     </>}>
       <div className="stack">
-        <ErrorBanner error={Object.keys(errors).length ? null : create.error} />
-        <Select label="Xe" required value={vehicleId} onChange={(e) => { setVehicleId(e.target.value); setAssigneeId(''); }} error={errors.vehicleId} hint="Chỉ xe đang sẵn sàng và không có đơn trong 48 giờ tới.">
+        <ErrorBanner error={dateError || errors.vehicleId || errors.reason || errors.assigneeId ? null : create.error} />
+        <Select label="Xe" required value={vehicleId} onChange={(e) => { create.reset(); setVehicleId(e.target.value); setAssigneeId(''); }} error={errors.vehicleId} hint="Chỉ hiển thị xe đang sẵn sàng.">
           <option value="">Chọn xe</option>
           {available.data?.map((v) => <option key={v.id} value={v.id}>{v.plate} · {v.modelName}</option>)}
         </Select>
         <TextArea label="Nội dung bảo dưỡng" required value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} />
-        <TextInput label="Ngày dự kiến" type="date" value={plannedAt} onChange={(e) => setPlannedAt(e.target.value)} />
+        <TextInput label="Ngày dự kiến" type="date" min={maintenanceDate(0)} max={maintenanceDate(30)} hint="Bỏ trống để bảo dưỡng ngay, hoặc chọn ngày trong 30 ngày tới." value={scheduledStartAt} error={dateError}
+          onChange={(e) => { setScheduledStartAt(e.target.value); if (dateError) create.reset(); }} />
         <Select label="Người thực hiện" value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} error={errors.assigneeId}>
           <option value="">Chưa phân công</option>
           {assignees.data?.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.staffCode})</option>)}

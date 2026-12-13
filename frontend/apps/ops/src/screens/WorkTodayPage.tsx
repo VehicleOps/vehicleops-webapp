@@ -51,12 +51,16 @@ export function WorkTodayPage() {
     return <Banner tone="warning" action={<Button kind="secondary" onClick={() => void query.refetch()}>Thử lại</Button>}>Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner>;
   }
   const q = query.data;
-  const total = q.pickups.length + q.returns.length + q.overdue.length + q.readinessChecks.length + q.incidentsToVerify.length + q.maintenanceOrders.length + q.incidentActions.length;
+  const refunds = q.refunds ?? [];
+  const settlements = q.settlements ?? [];
+  const total = refunds.length + settlements.length + q.pickups.length + q.returns.length + q.overdue.length + q.readinessChecks.length + q.incidentsToVerify.length + q.maintenanceOrders.length + q.incidentActions.length;
   if (total === 0) return <EmptyState icon={ClipboardCheck} title="Chưa có việc nào" body="Việc giao xe, nhận lại, sự cố và bảo dưỡng của chi nhánh sẽ hiện ở đây." />;
 
   return (
     <div className="stack">
       <StaleNotice updatedAt={query.dataUpdatedAt} />
+      <Group title="Chờ hoàn tiền tại quầy" count={refunds.length}>{refunds.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
+      <Group title="Quyết toán cọc" count={settlements.length}>{settlements.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
       <Group title="Giao xe" count={q.pickups.length}>{q.pickups.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
       <Group title="Nhận lại" count={q.returns.length}>{q.returns.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
       <Group title="Quá hạn" count={q.overdue.length}>{q.overdue.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>

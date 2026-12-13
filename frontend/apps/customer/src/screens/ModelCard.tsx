@@ -22,7 +22,7 @@ export function ModelCard({ model, to, showAvailable = false }: ModelCardProps) 
           <StatusBadge tone="neutral" label={vehicleTypeLabel(model.type)} />
         </div>
         <p className="text-small text-muted" style={{ margin: 0 }}>
-          {model.seats} chỗ · {fuelLabel(model.fuel)} · {transmissionLabel(model.transmission)}
+          {model.seats} chỗ · {fuelLabel(model.fuel)}{model.transmission ? ' · ' + transmissionLabel(model.transmission) : ''}
         </p>
         <p className="text-body-strong" style={{ margin: 0 }}>{formatMoney(model.dailyRate)} / ngày</p>
         {showAvailable ? <StatusBadge tone="good" label="Còn xe trống" /> : null}

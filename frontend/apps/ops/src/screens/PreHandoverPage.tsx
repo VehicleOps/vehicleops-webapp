@@ -42,6 +42,12 @@ export function PreHandoverPage() {
   const conds = Object.fromEntries(readiness.data.conditions.map((c) => [c.code, c.ok]));
   const failing = GATES.filter((g) => !conds[g]);
   const ready = failing.length === 0;
+  const documentsOk = ready && conds.RENTER_DOCUMENTS_VALID === true;
+  const needsRent = conds.RENTAL_FEE_PAID === false;
+  const pickup = order.data.order.pickupInspectionId;
+  const next = () => !documentsOk ? '/don/' + id + '/giao-xe/giay-to'
+    : needsRent ? '/don/' + id + '/thu-tien?muc=tien-thue'
+    : '/bien-ban/' + (pickup ?? crypto.randomUUID()) + (conds.INSPECTION_RECORDED ? '/xac-nhan' : '') + '?don=' + id + '&loai=PICKUP';
 
   return (
     <div className="stack">
@@ -61,6 +67,10 @@ export function PreHandoverPage() {
             {!conds[g] && g === 'CONTRACT_ACCEPTED' ? <Button kind="secondary" onClick={() => setConfirming((v) => !v)}>Khách xác nhận hợp đồng tại quầy</Button> : null}
           </li>
         ))}
+        {conds.RENTAL_FEE_PAID !== undefined ? <li className="work-row">
+          <span>{needsRent ? 'Chưa thu tiền thuê' : 'Đã thu tiền thuê'}</span>
+          {needsRent && !documentsOk ? <span className="text-small">Thu sau khi giấy tờ đạt</span> : null}
+        </li> : null}
       </ul>
 
       {confirming && !conds.CONTRACT_ACCEPTED ? (
@@ -74,7 +84,7 @@ export function PreHandoverPage() {
       ) : null}
 
       <BottomActionBar note={ready ? undefined : 'Cần giữ cọc và hợp đồng đã chấp nhận trước khi giao xe.'}>
-        <Button size="lg" disabled={!ready} onClick={() => navigate(`/don/${id}/giao-xe/giay-to`)}>Tiếp: kiểm tra giấy tờ</Button>
+        <Button size="lg" disabled={!ready} onClick={() => navigate(next())}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
       </BottomActionBar>
     </div>
   );

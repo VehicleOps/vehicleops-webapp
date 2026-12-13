@@ -106,6 +106,7 @@ export function ContractPage() {
   }
 
   const { order, etag } = orderQuery.data;
+  if (!order.priceSnapshot) return <Banner tone="waiting">Đơn chưa chốt giá thuê.</Banner>;
   const { user } = state;
 
   if (paymentId) {
@@ -213,16 +214,18 @@ export function ContractPage() {
             <dt>Trả xe</dt><dd>{formatDateTime(order.returnAt)}</dd>
             <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
             <dt className="text-body-strong">Tiền cọc</dt><dd className="text-body-strong">{formatMoney(order.deposit?.amount ?? order.priceSnapshot.depositAmount)}</dd>
-            <dt>Thanh toán</dt><dd>VNPay</dd>
+            <dt>Thanh toán</dt><dd>{order.rentalFeeDue === undefined ? 'VNPay' : 'Tại quầy'}</dd>
           </dl>
           <div>
-            <Button kind="ghost" onClick={() => setCancelling(true)}>Hủy đơn</Button>
+            {order.allowedActions.includes('cancel') ? <Button kind="ghost" onClick={() => setCancelling(true)}>Hủy đơn</Button> : null}
           </div>
         </section>
       </div>
       <BottomActionBar inline>
         <Button kind="secondary" size="lg" onClick={() => navigate(-1)}>Quay lại</Button>
-        {accepted ? (
+        {accepted && order.rentalFeeDue !== undefined ? (
+          <Button size="lg" onClick={() => navigate('/don/' + id)}>Xem đơn và đặt cọc tại quầy</Button>
+        ) : accepted ? (
           <Button size="lg" loading={pending === 'pay'} loadingLabel="Đang chuyển sang VNPay..." onClick={() => void pay()}>Thanh toán qua VNPay</Button>
         ) : (
           <Button size="lg" disabled={!agreed || profileMissing} loading={pending === 'accept'} loadingLabel="Đang ghi nhận..." onClick={() => void accept()}>Đồng ý hợp đồng</Button>

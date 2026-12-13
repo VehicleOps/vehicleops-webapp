@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { rentalModel, type RentalModelResponse, formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { AiPanel, Banner, BottomActionBar, Button, ConfirmDialog, SkeletonList, StatusBadge, TextArea } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useBranches, useOnlineNow, useRequestOutcome } from '../lib';
-import type { ListResponse, Order, RentalHistory, VehicleModel } from '../types';
+import type { ListResponse, Order, RentalHistory } from '../types';
 
 const FACTOR_LABEL: Record<string, string> = {
   LATE_RETURNS: 'Số lần trả xe trễ',
@@ -44,8 +44,8 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
     queryFn: async () => (await internalApi.get<RentalHistory>(`/customers/${customerId}/rental-history`)).data,
   });
   const models = useQuery({
-    queryKey: ['vehicle-models'],
-    queryFn: async () => (await internalApi.get<ListResponse<VehicleModel>>('/vehicle-models', { anonymous: true })).data.items,
+    queryKey: ['vehicle-models', 'approval'],
+    queryFn: async () => (await internalApi.get<ListResponse<RentalModelResponse>>('/vehicle-models', { anonymous: true })).data.items.map(rentalModel),
   });
   const { outcome, done, exhausted } = useRequestOutcome(requestId);
 
@@ -59,7 +59,7 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
     onSuccess: (d) => setRequestId(d.requestId),
   });
   const reject = useMutation({
-    mutationFn: () => internalApi.post(`/rental-orders/${orderId}/reject`, { ...(order.data?.etag && { ifMatch: order.data.etag }), body: { reason: reason.trim(), customerMessage: message.trim() } }),
+    mutationFn: () => internalApi.post(`/rental-orders/${orderId}/reject`, { ...(order.data?.etag && { ifMatch: order.data.etag }), body: { reason: reason.trim(), ...(order.data?.order.rentalFeeDue === undefined && { customerMessage: message.trim() }) } }),
     onSuccess: finish,
   });
   const approved = done && outcome?.status === 'SUCCEEDED';
@@ -89,19 +89,22 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
           <dt>Chi nhánh nhận</dt><dd>{branch}</dd>
           <dt>Nhận xe</dt><dd>{formatDateTime(o.pickupAt)}</dd>
           <dt>Trả xe</dt><dd>{formatDateTime(o.returnAt)}</dd>
+          {o.priceSnapshot ? <>
           <dt>Tiền thuê</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd>
           <dt>Tiền cọc</dt><dd>{formatMoney(o.priceSnapshot.depositAmount)}</dd>
+          </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
+          {o.pendingRentalRefund ? <><dt>Chờ hoàn tiền thuê tại quầy</dt><dd>{formatMoney(o.pendingRentalRefund)}</dd></> : null}
           <dt>Kênh đặt</dt><dd>{o.channel === 'ONLINE' ? 'Trực tuyến' : 'Tại quầy'}</dd>
         </dl>
       </section>
 
-      {risk ? (
+      {risk?.score != null ? (
         <AiPanel label="Tỷ lệ rủi ro của khách">
           <p className="text-num" style={{ margin: 0 }} aria-label={`Tỷ lệ rủi ro ${percent(risk.score)}`}>{percent(risk.score)}</p>
           <p className="text-small" style={{ margin: 0 }}>Ngưỡng chuyển sang chờ duyệt: {percent(risk.threshold)}. Điểm tính từ lịch sử thuê của khách, không phải kết quả của mô hình học máy.</p>
           <ul className="plain-list">
-            {risk.factors.map((f) => (
-              <li key={f.code}>{FACTOR_LABEL[f.code] ?? f.code}: {f.amount !== undefined ? formatMoney(f.amount) : f.count}</li>
+            {risk.factors?.map((f) => (
+              <li key={f.code}>{FACTOR_LABEL[f.code] ?? 'Yếu tố khác'}: {f.amount !== undefined ? formatMoney(f.amount) : f.count}</li>
             ))}
           </ul>
         </AiPanel>
@@ -135,10 +138,10 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
 
       {rejecting ? (
         <ConfirmDialog title="Từ chối đơn?" confirmLabel="Từ chối đơn" kind="danger" pending={reject.isPending}
-          onConfirm={() => (reason.trim().length >= 3 ? reject.mutate() : undefined)} onCancel={() => setRejecting(false)}>
+          onConfirm={() => (reason.trim().length >= (o.rentalFeeDue === undefined ? 3 : 5) && online ? reject.mutate() : undefined)} onCancel={() => setRejecting(false)}>
           <div className="stack">
-            <TextArea label="Lý do từ chối" required value={reason} onChange={(e) => setReason(e.target.value)} hint="Lý do nội bộ, ít nhất 3 ký tự" error={reasonErrors.reason} />
-            <TextArea label="Nội dung gửi khách" value={message} onChange={(e) => setMessage(e.target.value)} hint="Nói trung tính, không nêu lý do về rủi ro" />
+            <TextArea maxLength={300} label="Lý do từ chối" required value={reason} onChange={(e) => setReason(e.target.value)} hint={o.rentalFeeDue === undefined ? "Lý do nội bộ, ít nhất 3 ký tự" : "Nhập ít nhất 5 ký tự"} error={reasonErrors.reason} />
+            {o.rentalFeeDue === undefined ? <TextArea label="Nội dung gửi khách" value={message} onChange={(e) => setMessage(e.target.value)} hint="Nói trung tính, không nêu lý do về rủi ro" /> : null}
             <ErrorBanner error={reject.error} onReload={() => void order.refetch()} />
           </div>
         </ConfirmDialog>

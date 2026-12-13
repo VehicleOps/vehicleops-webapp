@@ -21,14 +21,17 @@ export interface VehicleModel { id: string; name: string; type: string; seats: n
 export interface Order {
   id: string; status: string; version: number; customerId: string; channel: string; createdAt: string | null;
   vehicleModelId: string; vehicleId: string | null; pickupBranchId: string; returnBranchId: string; pickupAt: string; returnAt: string;
-  priceSnapshot: { dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
+  rentalFeeDue?: number;
+  pendingRentalRefund?: number;
+  pendingCashRefund?: number;
+  priceSnapshot: null | { oneWayFee?: number; dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
   allowedActions: string[];
 }
 export interface RentalHistory {
   customer: { id: string; fullName: string };
   summary: { totalOrders: number; completedOrders: number; lateReturns: number; cancelledOrders: number; incidents: number; outstandingDebt: number };
   items: { rentalOrderId: string; status: string; pickupAt: string; returnAt: string; rentalAmount: number; lateFee: number }[];
-  riskAssessment?: { score: number; threshold: number; requiresApproval: boolean; source: string; factors: { code: string; count?: number; amount?: number }[] };
+  riskAssessment?: { score: number | null; threshold: number; requiresApproval: boolean; source: string; factors?: { code: string; count?: number; amount?: number }[] };
 }
 
 export interface Incident {
@@ -38,21 +41,32 @@ export interface Incident {
   vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null;
   verification: { findings: string; by: string; at: string } | null;
   disputes?: { id: string; reason: string; photoFileIds: string[]; status: string; createdAt: string; resolvedByName?: string; resolvedAt?: string }[];
-  decision: { action: string; severity: string; priority: string; deductionAmount: number; reason: string | null; customerMessage: string; decidedAt: string; decidedBy?: string; decidedByName?: string } | null;
+  severity?: string; priority?: string;
+  decision?: { decision?: 'APPROVE' | 'ADJUST' | 'REJECT'; blocksOperation?: boolean; action: string; severity: string; priority: string; deductionAmount: number; reason: string | null; customerMessage?: string; decidedAt: string; decidedBy?: string; decidedByName?: string } | null;
 }
-export interface ProposalTier { severity: string; priority: string; suggestedAction: string; suggestedDeductionAmount: number; rationale?: string }
+export interface ProposalTier { severity: string; priority: string; suggestedAction: string; blocksOperation?: boolean; suggestedDeductionAmount?: number; rationale?: string }
 /** Hai tầng: `baseline` là mức nền theo luật, `ai` là đề xuất RP-01 (null khi AI tắt hoặc không phản hồi); các trường cấp trên là phương án có hiệu lực. */
 export interface Proposal extends ProposalTier { incidentId: string; generatedBy: string; aiAvailable: boolean; baseline: ProposalTier; ai: ProposalTier | null }
 
 export interface MaintenanceOrder {
   id: string; vehicleId: string; branchId: string; reason: string; source: string; status: string; version: number; createdAt: string;
-  consecutive: number; needsRomAttention?: boolean; assigneeId: string | null; plannedAt?: string | null; cancelReason?: string;
+  consecutive: number; needsRomAttention?: boolean; assigneeId: string | null; scheduledStartAt?: string; scheduledEndAt?: string; cancelReason?: string;
 }
 export interface VehicleDocument { type: 'REGISTRATION' | 'INSURANCE'; number: string; expiresAt: string }
+export interface FleetDocument { id: string; docType: 'REGISTRATION' | 'TECHNICAL_INSPECTION' | 'LIABILITY_INSURANCE'; docNumber: string; validUntil: string | null; issuedAt: string | null }
 export interface Vehicle {
+  vin?: string; color?: string | null; etag?: string;
   id: string; plate: string; modelId?: string; modelName: string; status: string; statusReason?: string | null; branchId: string; odo: number; energyLevel?: number;
-  docsExpireAt?: string | null; documents?: VehicleDocument[]; maintenanceDue?: boolean; maintenanceDeferredUntil?: string | null; version?: number;
+  docsExpireAt?: string | null; documents?: (VehicleDocument | FleetDocument)[]; maintenanceDue?: boolean; version?: number;
 }
+export interface FleetSpecification {
+  id: string; brand: string; modelName: string; modelYear: number;
+  vehicleType: 'MOPED' | 'MOTORCYCLE' | 'CAR'; energySource: 'GASOLINE' | 'ELECTRIC';
+  seatingCapacity: number; engineCc: number | null; motorPowerKw: number | null;
+  requiredLicenseClass: string; dailyRate: number | null; hourlyRate: number | null;
+  depositAmount: number | null; version: number; etag: string;
+}
+export type FleetModel = FleetSpecification | VehicleModelFull;
 export interface VehicleModelFull { id: string; name: string; type: string; seats: number; fuel: string; transmission: string; dailyRate: number; depositAmount: number; version: number }
 export interface PriceList { id: string; status: string; effectiveFrom: string; version: number; items: { vehicleModelId: string; dailyRate: number; hourlyRate?: number; depositAmount: number }[] }
 export interface VehicleTimelineItem { at: string; entityType: string; entityId: string; transition: string; from: string | null; to: string | null; actor: string | null }

@@ -25,14 +25,20 @@ const PRIORITY_BY_CODE: Record<string, PriorityLevel> = { MOST_URGENT: 'Khẩn n
 
 export interface LevelPresentation { label: string; tone: Tone; strong: boolean }
 
+// Sự cố do Hệ thống ghi (sai lệch khi nhận lại, mất xe) chưa ai đánh giá; không được hiện thành "Thấp".
+const UNASSESSED = 'UNASSESSED';
+const NOT_ASSESSED: LevelPresentation = { label: 'Chưa đánh giá', tone: 'neutral', strong: false };
+
 /** Mức độ nghiêm trọng theo mã API → nhãn và màu (Mục 9.6). Mã lạ về "Thấp" để màn không vỡ. */
 export function severityPresentation(code: string): LevelPresentation {
+  if (code === UNASSESSED) return NOT_ASSESSED;
   const label = SEVERITY_BY_CODE[code] ?? 'Thấp';
   return { label, ...SEVERITY_PRESENTATION[label] };
 }
 
 /** Mức ưu tiên theo mã API → nhãn và màu (Mục 9.6). */
 export function priorityPresentation(code: string): LevelPresentation {
+  if (code === UNASSESSED) return NOT_ASSESSED;
   const label = PRIORITY_BY_CODE[code] ?? 'Không cần xử lý';
   return { label, ...PRIORITY_PRESENTATION[label] };
 }

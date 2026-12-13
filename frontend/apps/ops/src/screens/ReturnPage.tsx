@@ -32,11 +32,19 @@ export function ReturnPage() {
   async function openInspection(params: string) {
     const key = returnInspectionKey(id);
     const saved = await opsDrafts.load<string>(key).catch(() => undefined);
-    const inspectionId = saved?.value ?? `INSP-${crypto.randomUUID().slice(0, 8)}`;
+    const inspectionId = query.data?.order.returnInspectionId ?? saved?.value ?? crypto.randomUUID();
+    if (query.data?.order.returnInspectionId) {
+      const view = await internalApi.get<{ status: string }>('/inspections/' + inspectionId);
+      if (view.data.status === 'RECORDED') {
+        navigate('/bien-ban/' + inspectionId + '/xac-nhan?don=' + id + '&loai=RETURN');
+        return;
+      }
+    }
     if (!saved) await opsDrafts.save(key, inspectionId).catch(() => undefined);
     navigate(`/bien-ban/${inspectionId}?don=${id}&loai=RETURN${params}`);
   }
 
+  const open = useMutation({ mutationFn: openInspection });
   const receive = useMutation({
     mutationFn: () => internalApi.post<{ lateFee: number }>(`/rental-orders/${id}/return`, {
       ...(query.data?.etag && { ifMatch: query.data.etag }),
@@ -74,6 +82,7 @@ export function ReturnPage() {
       <Link to={`/don/${id}`} className="link">← Đơn {id}</Link>
       <h1 className="text-h1" style={{ margin: 0 }}>Nhận lại xe</h1>
       {!online ? <Banner tone="warning">Cần kết nối mạng để nhận lại xe.</Banner> : null}
+      <ErrorBanner error={open.error} onRetry={() => open.mutate(open.variables ?? '')} />
       <ErrorBanner error={receive.error && Object.keys(errors).length === 0 ? receive.error : null} onReload={reload} onRetry={() => receive.mutate()} />
       <OrderSummary order={order} />
 
@@ -82,7 +91,7 @@ export function ReturnPage() {
           <Banner tone="good">Đã nhận lại xe lúc {formatDateTime(order.returnedAt ?? new Date(now).toISOString())}.</Banner>
           {fee > 0 ? <Banner tone="attention">Phí trả xe trễ {formatMoney(fee)} sẽ được tính khi quyết toán cọc.</Banner> : null}
           <BottomActionBar>
-            <Button size="lg" onClick={() => void openInspection(odo ? `&odo=${odo}&nl=${energy}` : '')}>Lập biên bản nhận lại</Button>
+            <Button size="lg" loading={open.isPending} loadingLabel="Đang mở..." onClick={() => open.mutate(odo ? `&odo=${odo}&nl=${energy}` : '')}>Lập biên bản nhận lại</Button>
           </BottomActionBar>
         </>
       ) : (

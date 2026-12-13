@@ -27,6 +27,7 @@ function validate(form: Form, agreed: boolean): Record<string, string> {
 export function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState<Form>(EMPTY);
+  const [choices, setChoices] = useState<Record<string, number>>({});
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
@@ -40,6 +41,8 @@ export function RegisterPage() {
     queryFn: async () => (await api.get<TermsVersion & { content: string }>('/terms-versions/current', { anonymous: true })).data,
   });
   const currentTerms = terms.data;
+  const documents = currentTerms?.consentDocuments;
+  const selected = documents?.filter((d) => choices[d.purpose] === d.versionNo);
 
   const set = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -47,7 +50,7 @@ export function RegisterPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!currentTerms) return;
-    const found = validate(form, agreed);
+    const found = validate(form, documents ? documents.length > 0 && documents.every((d) => !d.required || choices[d.purpose] === d.versionNo) : agreed);
     setErrors(found);
     setDuplicate(false);
     setSystemError(false);
@@ -61,14 +64,19 @@ export function RegisterPage() {
           phone: form.phone.trim(),
           email: form.email.trim(),
           password: form.password,
-          termsVersion: currentTerms.version,
+          ...(selected ? { consents: selected.map(({ purpose, versionNo }) => ({ purpose, versionNo })) } : { termsVersion: currentTerms.version }),
         },
       });
       setDone(true);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) setDuplicate(true);
       else if (error instanceof ApiError && error.status === 400) setErrors(fieldErrorsOf(error));
-      else if (isConnectionProblem(error) || error instanceof ApiError) setSystemError(true);
+      else if (error instanceof ApiError && error.status === 422) {
+        setChoices({});
+        setAgreed(false);
+        setErrors({ agreed: 'Hãy kiểm tra lại các mục bắt buộc và phiên bản hiện hành.' });
+        await terms.refetch();
+      } else if (isConnectionProblem(error) || error instanceof ApiError) setSystemError(true);
       else throw error;
     } finally {
       setPending(false);
@@ -115,14 +123,27 @@ export function RegisterPage() {
             Chưa tải được văn bản điều khoản nên chưa đăng ký được.
           </Banner>
         ) : null}
-        <Checkbox
+        {documents ? documents.map((d) => (
+          <div className="stack" key={d.purpose}>
+            <details className="faq">
+              <summary className="link">{d.title} · Phiên bản {d.versionNo}</summary>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{d.content}</p>
+            </details>
+            <Checkbox label={`Tôi đồng ý với ${d.title} (${d.required ? 'bắt buộc' : 'tùy chọn'})`}
+              checked={choices[d.purpose] === d.versionNo}
+              onChange={(e) => setChoices({ ...choices, [d.purpose]: e.target.checked ? d.versionNo : -1 })} />
+          </div>
+        )) : <Checkbox
           checked={agreed}
           onChange={(e) => setAgreed(e.target.checked)}
           error={errors.agreed}
           label={`Tôi đồng ý với điều khoản thuê xe và chính sách dữ liệu cá nhân${currentTerms ? ` (phiên bản ${currentTerms.version})` : ''}.`}
-        />
+        />}
+        {documents && (errors.agreed || errors.consents || !documents.length) ? (
+          <Banner tone="attention">{errors.agreed || errors.consents || 'Chưa có văn bản để xác nhận.'}</Banner>
+        ) : null}
         <BottomActionBar>
-          <Button type="submit" size="lg" loading={pending} loadingLabel="Đang đăng ký..." disabled={!currentTerms}>
+          <Button type="submit" size="lg" loading={pending} loadingLabel="Đang đăng ký..." disabled={!currentTerms || documents?.length === 0 || terms.isFetching}>
             Đăng ký
           </Button>
         </BottomActionBar>

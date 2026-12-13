@@ -105,6 +105,33 @@ describe('KH-01 Đăng ký', () => {
     expect(calls.some((c) => c.path.endsWith('/auth/register'))).toBe(false);
   });
 
+  it('chỉ gửi phiên bản từng mục đã chọn, không tự nhận mục tùy chọn', async () => {
+    const docs = [
+      { purpose: 'DATA_PROCESSING', title: 'Xử lý dữ liệu', versionNo: 4, required: true, content: 'Nội dung bắt buộc' },
+      { purpose: 'MARKETING', title: 'Nhận tin', versionNo: 2, required: false, content: 'Nội dung tùy chọn' },
+    ];
+    const calls = stubApi(({ url }) => {
+      if (url.pathname.endsWith('/auth/refresh')) return refreshFails;
+      if (url.pathname.endsWith('/terms-versions/current')) return { body: { ...terms, consentDocuments: docs } };
+      if (url.pathname.endsWith('/auth/register')) return { status: 201, body: {} };
+      return undefined;
+    });
+    renderApp('/dang-ky');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Họ và tên/), 'Lê Thảo');
+    await user.type(screen.getByLabelText(/Số điện thoại/), '0912345678');
+    await user.type(screen.getByLabelText(/Email/), 'thao@example.vn');
+    await user.type(screen.getByLabelText(/^Mật khẩu/), 'MatKhau-du-dai-1');
+    await user.type(screen.getByLabelText(/Nhập lại mật khẩu/), 'MatKhau-du-dai-1');
+    expect(screen.getByRole('checkbox', { name: /Nhận tin/ })).not.toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: /Xử lý dữ liệu/ }));
+    await user.click(screen.getByRole('button', { name: 'Đăng ký' }));
+    expect(await screen.findByText('Đăng ký thành công')).toBeInTheDocument();
+    const body = calls.find((c) => c.path.endsWith('/auth/register'))?.body;
+    expect(body).toMatchObject({ consents: [{ purpose: 'DATA_PROCESSING', versionNo: 4 }] });
+    expect(body).not.toHaveProperty('termsVersion');
+  });
+
   it('409 hiện banner có liên kết Đăng nhập và Quên mật khẩu; gửi kèm phiên bản điều khoản', async () => {
     const calls = stubApi(({ url }) => {
       if (url.pathname.endsWith('/auth/refresh')) return refreshFails;

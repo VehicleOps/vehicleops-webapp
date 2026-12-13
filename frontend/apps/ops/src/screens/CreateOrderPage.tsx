@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
-import { VEHICLE_TYPE_OPTIONS, formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
+import { hasRentalPrice, rentalModel, type RentalModelResponse, availabilityFilter, VEHICLE_TYPE_OPTIONS, formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
 import { internalApi, useInternalSession } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, EmptyState, Select, SkeletonList, StatusBadge, TextInput } from '@vehicleops/ui';
 import { SearchX } from 'lucide-react';
@@ -13,7 +13,7 @@ import type { RiskAssessment } from '../types';
 
 interface Customer { id: string; fullName: string; phone: string; email: string | null; riskAssessment?: RiskAssessment | null }
 interface Model { id: string; name: string; type: string; seats: number; dailyRate: number; depositAmount: number }
-interface Quote { days: number; extraHours?: number; dailyRate: number; rentalAmount: number; depositAmount: number; totalAmount: number }
+interface Quote { priceListVersion?: number; days: number; extraHours?: number; dailyRate: number; rentalAmount: number; depositAmount: number; totalAmount: number }
 
 const STEPS = ['Khách hàng', 'Xe và thời gian', 'Xác nhận'];
 
@@ -67,7 +67,8 @@ export function CreateOrderPage() {
   const online = useOnlineNow();
   const [step, setStep] = useState(1);
   const [phone, setPhone] = useState('');
-  const [searched, setSearched] = useState('');
+  const [byDocument, setByDocument] = useState(false);
+  const [documentNumber, setDocumentNumber] = useState('');
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [creating, setCreating] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -81,10 +82,11 @@ export function CreateOrderPage() {
   const [key, setKey] = useState(newIdempotencyKey);
 
   const phoneOk = /^0\d{9}$/.test(phone);
-  const search = useQuery({
-    queryKey: ['customer-search', searched],
-    enabled: searched !== '',
-    queryFn: async () => (await internalApi.get<{ items: Customer[] }>('/customer-accounts', { query: { phone: searched } })).data.items,
+  const docNumber = documentNumber.replace(/[\s.-]/g, '').toUpperCase();
+  const lookupValid = byDocument ? /^[A-Z0-9]{6,20}$/.test(docNumber) : phoneOk;
+  const search = useMutation({
+    gcTime: 0,
+    mutationFn: async () => (await internalApi.get<{ items: Customer[] }>('/customer-accounts', { query: byDocument ? { docNumber } : { phone } })).data.items,
   });
   const createCustomer = useMutation({
     mutationFn: () => internalApi.post<Customer>('/customer-accounts', { body: { fullName: fullName.trim(), phone, ...(email.trim() && { email: email.trim() }) } }),
@@ -94,7 +96,7 @@ export function CreateOrderPage() {
   const availability = useQuery({
     queryKey: ['counter-availability', branchId, from, to, type],
     enabled: step === 2 && timesOk && branchId !== '',
-    queryFn: async () => (await internalApi.get<{ items: Model[] }>('/availability', { query: { branchId, from: toApiIso(from), to: toApiIso(to), type: type || undefined } })).data.items,
+    queryFn: async () => (await internalApi.get<{ items: RentalModelResponse[] }>('/availability', { query: { branchId, from: toApiIso(from), to: toApiIso(to), ...availabilityFilter(type) } })).data.items.map(rentalModel).filter(hasRentalPrice).filter((m) => !type || m.type === type),
   });
   const quote = useQuery({
     queryKey: ['counter-quote', model?.id, branchId, from, to],
@@ -105,7 +107,7 @@ export function CreateOrderPage() {
   const submit = useMutation({
     mutationFn: () => internalApi.post<{ requestId: string }>('/rental-orders', {
       idempotencyKey: key,
-      body: { customerId: customer?.id, vehicleModelId: model?.id, pickupBranchId: branchId, pickupAt: toApiIso(from), returnAt: toApiIso(to) },
+      body: { priceListVersion: quote.data?.priceListVersion, customerId: customer?.id, vehicleModelId: model?.id, pickupBranchId: branchId, pickupAt: toApiIso(from), returnAt: toApiIso(to) },
     }),
     onSuccess: (res) => {
       setRequestId(res.data.requestId);
@@ -125,32 +127,38 @@ export function CreateOrderPage() {
 
   const duplicate = createCustomer.error instanceof ApiError && createCustomer.error.status === 409;
   const errors = fieldErrorsOf(createCustomer.error);
-  const found = search.data?.[0];
+  const found = search.data?.length === 1 ? search.data[0] : undefined;
 
   return (
     <div className="stack">
       {heading}
       {stepper}
       {!online ? <Banner tone="warning">Cần kết nối mạng để tạo đơn.</Banner> : null}
-      <ErrorBanner error={(createCustomer.error && !duplicate && Object.keys(errors).length === 0 ? createCustomer.error : null) ?? submit.error} onRetry={() => submit.mutate()} onReload={() => { submit.reset(); setStep(2); }} />
+      <ErrorBanner error={(createCustomer.error && !duplicate && Object.keys(errors).length === 0 ? createCustomer.error : null) ?? submit.error} onRetry={() => createCustomer.error ? createCustomer.mutate() : submit.mutate()} onReload={() => { submit.reset(); setStep(2); }} />
 
       {step === 1 ? (
         <>
           <section className="card stack">
-            <TextInput label="Số điện thoại khách" inputMode="numeric" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, '')); setCustomer(null); setCreating(false); }} error={phone !== '' && !phoneOk ? 'Nhập số điện thoại 10 số, bắt đầu bằng 0.' : undefined} />
-            <div><Button kind="secondary" disabled={!phoneOk || !online} onClick={() => { setSearched(phone); setCustomer(null); setCreating(false); }}>Tìm khách</Button></div>
-            {searched === phone && search.isPending ? <SkeletonList rows={1} /> : null}
-            {searched === phone && search.isError ? <ErrorBanner error={search.error} onRetry={() => void search.refetch()} /> : null}
-            {searched === phone && found ? (
+            <Select label="Tìm theo" value={byDocument ? "document" : "phone"} onChange={(e) => { setByDocument(e.target.value === "document"); search.reset(); setCustomer(null); setCreating(false); setDocumentNumber(""); }}>
+              <option value="phone">Số điện thoại</option>
+              <option value="document">Số giấy tờ</option>
+            </Select>
+            {byDocument ? <TextInput label="Số giấy tờ" autoComplete="off" maxLength={30} value={documentNumber} onChange={(e) => { setDocumentNumber(e.target.value); search.reset(); setCustomer(null); }} hint="Nhập đầy đủ số giấy tờ của khách." /> : <TextInput label="Số điện thoại khách" inputMode="numeric" value={phone} onChange={(e) => { search.reset(); setPhone(e.target.value.replace(/\D/g, '')); setCustomer(null); setCreating(false); }} error={phone !== '' && !phoneOk ? 'Nhập số điện thoại 10 số, bắt đầu bằng 0.' : undefined} />}
+            <div><Button kind="secondary" disabled={!lookupValid || !online || search.isPending} onClick={() => { search.mutate(); setCustomer(null); setCreating(false); }}>Tìm khách</Button></div>
+            {search.isPending ? <SkeletonList rows={1} /> : null}
+            {search.isError ? <ErrorBanner error={search.error} onRetry={() => search.mutate()} /> : null}
+            {found ? (
               <div className="row row--between">
                 <span className="stack" style={{ gap: 'var(--space-1)' }}>
                   <span><span className="text-title">{found.fullName}</span><span className="text-small text-muted"> · {found.phone}</span></span>
                   {found.riskAssessment !== undefined ? <RiskScore risk={found.riskAssessment} /> : null}
                 </span>
-                <Button size="md" onClick={() => { setCustomer(found); setIsNew(false); setStep(2); }}>Chọn khách</Button>
+                <Button size="md" onClick={() => { setCustomer(found); setDocumentNumber(''); search.reset(); setIsNew(false); setStep(2); }}>Chọn khách</Button>
               </div>
             ) : null}
-            {searched === phone && search.data && !found && !creating ? (
+            {search.data && search.data.length > 1 ? <Banner tone="attention">Có nhiều hồ sơ trùng khớp. Hãy kiểm tra lại số điện thoại.</Banner> : null}
+            {byDocument && search.data?.length === 0 ? <Banner tone="info">Chưa tìm thấy hồ sơ. Hãy tra cứu bằng số điện thoại.</Banner> : null}
+            {!byDocument && search.data?.length === 0 && !creating ? (
               <Banner tone="info" action={<Button kind="secondary" onClick={() => setCreating(true)}>Tạo hồ sơ khách</Button>}>Chưa có khách với số này.</Banner>
             ) : null}
           </section>

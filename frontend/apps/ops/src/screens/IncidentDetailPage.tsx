@@ -49,14 +49,16 @@ export function IncidentDetailPage() {
   });
   const proposal = useQuery({
     queryKey: ['incidents', id, 'proposal'],
-    enabled: incident?.status === 'PROPOSAL' || incident?.status === 'PROCESSED',
+    enabled: incident?.status === 'PROPOSAL',
     queryFn: async () => (await internalApi.get<Proposal>(`/incidents/${id}/proposal`)).data,
   });
   const queue = useQuery({
     queryKey: ['work-queue'],
+    // Chỉ bản demo có quyết định kèm adjusted và hàng đợi phân công.
+    enabled: incident?.status === 'PROCESSED' && incident.decision?.adjusted !== undefined,
     queryFn: async () => (await internalApi.get<WorkQueue>('/work-queue')).data,
   });
-  const assignment = queue.data?.incidentActions.find((a) => a.incidentId === id);
+  const assignment = incident?.decision?.adjusted !== undefined ? queue.data?.incidentActions.find((a) => a.incidentId === id) : undefined;
 
   const refresh = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ['incidents'] }),
@@ -116,7 +118,7 @@ export function IncidentDetailPage() {
           <dt>Ghi nhận lúc</dt><dd>{formatDateTime(incident.createdAt)}</dd>
           <dt>Mô tả</dt><dd>{incident.description}</dd>
           <dt>Ảnh</dt><dd>{incident.photoFileIds.length} ảnh</dd>
-          {incident.verification ? <><dt>Kết quả xác minh</dt><dd>{incident.verification.findings}</dd></> : null}
+          {incident.verification?.findings ? <><dt>Kết quả xác minh</dt><dd>{incident.verification.findings}</dd></> : null}
         </dl>
       </section>
 
@@ -132,7 +134,7 @@ export function IncidentDetailPage() {
         </ConfirmDialog>
       ) : null}
 
-      {incident.status === 'RECORDED' ? (
+      {incident.status === 'RECORDED' && incident.allowedActions?.includes('verify') ? (
         <>
           <section className="card stack" aria-label="Xác minh">
             <h2 className="text-h2" style={{ margin: 0 }}>Xác minh</h2>
@@ -150,11 +152,13 @@ export function IncidentDetailPage() {
       {incident.status === 'PROPOSAL' || incident.status === 'PROCESSED' || incident.status === 'DISPUTED' || incident.status === 'CLOSED' ? (
         <>
           {incident.status === 'PROPOSAL' ? <Banner tone="waiting">Chờ quản lý duyệt phương án. Bạn sẽ nhận việc thực hiện sau khi quản lý quyết định.</Banner> : null}
+          <ErrorBanner error={proposal.error} onRetry={() => void proposal.refetch()} />
           {proposal.data && !decision ? (
             <section className="card stack" aria-label="Đề xuất">
               <h2 className="text-h2" style={{ margin: 0 }}>{proposal.data.aiAvailable ? 'Đề xuất của AI' : 'Mức nền theo luật'}</h2>
               <div className="row"><Level kind="severity" code={proposal.data.severity} /><Level kind="priority" code={proposal.data.priority} /></div>
               <p style={{ margin: 0 }}>{proposal.data.suggestedAction}</p>
+              {proposal.data.blocksOperation ? <Banner tone="attention">Đề xuất chặn khai thác xe.</Banner> : null}
               {!proposal.data.aiAvailable ? <p className="text-small text-muted" style={{ margin: 0 }}>Chưa có đề xuất bổ sung; hiện mức nền theo luật.</p> : null}
             </section>
           ) : null}
@@ -165,7 +169,8 @@ export function IncidentDetailPage() {
               <p style={{ margin: 0 }}>{decision.action}</p>
               <dl className="kv">
                 <dt>Khấu trừ</dt><dd>{formatMoney(decision.deductionAmount)}</dd>
-                <dt>Thông báo cho khách</dt><dd>{decision.customerMessage}</dd>
+                {decision.blocksOperation ? <><dt>Khai thác xe</dt><dd>Chặn khai thác</dd></> : null}
+                {decision.customerMessage ? <><dt>Thông báo cho khách</dt><dd>{decision.customerMessage}</dd></> : null}
               </dl>
             </section>
           ) : null}
@@ -180,7 +185,7 @@ export function IncidentDetailPage() {
               </BottomActionBar>
             </>
           ) : null}
-          {incident.status === 'PROCESSED' && !assignment ? <Banner tone="good">Đã xử lý, khách đã được báo kết quả.</Banner> : null}
+          {incident.status === 'PROCESSED' && !assignment ? <Banner tone="good">Đã có quyết định xử lý.</Banner> : null}
           {incident.status === 'DISPUTED' ? <Banner tone="attention">Khách đang khiếu nại kết quả; quản lý sẽ giải quyết.</Banner> : null}
           {incident.status === 'CLOSED' ? <Banner tone="good">Sự cố đã đóng.</Banner> : null}
         </>

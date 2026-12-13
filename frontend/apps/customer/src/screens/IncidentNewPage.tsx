@@ -6,7 +6,7 @@ import { Banner, BottomActionBar, Button, EmptyState, PhotoPicker, Select, Skele
 import { CircleCheck } from 'lucide-react';
 import { api } from '../api/client';
 import type { Incident } from '../api/types';
-import { MAX_PHOTOS, fieldErrorsOf, guardCodes, isConnectionProblem } from '../lib';
+import { MAX_PHOTOS, fieldErrorsOf, guardCodes, canReportIncident, isConnectionProblem } from '../lib';
 import { usePhotoUploads } from '../photos';
 import { useOrder } from '../queries';
 
@@ -41,7 +41,7 @@ export function IncidentNewPage() {
       />
     );
   }
-  if (!order.allowedActions.includes('report-incident')) {
+  if (!canReportIncident(order.status)) {
     return <Banner tone="attention">Chỉ báo được sự cố khi đang thuê xe.</Banner>;
   }
 

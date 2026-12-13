@@ -24,12 +24,15 @@ export function OrderSummary({ order, showRisk = false }: { order: Order; showRi
         <dt>Xe</dt><dd>{order.vehicle ? vehicleText({ vehiclePlate: order.vehicle.plate, modelName: order.vehicle.modelName }) : 'Chưa gán xe'}</dd>
         <dt>Nhận xe</dt><dd>{formatDateTime(order.pickupAt)}</dd>
         <dt>Trả xe</dt><dd>{formatDateTime(order.returnAt)}</dd>
+        {order.priceSnapshot ? <>
         <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
         <dt>Tiền cọc</dt>
         <dd>
           {formatMoney(order.priceSnapshot.depositAmount)}{' '}
           {deposit ? <StatusBadge tone={deposit.tone} label={deposit.label} /> : null}
         </dd>
+        </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
+        {order.rentalFeeDue ? <><dt>Tiền thuê còn phải thu</dt><dd>{formatMoney(order.rentalFeeDue)}</dd></> : null}
       </dl>
     </section>
   );

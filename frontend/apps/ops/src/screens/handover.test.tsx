@@ -20,6 +20,47 @@ function orderRoutes(order = makeOrder(), readiness = cond()): Handler {
   };
 }
 
+describe('Thanh toán theo khoản trên đơn', () => {
+  it.each([
+    ['tien-thue', 'RENTAL'],
+    ['hoan-tien-thue', 'RENTAL_REFUND'],
+    ['phi&phi=PH-1', 'CHARGE'],
+  ])('gửi đúng mục đích %s và dùng lại khóa khi thử lại', async (muc, purpose) => {
+    let attempts = 0;
+    const calls = stubApi((r) => {
+      if (r.path === '/rental-orders/DT-1') return { body: makeOrder({ rentalFeeDue: 125000, pendingRentalRefund: 125000 }) };
+      if (r.path.endsWith('/deposit')) return { body: { deductions: [{ id: 'PH-1', status: 'PENDING', amount: 125000, kind: 'LATE_FEE' }] } };
+      if (r.path === '/payments/cash') return ++attempts === 1 ? { status: 503, body: {} } : { status: 201, body: { paymentId: 'TM-1' } };
+      return undefined;
+    });
+    renderApp('/don/DT-1/thu-tien?muc=' + muc);
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText(/Số tiền (nhận|chi)/);
+    const button = screen.getByRole('button', { name: /Ghi nhận khoản thu|Xác nhận đã hoàn tiền thuê/ });
+    await user.type(input, '12500');
+    expect(button).toBeDisabled();
+    await user.type(input, '0');
+    await user.click(button);
+    await user.click(await screen.findByRole('button', { name: 'Thử lại' }));
+    await screen.findByText(/Đã ghi nhận/);
+    const payments = calls.filter((r) => r.path === '/payments/cash');
+    expect(payments).toHaveLength(2);
+    expect(payments[0]?.body).toEqual({ rentalOrderId: 'DT-1', method: 'CASH', amount: 125000, purpose, ...(purpose === 'CHARGE' && { orderChargeId: 'PH-1' }) });
+    expect(payments[0]?.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(payments[1]?.headers.get('Idempotency-Key')).toBe(payments[0]?.headers.get('Idempotency-Key'));
+  });
+
+  it('chỉ đưa sang thu tiền thuê sau khi giấy tờ đạt', async () => {
+    const readiness = cond();
+    readiness.conditions[0]!.ok = true;
+    readiness.conditions.push({ code: 'RENTAL_FEE_PAID', ok: false });
+    stubApi(orderRoutes(makeOrder({ rentalFeeDue: 125000 }), readiness));
+    renderApp('/don/DT-1/giao-xe/kiem-tra');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Thu tiền thuê tại quầy' }));
+    expect(await screen.findByText('Tiền thuê phải thu')).toBeInTheDocument();
+  });
+});
+
 describe('TN-04 Chi tiết đơn', () => {
   it('a: đơn đã xác nhận có Bắt đầu giao xe và Hủy đơn, không hiện mã nghiệp vụ', async () => {
     stubApi(orderRoutes());

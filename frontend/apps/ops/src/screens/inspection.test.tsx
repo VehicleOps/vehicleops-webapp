@@ -102,6 +102,7 @@ describe('TN-03 Khách xác nhận biên bản', () => {
     await user.click(confirm);
     expect(await screen.findByText(/Đã bàn giao xe/)).toBeInTheDocument();
     const call = calls.find((c) => c.path.endsWith('/confirm'));
+    expect(call?.headers.get('Idempotency-Key')).toBeTruthy();
     expect(call?.body).toEqual({ customerAcknowledged: true, customerSignatureFileId: 'F-9' });
     expect(call?.headers.get('If-Match')).toBe('"c1"');
     expect(calls.find((c) => c.path === '/uploads')?.body).toMatchObject({ purpose: 'SIGNATURE' });

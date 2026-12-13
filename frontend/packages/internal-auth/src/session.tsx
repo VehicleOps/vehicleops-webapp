@@ -1,3 +1,4 @@
+import { ApiError } from '@vehicleops/api-client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { internalApi, refreshAccessToken, setAccessToken, setSessionLostHandler } from './client';
@@ -23,7 +24,9 @@ async function restoreSession(): Promise<InternalUser | null> {
   if (!(await refreshAccessToken())) return null;
   try {
     const me = (await internalApi.get<InternalUser>('/me')).data;
-    return me.aud === 'internal' ? me : null;
+    if (me.aud === 'internal') return me;
+    setAccessToken(null);
+    return null;
   } catch {
     return null;
   }
@@ -54,6 +57,7 @@ export function InternalSessionProvider({ children, onSessionCleared }: { childr
       anonymous: true,
       body: { identifier, password, audience: 'internal' },
     });
+    if (res.data.user.aud !== 'internal') throw new ApiError(401, undefined);
     setAccessToken(res.data.accessToken);
     setState({ status: 'authenticated', user: res.data.user });
     return res.data.user;
@@ -62,6 +66,7 @@ export function InternalSessionProvider({ children, onSessionCleared }: { childr
   const switchRole = useCallback(async (role: string) => {
     await internalApi.post('/auth/switch-role', { body: { role } });
     const me = (await internalApi.get<InternalUser>('/me')).data;
+    if (me.aud !== 'internal' || me.role !== role) throw new Error('Chưa chuyển được vai trò.');
     setState({ status: 'authenticated', user: me });
   }, []);
 

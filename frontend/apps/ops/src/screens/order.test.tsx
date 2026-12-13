@@ -30,6 +30,18 @@ async function fillTimes(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('TN-02 Tạo đơn hộ', () => {
+  it('tra cứu theo số giấy tờ đầy đủ và không gửi kèm số điện thoại', async () => {
+    const calls = stubApi(({ path }) => path === '/customer-accounts' ? { body: { items: [customer] } } : undefined);
+    renderApp('/tao-don');
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Tìm theo'), 'document');
+    await user.type(screen.getByLabelText('Số giấy tờ'), 'AB-123456');
+    await user.click(screen.getByRole('button', { name: 'Tìm khách' }));
+    expect(await screen.findByText('Lê Thảo')).toBeInTheDocument();
+    const query = calls.find((r) => r.path === '/customer-accounts')?.url.searchParams;
+    expect(query?.get('docNumber')).toBe('AB123456');
+    expect(query?.has('phone')).toBe(false);
+  });
   it('đi hết ba bước và gửi đơn với Idempotency-Key, rồi dẫn tới đơn và thu cọc', async () => {
     const calls = stubApi(createHandler((r) => {
       if (r.path === '/rental-orders' && r.method === 'POST') return { status: 202, body: { requestId: 'REQ-1', status: 'QUEUED' } };

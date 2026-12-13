@@ -6,6 +6,23 @@ import type { Handler } from '../test-utils';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('quyết toán phẳng phân biệt tiền thuê, khoản chờ thu và phần giữ dự phòng', async () => {
+  stubApi(({ path }) => {
+    if (path === '/rental-orders/DT-1') return { body: makeOrder({ status: 'OPERATIONALLY_CLOSED', lateFee: 90000 }) };
+    if (path.endsWith('/deposit')) return { body: {
+      status: 'HOLDBACK', amount: 5000000, holdbackAmount: 500000, awaitingIncident: true,
+      deductedAmount: 0, debtAmount: 0, refundAmount: 0, pendingCashRefund: 4500000,
+      deductions: [{ id: 'P-1', kind: 'RENTAL', status: 'PAID', amount: 1200000 }, { id: 'P-2', kind: 'LATE_FEE', status: 'PENDING', amount: 90000 }],
+    } };
+    if (path === '/refunds') return { body: { items: [] } };
+    return undefined;
+  });
+  renderApp('/don/DT-1/quyet-toan');
+  expect(await screen.findByText('Tiền thuê đã trả')).toBeInTheDocument();
+  expect(screen.getByText('Đang chờ xử lý sự cố')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Thu phí trả trễ/ })).toHaveAttribute('href', '/don/DT-1/thu-tien?muc=phi&phi=P-2');
+});
+
 const inProgress = makeOrder({ status: 'IN_PROGRESS', allowedActions: ['return', 'extend'], returnAt: '2099-12-12T08:00:00+07:00', deposit: { id: 'D', status: 'HELD', amount: 5000000, holdbackAmount: 0, debtAmount: 0, refundAmount: 0 } });
 const orderOnly = (o: unknown): Handler => ({ path }) => (path === '/rental-orders/DT-1' ? { body: o, headers: { ETag: '"v1"' } } : undefined);
 

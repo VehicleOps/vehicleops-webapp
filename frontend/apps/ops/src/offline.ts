@@ -66,11 +66,11 @@ export const opsDrafts: DraftStore = new Proxy({} as DraftStore, {
 });
 
 /** Lệnh đang chờ hoặc đã lỗi của một bản ghi, cập nhật theo hàng đợi. */
-export function useQueuedCommands(recordKey: string): QueuedCommand[] {
+export function useQueuedCommands(recordKey?: string): QueuedCommand[] {
   const [list, setList] = useState<QueuedCommand[]>([]);
   useEffect(() => {
     let active = true;
-    const load = () => void opsQueue.commands().then((all) => active && setList(all.filter((c) => c.recordKey === recordKey)), () => undefined);
+    const load = () => void opsQueue.commands().then((all) => active && setList(recordKey === undefined ? all : all.filter((c) => c.recordKey === recordKey)), () => undefined);
     load();
     const off = opsQueue.subscribe(load);
     return () => {

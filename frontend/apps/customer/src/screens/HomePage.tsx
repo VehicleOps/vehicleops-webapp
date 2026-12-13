@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { MapPin } from 'lucide-react';
-import { VEHICLE_TYPE_OPTIONS, unitLabel } from '@vehicleops/domain';
+import { hasRentalPrice, VEHICLE_TYPE_OPTIONS, unitLabel } from '@vehicleops/domain';
 import { Banner, Button, Select, SkeletonList, TextInput } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { ListResponse, Order } from '../api/types';
@@ -97,7 +97,7 @@ export function HomePage() {
           <Banner tone="warning" action={<Button kind="secondary" onClick={() => void models.refetch()}>Thử lại</Button>}>Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner>
         ) : (
           <div className="card-flow">
-            {models.data.map((m) => <ModelCard key={m.id} model={m} to={`/mau-xe/${m.id}`} />)}
+            {models.data.filter(hasRentalPrice).map((m) => <ModelCard key={m.id} model={m} to={`/mau-xe/${m.id}`} />)}
           </div>
         )}
       </section>
