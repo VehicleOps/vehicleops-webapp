@@ -66,8 +66,16 @@ export function InternalLoginPage({ appRole, appUrls = DEV_APP_URLS, notice }: I
   }
 
   async function choose(role: InternalRole) {
-    await switchRole(role);
-    enter(role);
+    setPending(true);
+    setFailure(null);
+    try {
+      await switchRole(role);
+      enter(role);
+    } catch {
+      setFailure({ kind: 'connection' });
+    } finally {
+      setPending(false);
+    }
   }
 
   if (state.status === 'loading') return <SkeletonList />;
@@ -94,8 +102,9 @@ export function InternalLoginPage({ appRole, appUrls = DEV_APP_URLS, notice }: I
         <p style={{ margin: 0 }}>
           Tài khoản của bạn có nhiều vai trò. Chọn phân hệ để làm việc.
         </p>
+        {failure && <Banner tone="warning">Chưa chuyển được phân hệ. Hãy thử lại hoặc đăng nhập lại.</Banner>}
         {roles.map((role, i) => (
-          <Button key={role} size="lg" kind={i === 0 ? 'primary' : 'secondary'} onClick={() => void choose(role)}>
+          <Button key={role} disabled={pending} size="lg" kind={i === 0 ? 'primary' : 'secondary'} onClick={() => void choose(role)}>
             {APP_LABEL[role]}
           </Button>
         ))}

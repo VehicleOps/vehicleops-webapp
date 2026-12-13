@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FilesService } from '../src/modules/files/files.service';
 import { OrderCommandsService } from '../src/modules/rental/order-commands.service';
 import { minimumAge, oldEnough } from '../src/modules/rental/renter-rules';
 import { loadConfig } from '../src/platform/config';
@@ -57,6 +58,34 @@ async function orderFor(vehicle: Vehicle) {
   const documentsReady = async () => (await get(nvvh, `/rental-orders/${orderId}/handover-readiness`)).body.conditions[0].ok as boolean;
   return { orderId, customer, nvvh, send, documentsReady };
 }
+
+it('BR-P13 chỉ xóa ảnh đã đến hạn và lưu vết một lần', async () => {
+  const { orderId, send, nvvh } = await orderFor(CAR);
+  const frontFileId = await photo(nvvh);
+  expect((await send('CCCD', { dateOfBirth: bornYearsAgo(30), frontFileId })).status).toBe(201);
+  const files = t.app.get(FilesService);
+  const [file] = await ownerQuery<{ object_key: string }>('SELECT object_key FROM stored_file WHERE id = $1', [frontFileId]);
+  expect(await files.removeExpiredDocuments()).toBe(0);
+  await ownerQuery("UPDATE rental_order SET status = 'SETTLED', settled_at = now() WHERE id = $1", [orderId]);
+  expect(await files.removeExpiredDocuments()).toBe(0);
+  t.clock.advance(1100 * 24 * 60);
+  try {
+    const remove = vi.spyOn(t.app.get(Storage), 'remove').mockRejectedValueOnce(new Error('Kho tạm ngắt'));
+    try {
+      expect(await files.removeExpiredDocuments()).toBe(0);
+      expect(await files.removeExpiredDocuments()).toBe(1);
+      expect(remove).toHaveBeenCalledTimes(2);
+    } finally {
+      remove.mockRestore();
+    }
+    await expect(files.read('IDENTITY_DOCUMENT', file!.object_key)).rejects.toThrow();
+    expect(await files.removeExpiredDocuments()).toBe(0);
+    expect(await ownerQuery(`SELECT 1 FROM identity_document d JOIN stored_file f USING(object_key)
+      JOIN audit_event a ON a.entity_id = f.object_key WHERE f.id = $1 AND f.deleted_at IS NOT NULL AND a.action = 'DELETE_IDENTITY_DOCUMENT'`, [frontFileId])).toHaveLength(1);
+  } finally {
+    t.clock.reset();
+  }
+});
 
 describe('tuổi tối thiểu theo hạng (BR-L03)', () => {
   it('xe gắn máy 16, hạng A1, A, B 18; sinh 29/02 đủ tuổi từ 01/03', () => {

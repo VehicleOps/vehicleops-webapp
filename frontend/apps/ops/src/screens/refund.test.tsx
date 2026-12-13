@@ -11,6 +11,36 @@ const refund = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('Chi tiền hoàn tại quầy', () => {
+  it('liệt kê khoản chờ hoàn ở trang sau khi chưa có API việc hôm nay', async () => {
+    stubApi(({ path, url }) => {
+      if (path === '/rental-orders') return { body: { items: [url.searchParams.get('page') === '1'
+        ? makeOrder({ id: 'DT-2', status: 'CANCELLED' })
+        : makeOrder({ status: 'CANCELLED', pendingRentalRefund: 250000 })], meta: { total: 2 } } };
+      if (path === '/vehicles' || path === '/incidents') return { body: { items: [] } };
+      return undefined;
+    });
+    renderApp('/viec-hom-nay');
+    const section = await screen.findByRole('region', { name: 'Chờ hoàn tiền tại quầy' });
+    expect(within(section).getByRole('link')).toHaveAttribute('href', '/don/DT-1');
+  });
+  it('chi cọc theo số tiền chờ hoàn từ máy chủ', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: makeOrder({ status: 'CANCELLED', pendingCashRefund: 2000000 }) };
+      if (path === '/refunds') return { body: { items: [refund()] } };
+      if (path === '/payments/cash') return { status: 422, body: { status: 422, errors: [{ code: 'NO_OPEN_SHIFT', target: 'shift' }] } };
+      return undefined;
+    });
+    renderApp('/don/DT-1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Chi tiền hoàn' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Chi 2.000.000 đ' }));
+    expect(await screen.findByText(/chưa có ca đang mở/)).toBeInTheDocument();
+    const call = calls.find((c) => c.path === '/payments/cash');
+    expect(call?.body).toEqual({ purpose: 'DEPOSIT_REFUND', amount: 2000000, method: 'CASH', rentalOrderId: 'DT-1' });
+    expect(call?.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith('/complete'))).toBe(false);
+  });
+
   it('khoản hoàn tiền mặt đang chờ: xác nhận thì gửi lệnh có Idempotency-Key và báo đã ghi vào Cash Float', async () => {
     let done = false;
     const calls = stubApi(({ path }) => {

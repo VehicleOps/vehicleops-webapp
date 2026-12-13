@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit, Inject } from '@nestjs/common';
 import type { RentalOrder } from '@prisma/client';
 import { type AccessScope, canAccessBranch } from '../../platform/access/scope';
+import { vehicleRecovery } from '../fleet/vehicle-recovery';
 import { AuditService } from '../../platform/audit';
 import { Clock } from '../../platform/clock';
 import { CONFIG, type AppConfig } from '../../platform/config';
@@ -64,17 +65,27 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
       if (order.status !== 'IN_PROGRESS' && order.status !== 'OVERDUE') throw problems.conflict('INVALID_TRANSITION', `Không có chuyển trạng thái "return" từ ${order.status}`);
       await this.db.lock('vehicle', [order.vehicle_id!]);
       const vehicle = await tx.vehicle.findUniqueOrThrow({ where: { id: order.vehicle_id! } });
+      let returnedAt = this.clock.now();
+      if (vehicle.status === 'OUT_OF_SERVICE') {
+        const suspension = await vehicleRecovery(tx, vehicle.id, order.id);
+        if (!suspension?.recoveredAt) {
+          throw problems.guardFailed('Xe chưa được xác nhận thu hồi cho đơn này', [{ code: suspension ? 'RECOVERY_REQUIRED' : 'V06_REQUIRED', target: 'vehicle' }]);
+        }
+        returnedAt = suspension.recoveredAt;
+      } else if (vehicle.status !== 'IN_USE') {
+        throw problems.conflict('INVALID_TRANSITION', 'Xe không ở trạng thái đang thuê');
+      }
       const pickup = await tx.inspection.findFirst({ where: { rental_order_id: orderId, inspection_type: 'PICKUP', void_reason: null }, select: { odometer: true } });
       if (dto.odo < Math.max(vehicle.odometer, pickup?.odometer ?? 0)) throw problems.validation([{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }]);
 
-      const now = this.clock.now();
       const { policy, rates } = await this.policyOf(tx, orderId);
-      const late = lateCharge(order.return_at, now, policy.G, rates, policy.M);
+      const late = lateCharge(order.return_at, returnedAt, policy.G, rates, policy.M);
       // Đơn đổi trước: trigger đổi chi nhánh của xe chỉ cho phép khi đơn one-way đã ghi giờ trả.
-      const returned = await tx.rentalOrder.update({ where: { id: orderId }, data: { status: 'RETURNED', actual_return_at: now, version: { increment: 1 } } });
+      const returned = await tx.rentalOrder.update({ where: { id: orderId }, data: { status: 'RETURNED', actual_return_at: returnedAt, version: { increment: 1 } } });
       const car = await tx.vehicle.update({ where: { id: vehicle.id }, data: { status: 'RETURNED_INSPECTING', odometer: dto.odo, managing_branch_id: order.return_branch_id, version: { increment: 1 } } });
       // Trả sớm thì giải phóng phần lịch còn lại, vẫn giữ khoảng đệm quay vòng; trả trễ không kéo dài để không đụng đơn kế tiếp.
-      const freeAt = new Date(now.getTime() + policy.BUFFER_MINUTES * 60_000);
+      // Xe thu hồi có thể về chi nhánh sau lúc ROM xác nhận nhiều ngày, nên khoảng đệm tính từ lúc nhận thực tế.
+      const freeAt = new Date(this.clock.now().getTime() + policy.BUFFER_MINUTES * 60_000);
       await tx.vehicleScheduleHold.updateMany({ where: { rental_order_id: orderId, is_active: true, end_at: { gt: freeAt }, start_at: { lt: freeAt } }, data: { end_at: freeAt } });
       if (late.amount > 0) await this.settlement.addCharge(tx, orderId, late.amount);
       await this.audit.record({ action: 'RETURN', entityType: 'RentalOrder', entityId: orderId, entityVersion: returned.version, fromState: order.status, toState: returned.status, branchId: order.return_branch_id, payload: { transition: order.status === 'OVERDUE' ? 'R11' : 'R10', lateHours: late.lateHours, lateFee: late.amount } });
@@ -122,6 +133,7 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
         const order = await tx.rentalOrder.findUniqueOrThrow({ where: { id } });
         const { policy } = await this.policyOf(tx, id);
         if (order.status !== 'IN_PROGRESS' || now.getTime() - order.return_at.getTime() <= policy.G * 60_000) return;
+        if (order.vehicle_id && (await vehicleRecovery(tx, order.vehicle_id, id))?.recoveredAt) return;
         const updated = await tx.rentalOrder.update({ where: { id }, data: { status: 'OVERDUE', version: { increment: 1 } } });
         await this.audit.record({ action: 'OVERDUE', entityType: 'RentalOrder', entityId: id, entityVersion: updated.version, fromState: order.status, toState: updated.status, branchId: order.return_branch_id, actorId: null, payload: { transition: 'R09' } });
         await this.settlement.notify(tx, order, 'ORDER_OVERDUE', 'Đơn đã quá giờ trả xe, phí trả trễ đang được tính. Vui lòng trả xe hoặc liên hệ cơ sở.');

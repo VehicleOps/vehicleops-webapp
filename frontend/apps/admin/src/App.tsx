@@ -4,6 +4,7 @@ import { ForbiddenPage, NotFoundPage } from '@vehicleops/ui';
 import { AdminLayout } from './layout/AdminLayout';
 import { OperationsReportPage, ReportsLayout, ReviewsReportPage } from './screens/ReportsPage';
 import { AssignPage } from './screens/incidents/AssignPage';
+import { ProposalPage } from './screens/ProposalPane';
 import { IncidentListPage } from './screens/incidents/IncidentListPage';
 import { IncidentsLayout } from './screens/incidents/IncidentsLayout';
 import { TrafficViolationPage } from './screens/incidents/TrafficViolationPage';
@@ -18,6 +19,7 @@ import { HandoverResolvePage } from './screens/HandoverResolvePage';
 import { InboxPage } from './screens/InboxPage';
 import { OrderDetailPage } from './screens/OrderDetailPage';
 import { OrdersPage } from './screens/OrdersPage';
+import { DepositsPage } from './screens/DepositsPage';
 import { OrderSwapPage } from './screens/OrderSwapPage';
 import { ShiftsPage } from './screens/ShiftsPage';
 
@@ -36,6 +38,7 @@ export function App() {
         <Route element={<AdminLayout />}>
           <Route path="/hop-thu/:itemId?" element={<InboxPage />} />
           <Route path="/don" element={<OrdersPage />} />
+          <Route path="/don/tien-coc" element={<DepositsPage />} />
           <Route path="/don/:id" element={<OrderDetailPage />} />
           <Route path="/don/:id/doi-xe" element={<OrderSwapPage />} />
           <Route path="/ca" element={<ShiftsPage />} />
@@ -52,6 +55,7 @@ export function App() {
           <Route path="/su-co" element={<IncidentsLayout />}>
             <Route index element={<Navigate to="danh-sach" replace />} />
             <Route path="danh-sach" element={<IncidentListPage />} />
+            <Route path=":id/xet-duyet" element={<ProposalPage />} />
             <Route path="vi-pham" element={<TrafficViolationPage />} />
             <Route path="phan-cong" element={<AssignPage />} />
           </Route>

@@ -6,6 +6,7 @@ import { PolicyModule } from '../policy/policy.module';
 import { AccountSecurityService } from './account-security.service';
 import { AccountsController } from './accounts.controller';
 import { AccountsService } from './accounts.service';
+import { AssignableUsersController } from './assignable-users.controller';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
@@ -26,7 +27,7 @@ import { SessionService } from './session.service';
     PolicyModule,
     JwtModule.registerAsync({ inject: [CONFIG], useFactory: (config: AppConfig) => ({ secret: config.jwtSigningKey, signOptions: { algorithm: 'HS256' } }) }),
   ],
-  controllers: [AuthController, MeController, AccountsController, BranchesController, ConsentsController],
+  controllers: [AuthController, MeController, AccountsController, BranchesController, ConsentsController, AssignableUsersController],
   providers: [AccountSecurityService, CustomerAccountsService, ConsentsService, AuthService, MeService, AccountsService, BranchesService, PasswordResetService, RoleAssignmentService, PrincipalService, SessionService, { provide: APP_GUARD, useClass: AuthGuard }],
   exports: [CustomerAccountsService, PrincipalService, SessionService, ConsentsService],
 })

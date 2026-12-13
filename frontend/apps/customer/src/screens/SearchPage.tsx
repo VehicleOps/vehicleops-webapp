@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { SearchX } from 'lucide-react';
-import { VEHICLE_TYPE_OPTIONS } from '@vehicleops/domain';
+import { hasRentalPrice, rentalModel, type RentalModelResponse, availabilityFilter, VEHICLE_TYPE_OPTIONS } from '@vehicleops/domain';
 import { Banner, Button, EmptyState, Select, SkeletonList, TextInput } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { Branch, VehicleModel } from '../api/types';
@@ -12,7 +12,7 @@ import { useBranches } from '../queries';
 import { ModelCard } from './ModelCard';
 
 interface AvailabilityResponse {
-  items: VehicleModel[];
+  items: RentalModelResponse[];
   suggestions: VehicleModel[];
   alternativeBranchIds: string[];
 }
@@ -51,10 +51,11 @@ export function SearchPage() {
             branchId: debounced.branchId,
             from: toApiIso(debounced.from),
             to: toApiIso(debounced.to),
-            type: debounced.type || undefined,
+            ...availabilityFilter(debounced.type),
           },
         })
       ).data,
+    select: (data) => ({ ...data, items: data.items.map(rentalModel).filter(hasRentalPrice).filter((m) => !debounced.type || m.type === debounced.type) }),
   });
 
   const update = (patch: Partial<BookingParams>) =>

@@ -52,6 +52,8 @@ function setup(path: string, handler: Handler = () => undefined) {
 describe('quy tắc vai trò', () => {
   it('chỉ cho hai tổ hợp kiêm nhiệm', () => {
     expect(roleProblems(['ROM', 'NVVH'], ['CN-Q1'])).toEqual([]);
+    expect(roleProblems(['GIAM_DOC'], [])).toEqual([]);
+    expect(roleProblems(['GIAM_DOC'], ['CN-Q1'])).toContain('NOT_ALLOWED_FOR_ROLE');
     expect(roleProblems(['GIAM_DOC', 'ROM'], ['CN-Q1'])).toEqual([]);
     expect(roleProblems(['IT_ADMIN', 'ROM'], ['CN-Q1'])).toContain('IT_ADMIN_CANNOT_COMBINE');
     expect(roleProblems(['NVVH', 'GIAM_DOC'], ['CN-Q1'])).toContain('ROLE_COMBINATION_NOT_ALLOWED');
@@ -76,7 +78,7 @@ describe('Quản trị hệ thống', () => {
   it('HT-01: liệt kê tài khoản kèm mã nhân viên, vai trò, chi nhánh, trạng thái', async () => {
     setup('/tai-khoan');
     expect(await screen.findByText('NV-0001')).toBeInTheDocument();
-    expect(screen.getByText('Quản lý vận hành')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('Quản lý vận hành')).toBeInTheDocument();
     expect(screen.getByText('Đã khóa')).toBeInTheDocument();
     expect(screen.queryByText(/IT_ADMIN|NVVH|ROM/)).toBeNull();
   });
@@ -95,6 +97,7 @@ describe('Quản trị hệ thống', () => {
     await userEvent.type(screen.getByLabelText(/Lý do khóa/), 'Nghỉ việc');
     await userEvent.click(confirm);
     await waitFor(() => expect(calls.find((c) => c.path === '/accounts/NV-0001/lock')?.body).toEqual({ reason: 'Nghỉ việc' }));
+    expect(calls.find((c) => c.path.endsWith('/lock'))?.headers.get('If-Match')).toBe('"v1"');
     expect(await screen.findByText(/Đã thu hồi 2 phiên/)).toBeInTheDocument();
   });
 
@@ -134,18 +137,86 @@ describe('Quản trị hệ thống', () => {
     expect(await screen.findByText(/vai trò hiện tại giữ nguyên/)).toBeInTheDocument();
   });
 
-  it('HT-01c: tạo tài khoản gửi mã nhân viên kế tiếp', async () => {
-    const calls = setup('/tai-khoan', (m, p) => (m === 'POST' && p === '/accounts' ? Response.json({}, { status: 201 }) : undefined));
+  it('HT-01c: dùng mã nhân viên do máy chủ cấp và chỉ gửi liên kết sau khi xác nhận', async () => {
+    const calls = setup('/tai-khoan', (m, p) => {
+      if (m === 'POST' && p === '/accounts') return Response.json({ id: 'A-5', staffCode: 'NV-0005', fullName: 'Quốc Bảo', email: 'bao@x.vn' }, { status: 201 });
+      if (p === '/accounts/A-5/password-reset') return Response.json({ sentTo: 'b***@x.vn', expiresInMinutes: 17 }, { status: 202 });
+      return undefined;
+    });
     await screen.findByText('NV-0001');
     await userEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     expect(screen.queryByText('NV-0005')).toBeNull();
     await userEvent.type(screen.getByLabelText(/Họ tên/), 'Quốc Bảo');
     await userEvent.type(screen.getByLabelText(/Email/), 'bao@x.vn');
+    await userEvent.type(screen.getByLabelText(/Điện thoại/), '0900000123');
     await userEvent.click(screen.getByLabelText('Nhân viên vận hành'));
     await userEvent.click(screen.getByLabelText('Chi nhánh Quận 3'));
     await userEvent.click(screen.getAllByRole('button', { name: 'Tạo tài khoản' }).at(-1)!);
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/accounts')?.body).not.toHaveProperty('staffCode'));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/accounts')?.body).toMatchObject({ roles: ['NVVH'], branchIds: ['CN-Q3'] }));
+    expect(await screen.findByText(/Đã tạo tài khoản NV-0005/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path.endsWith('/password-reset'))).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Gửi liên kết' }));
+    expect(await screen.findByText(/Liên kết có hiệu lực trong 17 phút/)).toBeInTheDocument();
+  });
+
+  it('HT-01: lọc vai trò từ máy chủ và không cho tự khóa hoặc tự đổi vai trò', async () => {
+    setup('/tai-khoan', (_, path, __, ___, query) => {
+      if (path === '/accounts' && query.get('role') === 'IT_ADMIN' && query.get('page') === '1') {
+        return Response.json({ items: [{ ...ME, fullName: ME.displayName, staffCode: 'NV-0003' }], meta: { total: 1 } });
+      }
+      return undefined;
+    });
+    await userEvent.selectOptions(await screen.findByLabelText('Lọc theo vai trò'), 'IT_ADMIN');
+    const row = within((await screen.findByText('NV-0003')).closest('tr')!);
+    expect(row.getByRole('button', { name: 'Khóa' })).toBeDisabled();
+    expect(row.getByRole('button', { name: 'Gán vai trò' })).toBeDisabled();
+  });
+
+  it('HT-02: lưu phạm vi mới với phiên bản tài khoản và tải lại chi nhánh', async () => {
+    const calls = setup('/tai-khoan', (m, p) => m === 'POST' && p.endsWith('/role-assignments')
+      ? Response.json({ sessionsRevoked: 1 }) : undefined);
+    const row = within((await screen.findByText('Phạm Long')).closest('tr')!);
+    await userEvent.click(row.getByRole('button', { name: 'Gán vai trò' }));
+    const save = screen.getByRole('button', { name: 'Lưu thay đổi' });
+    expect(save).toBeDisabled();
+    await userEvent.click(screen.getByLabelText('Chi nhánh Quận 3'));
+    await userEvent.click(save);
+    expect(await screen.findByText(/Đã thu hồi 1 phiên/)).toBeInTheDocument();
+    const command = calls.find((c) => c.path === '/accounts/NV-0001/role-assignments');
+    expect(command?.headers.get('If-Match')).toBe('"v1"');
+    expect(command?.body).toEqual({ roles: ['ROM'], branchIds: ['CN-Q1', 'CN-Q3'] });
+    expect(calls.filter((c) => c.path === '/branches')).toHaveLength(2);
+  });
+
+  it('HT-02: hướng dẫn thay người phụ trách nếu chi nhánh đã có quản lý', async () => {
+    setup('/tai-khoan', (m, p) => m === 'POST' && p.endsWith('/role-assignments')
+      ? Response.json({ status: 422, code: 'GUARD_FAILED', errors: [{ code: 'BRANCH_MANAGER_EXISTS', target: 'branchIds' }] }, { status: 422 }) : undefined);
+    const row = within((await screen.findByText('Phạm Long')).closest('tr')!);
+    await userEvent.click(row.getByRole('button', { name: 'Gán vai trò' }));
+    await userEvent.click(screen.getByLabelText('Chi nhánh Quận 3'));
+    await userEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await screen.findByText(/chọn Gán quản lý/)).toBeInTheDocument();
+  });
+
+  it('HT-04: tìm quản lý ở trang tiếp theo và gửi mã tài khoản với phiên bản chi nhánh', async () => {
+    const branch = { id: 'CN-Q1', name: 'Chi nhánh Quận 1', address: 'Quận 1', phone: '0900000001', manager: null, status: 'INACTIVE', version: 3, etag: '"v3"' };
+    const calls = setup('/chi-nhanh', (m, p, _, __, query) => {
+      if (p === '/branches') return Response.json({ items: [branch] });
+      if (p === '/accounts') return Response.json({ items: query.get('page') === '2' ? [{ ...ACCOUNTS[0], id: 'A-1' }] : [ACCOUNTS[1], ME], meta: { total: 21 } });
+      if (m === 'PUT' && p.endsWith('/manager')) return Response.json(branch);
+      return undefined;
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Gán quản lý' }));
+    expect(await screen.findByText(/Không có nhân viên phù hợp/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await screen.findByRole('option', { name: /Phạm Long/ });
+    await userEvent.selectOptions(screen.getByLabelText('Quản lý mới'), 'A-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Xác nhận gán quản lý' }));
+    expect(await screen.findByText('Đã cập nhật quản lý chi nhánh.')).toBeInTheDocument();
+    const command = calls.find((c) => c.path === '/branches/CN-Q1/manager');
+    expect(command?.headers.get('If-Match')).toBe('"v3"');
+    expect(command?.body).toEqual({ staffId: 'A-1' });
   });
 
   it('HT-04: danh sách chi nhánh và thêm mới', async () => {

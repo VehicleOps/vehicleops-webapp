@@ -8,6 +8,7 @@ import { assertIfMatch, etagOf } from '../../platform/occ';
 import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, vnDateOf } from '../../platform/vn-date';
+import { vehicleRecovery } from './vehicle-recovery';
 import { DOCUMENT_TYPES, EXPIRING_TYPES, type AddDocumentDto, type CreateVehicleDto, type ListVehiclesQuery, type ReadingsDto, type UpdateVehicleDto, type VehicleDocumentView, type VehicleView } from './vehicles.dto';
 
 type Row = Vehicle & { documents: VehicleDocument[]; model: { brand: string; model_name: string; vehicle_type: VehicleType } };
@@ -166,6 +167,17 @@ export class VehiclesService {
       const v = await this.loadScoped(id, scope, tx);
       assertIfMatch(ifMatch, v.version);
       const { to, extra } = rule(v);
+      if (code === 'V14' || code === 'V16') {
+        const active = await tx.rentalOrder.findFirst({
+          where: { vehicle_id: v.id, status: { in: ['IN_PROGRESS', 'OVERDUE'] } }, select: { id: true },
+        });
+        if (active && code === 'V14') {
+          throw problems.guardFailed('Phải nhận lại xe của đơn đang mở', [{ code: 'ACTIVE_RENTAL', target: 'vehicle' }]);
+        }
+        if (active && (await vehicleRecovery(tx, v.id, active.id))?.recoveredAt) {
+          throw problems.conflict('INVALID_TRANSITION', 'Xe đã thu hồi đang chờ nhận lại, không thể thanh lý');
+        }
+      }
       const updated = await tx.vehicle.update({ where: { id }, data: { status: to, version: { increment: 1 }, ...extra } });
       await this.audit.record({ action, entityType: 'Vehicle', entityId: id, entityVersion: updated.version, fromState: v.status, toState: to, branchId: v.managing_branch_id, payload: { transition: code } });
       return this.view((await this.load(id, tx))!);

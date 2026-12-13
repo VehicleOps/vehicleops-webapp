@@ -18,6 +18,13 @@ export const PARAM_LABELS: Record<string, ParamLabel> = {
   X: L('X', 'Trễ quá mốc này mà không liên lạc được thì xử lý như mất xe', 'Trả xe'),
   ENERGY_MIN: L('—', 'Ngưỡng năng lượng khi bàn giao', 'Trả xe'),
   K: L('K', 'Hạn khiếu nại kết quả sự cố', 'Sự cố'),
+  COMPLAINT_WINDOW_DAYS: L('K', 'Hạn khiếu nại kết quả sự cố', 'Sự cố'),
+  HANDOVER_ACK_MINUTES: L('T', 'Hạn xác nhận bàn giao ca', 'Ca'),
+  ONE_WAY_FEE: L('—', 'Phí trả xe khác chi nhánh', 'Trả xe'),
+  HOLDBACK_RATE: L('—', 'Tỷ lệ giữ cọc dự phòng', 'Cọc'),
+  HOLDBACK_DAYS: L('—', 'Thời gian giữ cọc dự phòng', 'Cọc'),
+  BUFFER_MINUTES: L('—', 'Khoảng đệm quay vòng xe', 'Trả xe'),
+  DOCUMENT_RETENTION_DAYS: L('—', 'Thời gian lưu giấy tờ định danh', 'Khác'),
   V: L('V', 'Thời hạn xác minh sự cố, tính từ khi ghi nhận', 'Sự cố'),
   T: L('T', 'Hạn xác nhận bàn giao ca', 'Ca'),
   L: L('L', 'Ngưỡng lệnh bảo dưỡng liên tiếp', 'Bảo dưỡng'),
@@ -33,7 +40,18 @@ export function labelOf(key: string): ParamLabel {
   return PARAM_LABELS[key] ?? L('—', 'Tham số khác', 'Khác');
 }
 
-const UNIT: Record<string, string> = { gio: 'giờ', phut: 'phút', ngay: 'ngày', giay: 'giây', lenh: 'lệnh', '%': '%', '': '' };
+export const TERMS_KINDS: Record<string, string> = {
+  RENTAL_TERMS: 'Điều khoản thuê xe',
+  SERVICE_PROCESSING: 'Xử lý dữ liệu để cung cấp dịch vụ thuê xe',
+  IDENTITY_DOCUMENTS: 'Lưu giấy tờ định danh và giấy phép lái xe',
+  MARKETING: 'Nhận thông tin ưu đãi',
+  AI_PERSONALIZATION: 'Gợi ý mẫu xe phù hợp bằng AI',
+};
+
+const vietnamDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+export const today = () => vietnamDate.format(new Date());
+
+const UNIT: Record<string, string> = { vnd: 'đồng', gio: 'giờ', phut: 'phút', ngay: 'ngày', giay: 'giây', lenh: 'lệnh', '%': '%', '': '' };
 export function unitLabel(unit: string): string {
   return UNIT[unit] ?? unit;
 }
@@ -42,6 +60,8 @@ export function unitLabel(unit: string): string {
 export function crossMessage(target: string, limit?: number): string {
   if (target === 'G') return `Ân hạn trả trễ không được vượt khoảng đệm quay vòng${limit ? ` (${limit} phút)` : ''}.`;
   if (target === 'M' || target === 'X') return 'Mốc tính thêm một ngày (M) phải nhỏ hơn mốc xử lý như mất xe (X).';
-  if (target === 'K') return `Hạn khiếu nại không được dài hơn thời gian giữ cọc dự phòng${limit ? ` (${limit} ngày)` : ''}.`;
+  if (target === 'BUFFER_MINUTES') return 'Khoảng đệm quay vòng xe phải bằng hoặc dài hơn thời gian ân hạn trả trễ.';
+  if (target === 'HOLDBACK_DAYS') return 'Thời gian giữ cọc dự phòng phải bằng hoặc dài hơn hạn khiếu nại.';
+  if (target === 'K' || target === 'COMPLAINT_WINDOW_DAYS') return `Hạn khiếu nại không được dài hơn thời gian giữ cọc dự phòng${limit ? ` (${limit} ngày)` : ''}.`;
   return 'Giá trị vi phạm ràng buộc giữa các tham số.';
 }

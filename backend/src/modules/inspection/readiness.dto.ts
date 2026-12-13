@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { Equals, IsBoolean, IsDefined, IsInt, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Equals, IsBoolean, IsDefined, IsInt, IsOptional, IsUUID, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export const CONDITIONS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'] as const;
 
@@ -21,6 +21,10 @@ export class ConfirmReadinessDto {
 
 export class MaintenanceReasonDto {
   @ApiProperty() @IsString() @MinLength(5) @MaxLength(500) reason!: string;
+}
+
+export class OutOfServiceDto extends MaintenanceReasonDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() incidentId?: string;
 }
 
 export class ReadinessDetail {

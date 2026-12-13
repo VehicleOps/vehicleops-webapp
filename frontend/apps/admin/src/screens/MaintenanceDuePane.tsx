@@ -4,21 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDate, formatDateTime, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
-import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
+import { ErrorBanner } from '../ErrorBanner';
 import { DemandStrip } from '../DemandStrip';
 import { useOnlineNow } from '../lib';
 import type { ListResponse, MaintenanceOrder, Vehicle } from '../types';
 import { useDecider } from './DecisionPanes';
+import { maintenanceDate as ymd, maintenanceErrors } from './maintenanceSchedule';
 
-/** Ngày YYYY-MM-DD theo giờ Việt Nam, cộng `days` ngày. */
-function ymd(days: number): string {
-  return new Date(Date.now() + days * 86400e3 + 7 * 3600e3).toISOString().slice(0, 10);
-}
-
-/**
- * QT-08a Cờ bảo dưỡng đến hạn: "Bảo dưỡng ngay" (mở lệnh, xe ngưng nhận đơn mới) hoặc "Hẹn ngày"
- * (sau lượt thuê kế tiếp, tối đa 30 ngày). Cờ chưa quyết định làm điều kiện kiểm tra sẵn sàng về bảo dưỡng không đạt.
- */
 export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; nextTo: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -36,19 +28,20 @@ export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; n
   });
   const save = useMutation({
     mutationFn: async () => {
-      if (choice === 'NOW') await internalApi.post('/maintenance-orders', { body: { vehicleId, reason: reason.trim() } });
-      else await internalApi.post(`/vehicles/${vehicleId}/maintenance-deferral`, { ...(vehicle.data?.etag && { ifMatch: vehicle.data.etag }), body: { deferUntil: date, reason: reason.trim() } });
+      await internalApi.post('/maintenance-orders', {
+        body: { vehicleId, reason: reason.trim(), ...(choice === 'LATER' && { scheduledStartAt: date }) },
+      });
     },
     onSuccess: async () => {
       await Promise.all(['vehicles', 'maintenance-orders'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
-      setResult({ text: choice === 'NOW' ? 'Đã mở lệnh bảo dưỡng. Xe ngưng nhận đơn mới.' : `Đã hẹn bảo dưỡng đến ${formatDate(date)}.`, by: decider() });
+      setResult({ text: choice === 'NOW' ? 'Đã mở lệnh bảo dưỡng. Xe ngưng nhận đơn mới.' : `Đã hẹn bảo dưỡng ngày ${formatDate(date)}.`, by: decider() });
     },
   });
   if (vehicle.isPending) return <SkeletonList rows={3} />;
   if (vehicle.isError) return <ErrorBanner error={vehicle.error} onRetry={() => void vehicle.refetch()} />;
   const v = vehicle.data.vehicle;
-  const errors = fieldErrorsOf(save.error);
-  const valid = reason.trim().length >= 5 && (choice === 'NOW' || date > ymd(0));
+  const errors = maintenanceErrors(save.error);
+  const valid = reason.trim().length >= 5 && (choice === 'NOW' || (date >= ymd(1) && date <= ymd(30)));
 
   return (
     <div className="inbox__detail">
@@ -61,7 +54,7 @@ export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; n
         </dl>
       </section>
       <Banner tone="warning">Xe đã đến hạn bảo dưỡng định kỳ. Khi chưa quyết định, điều kiện kiểm tra sẵn sàng về bảo dưỡng chưa đạt.</Banner>
-      <DemandStrip branchId={v.branchId} days={30} onPick={(d) => { setChoice('LATER'); setDate(d); }} />
+      <DemandStrip branchId={v.branchId} days={30} onPick={(d) => { save.reset(); setChoice('LATER'); setDate(d); }} />
       {history.data && history.data.length > 0 ? (
         <section className="card stack" aria-label="Lịch sử bảo dưỡng">
           <h3 className="text-title" style={{ margin: 0 }}>Lịch sử bảo dưỡng</h3>
@@ -76,15 +69,16 @@ export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; n
         </Banner>
       ) : (
         <section className="card stack" aria-label="Quyết định của quản lý">
-          <Select label="Quyết định" value={choice} onChange={(e) => setChoice(e.target.value as 'NOW' | 'LATER')}>
+          <Select label="Quyết định" value={choice} onChange={(e) => { save.reset(); setChoice(e.target.value as 'NOW' | 'LATER'); }}>
             <option value="NOW">Bảo dưỡng ngay</option>
             <option value="LATER">Hẹn ngày</option>
           </Select>
-          {choice === 'LATER' ? <TextInput label="Ngày bảo dưỡng" type="date" min={ymd(1)} max={ymd(30)} value={date} onChange={(e) => setDate(e.target.value)} hint="Sau lượt thuê kế tiếp, tối đa 30 ngày" error={errors.deferUntil} /> : null}
+          {choice === 'LATER' ? <TextInput label="Ngày bảo dưỡng" type="date" required min={ymd(1)} max={ymd(30)} value={date} onChange={(e) => { save.reset(); setDate(e.target.value); }} hint="Từ ngày mai đến 30 ngày tới" error={errors.scheduledStartAt} /> : null}
           <TextArea label="Lý do" required value={reason} onChange={(e) => setReason(e.target.value)} hint="Bắt buộc, ít nhất 5 ký tự" error={errors.reason} />
         </section>
       )}
-      <ErrorBanner error={save.error && Object.keys(errors).length === 0 ? save.error : null} onReload={() => void vehicle.refetch()} onRetry={() => save.mutate()} />
+      {choice === 'NOW' && errors.scheduledStartAt ? <Banner tone="attention">{errors.scheduledStartAt}</Banner> : null}
+      <ErrorBanner error={errors.scheduledStartAt || errors.reason ? null : save.error} onReload={() => void vehicle.refetch()} onRetry={() => save.mutate()} />
       <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
         <Button size="lg" disabled={!valid || !online || Boolean(result)} loading={save.isPending} loadingLabel="Đang lưu..." onClick={() => save.mutate()}>Lưu quyết định</Button>
       </BottomActionBar>

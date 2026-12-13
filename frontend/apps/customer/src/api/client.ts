@@ -23,8 +23,8 @@ export async function refreshAccessToken(): Promise<string | null> {
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { accessToken: string };
-    accessToken = data.accessToken;
+    const data = (await res.json()) as { accessToken: string; aud?: string };
+    accessToken = data.aud && data.aud !== 'customer' ? null : data.accessToken;
     return accessToken;
   } catch {
     return null;

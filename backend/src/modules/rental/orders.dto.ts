@@ -15,6 +15,30 @@ export class ListOrdersQuery extends PageQuery {
   @ApiPropertyOptional({ enum: ORDER_SORTS, default: '-createdAt' }) @IsOptional() @IsString() sort?: string;
 }
 
+export class VehicleSwapDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() vehicleId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() vehicleModelId?: string;
+  @ApiProperty() @IsString() @MinLength(5) @MaxLength(500) reason!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) customerMessage?: string;
+}
+
+class SwapVehicle {
+  @ApiProperty() id!: string;
+  @ApiProperty() plate!: string;
+}
+
+class SwapModel {
+  @ApiProperty() vehicleModelId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() dailyRate!: number;
+  @ApiProperty() rateDifference!: number;
+}
+
+export class SwapOptions {
+  @ApiProperty({ type: [SwapVehicle] }) sameModel!: SwapVehicle[];
+  @ApiProperty({ type: [SwapModel] }) otherModels!: SwapModel[];
+}
+
 export class OrderPriceView {
   @ApiProperty() dailyRate!: number;
   @ApiProperty() hourlyRate!: number;
@@ -72,6 +96,7 @@ export class OrderView {
   @ApiProperty({ nullable: true, type: OrderPriceView, description: 'null khi đơn chưa chốt giá (chờ duyệt, bị từ chối)' }) priceSnapshot!: OrderPriceView | null;
   @ApiProperty({ nullable: true, type: OrderDepositView }) deposit!: OrderDepositView | null;
   @ApiProperty({ description: 'Tiền mặt còn chờ khách nhận tại quầy; lớn hơn 0 thì chưa hiện là đã hoàn cọc' }) pendingCashRefund!: number;
+  @ApiProperty({ description: 'Tiền thuê của đơn đã hủy còn chờ khách nhận tại quầy (D-45)' }) pendingRentalRefund!: number;
   @ApiProperty({ nullable: true, type: String }) pickupInspectionId!: string | null;
   @ApiProperty({ nullable: true, type: String }) returnInspectionId!: string | null;
   @ApiProperty({ type: [String] }) allowedActions!: string[];

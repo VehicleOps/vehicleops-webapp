@@ -84,3 +84,8 @@ export function usePolling<T>(options: {
   const exhausted = !done && polls >= maxPolls;
   return { query, done, exhausted, restart: () => { setPolls(0); void query.refetch(); } };
 }
+
+// Báo sự cố là lệnh tạo mới, API đơn thuê chưa liệt kê trong allowedActions.
+export function canReportIncident(status: string): boolean {
+  return status === 'IN_PROGRESS' || status === 'OVERDUE';
+}

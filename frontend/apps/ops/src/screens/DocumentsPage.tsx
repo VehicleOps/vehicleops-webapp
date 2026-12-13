@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, Checkbox, ConfirmDialog, PhotoPicker, Select, SkeletonList, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
@@ -22,6 +22,13 @@ export function DocumentsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const query = useOrder(id);
+  const modelId = query.data?.order.vehicleModelId;
+  const model = useQuery({
+    queryKey: ['license-requirement', modelId],
+    enabled: !!modelId && query.data?.order.rentalFeeDue !== undefined,
+    queryFn: async () => (await internalApi.get<{ requiredLicenseClass: string }>('/vehicle-models/' + modelId)).data,
+  });
+  const licenseRequired = model.data?.requiredLicenseClass !== 'NONE';
   const online = useOnlineNow();
   const cccdFront = usePhotoUploads('IDENTITY_DOCUMENT');
   const cccdBack = usePhotoUploads('IDENTITY_DOCUMENT');
@@ -43,11 +50,15 @@ export function DocumentsPage() {
       const base = `/customer-accounts/${customerId}/identity-documents`;
       const common = { rentalOrderId: id, identityMatch: match, ...(dateOfBirth && { dateOfBirth }) };
       await internalApi.post(base, { body: { ...common, type: 'CCCD', docNumber: cccdNumber.trim(), frontFileId: cccdFront.fileIds[0], ...(cccdBack.fileIds[0] && { backFileId: cccdBack.fileIds[0] }) } });
-      await internalApi.post(base, { body: { ...common, type: 'GPLX', docNumber: gplxNumber.trim(), licenseClass, frontFileId: gplx.fileIds[0], ...(expiresAt && { expiresAt: new Date(`${expiresAt}T23:59:59+07:00`).toISOString() }) } });
+      if (licenseRequired) await internalApi.post(base, { body: { ...common, type: 'GPLX', docNumber: gplxNumber.trim(), licenseClass, frontFileId: gplx.fileIds[0], ...(expiresAt && { expiresAt: new Date(`${expiresAt}T23:59:59+07:00`).toISOString() }) } });
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['orders', id] });
-      navigate(`/bien-ban/INSP-${crypto.randomUUID().slice(0, 8)}?don=${id}&loai=HANDOVER`);
+      if (query.data?.order.rentalFeeDue !== undefined) {
+        navigate('/don/' + id + '/giao-xe/kiem-tra');
+      } else {
+        navigate('/bien-ban/' + crypto.randomUUID() + '?don=' + id + '&loai=HANDOVER');
+      }
     },
     onError: (error) => {
       if (fieldErrorsOf(error).dateOfBirth) setNeedsDob(true);
@@ -62,9 +73,12 @@ export function DocumentsPage() {
   if (query.isPending) return <SkeletonList rows={4} />;
   if (query.isError) return <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />;
 
+  if (model.isLoading) return <SkeletonList rows={3} />;
+  if (model.isError) return <ErrorBanner error={model.error} onRetry={() => void model.refetch()} />;
   const errors = fieldErrorsOf(save.error);
-  const ready = cccdFront.fileIds.length === 1 && gplx.fileIds.length === 1 && cccdNumber.trim() !== '' && gplxNumber.trim() !== '' && licenseClass !== ''
-    && (expiresAt !== '' || UNLIMITED_CLASSES.includes(licenseClass)) && (!needsDob || dateOfBirth !== '') && match
+  const ready = cccdFront.fileIds.length === 1 && cccdNumber.trim() !== ''
+    && (!licenseRequired || (gplx.fileIds.length === 1 && gplxNumber.trim() !== '' && licenseClass !== ''
+      && (expiresAt !== '' || UNLIMITED_CLASSES.includes(licenseClass)))) && (!needsDob || dateOfBirth !== '') && match
     && !cccdFront.busy && !cccdBack.busy && !gplx.busy;
   const reset = () => { setRejected(false); setMatch(false); };
 
@@ -84,14 +98,16 @@ export function DocumentsPage() {
       <section className="card stack">
         <PhotoPicker label="CCCD, mặt trước" items={cccdFront.items} max={1} onAdd={cccdFront.add} onRemove={cccdFront.remove} onRetry={cccdFront.retry} error={errors.frontFileId} />
         <PhotoPicker label="CCCD, mặt sau (không bắt buộc)" items={cccdBack.items} max={1} onAdd={cccdBack.add} onRemove={cccdBack.remove} onRetry={cccdBack.retry} />
-        <PhotoPicker label="GPLX, mặt trước" items={gplx.items} max={1} onAdd={gplx.add} onRemove={gplx.remove} onRetry={gplx.retry} />
+        {licenseRequired ? <PhotoPicker label="GPLX, mặt trước" items={gplx.items} max={1} onAdd={gplx.add} onRemove={gplx.remove} onRetry={gplx.retry} /> : null}
         <TextInput label="Số CCCD" required value={cccdNumber} onChange={(e) => setCccdNumber(e.target.value)} error={errors.docNumber} />
+        {licenseRequired ? <>
         <TextInput label="Số GPLX" required value={gplxNumber} onChange={(e) => setGplxNumber(e.target.value)} />
         <Select label="Hạng GPLX" required value={licenseClass} onChange={(e) => setLicenseClass(e.target.value)} error={errors.licenseClass}>
           <option value="">Chọn hạng</option>
           {LICENSE_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
         </Select>
         <TextInput label="Hạn GPLX" type="date" required={!UNLIMITED_CLASSES.includes(licenseClass)} value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} error={errors.expiresAt} />
+        </> : <p>Mẫu xe này không yêu cầu giấy phép lái xe.</p>}
         {needsDob ? <TextInput label="Ngày sinh" type="date" required value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} error={errors.dateOfBirth} hint="Hồ sơ khách chưa có ngày sinh." /> : null}
       </section>
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError } from '@vehicleops/api-client';
+import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
 import { Banner, BottomActionBar, Button, SkeletonList, TextInput } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { Me } from '../api/types';
@@ -12,13 +12,18 @@ import { useSession } from '../session/SessionProvider';
 function EditForm({ me, etag }: { me: Me; etag: string | null }) {
   const navigate = useNavigate();
   const { setUser } = useSession();
+  const [version] = useState(etag);
+  const [key, setKey] = useState(newIdempotencyKey);
   const [form, setForm] = useState({ fullName: me.displayName, phone: me.phone ?? '', email: me.email ?? '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<'duplicate' | 'stale' | 'connection' | null>(null);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setForm((f) => ({ ...f, [key]: value }));
+    setKey(newIdempotencyKey());
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -32,7 +37,8 @@ function EditForm({ me, etag }: { me: Me; etag: string | null }) {
     setPending(true);
     try {
       const res = await api.patch<Me>('/me', {
-        ...(etag && { ifMatch: etag }),
+        ...(version && { ifMatch: version }),
+        idempotencyKey: key,
         body: { fullName: form.fullName.trim(), phone: form.phone.trim(), email: form.email.trim() },
       });
       setUser(res.data);

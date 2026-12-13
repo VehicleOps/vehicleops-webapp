@@ -29,14 +29,15 @@ export function MaintenancePage() {
   const receiptPhotos = usePhotoUploads('INSPECTION_PHOTO');
   const [garageDialog, setGarageDialog] = useState(false);
   const [garageName, setGarageName] = useState('');
+  const [garageContact, setGarageContact] = useState('');
   const [romId, setRomId] = useState('');
   const [result, setResult] = useState('');
   const [cost, setCost] = useState('');
   const [odo, setOdo] = useState('');
   const roms = useQuery({
-    queryKey: ['assignable', 'ROM'],
-    enabled: garageDialog,
-    queryFn: async () => (await internalApi.get<{ items: AssignableUser[] }>('/assignable-users', { query: { role: 'ROM' } })).data.items,
+    queryKey: ['assignable', 'ROM', query.data?.order.branchId],
+    enabled: garageDialog && query.data?.order.status === 'IN_PROGRESS',
+    queryFn: async () => (await internalApi.get<{ items: AssignableUser[] }>('/assignable-users', { query: { role: 'ROM', branchId: query.data?.order.branchId } })).data.items,
   });
 
   const etag = query.data?.etag;
@@ -49,14 +50,14 @@ export function MaintenancePage() {
   const toGarage = useMutation({
     mutationFn: () => internalApi.post(`/maintenance-orders/${id}/send-to-garage`, {
       ...withEtag,
-      body: { garageName: garageName.trim(), handoverPhotoFileIds: handoverPhotos.fileIds, ...(romId.trim() && { romApprovedBy: romId.trim() }) },
+      body: { garageName: garageName.trim(), garageContact: garageContact.trim(), handoverPhotoFileIds: handoverPhotos.fileIds, ...(romId.trim() && { romApprovedBy: romId.trim() }) },
     }),
     onSuccess: async () => { setGarageDialog(false); await refresh(); },
   });
   const complete = useMutation({
     mutationFn: (garage: boolean) => internalApi.post(`/maintenance-orders/${id}/complete`, {
       ...withEtag,
-      body: { result: result.trim(), ...(cost && { actualCost: Number(cost) }), ...(odo && { odo: Number(odo) }), ...(garage && { receiptPhotoFileIds: receiptPhotos.fileIds }) },
+      body: { result: result.trim(), ...(cost && { actualCost: Number(cost) }), odo: Number(odo), ...(garage && { receiptPhotoFileIds: receiptPhotos.fileIds }) },
     }),
     onSuccess: refresh,
   });
@@ -65,14 +66,14 @@ export function MaintenancePage() {
   if (query.isError) return <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />;
   const { order } = query.data;
   const status = statusPresentation('MaintenanceOrder', order.status);
-  const failure = start.error ?? complete.error ?? (toGarage.error && Object.keys(fieldErrorsOf(toGarage.error)).length === 0 ? toGarage.error : null);
   const reload = () => { start.reset(); toGarage.reset(); complete.reset(); void query.refetch(); };
   const resultErrors = fieldErrorsOf(complete.error);
   const garageErrors = fieldErrorsOf(toGarage.error);
   const resultOk = result.trim().length >= 3;
+  const canComplete = online && resultOk && odo !== '';
   const atGarage = order.status === 'AT_GARAGE';
   const photosReady = !receiptPhotos.busy && !receiptPhotos.hasFailed && receiptPhotos.fileIds.length > 0;
-  const garageOk = garageName.trim() !== '' && (order.status !== 'IN_PROGRESS' || romId !== '') && handoverPhotos.fileIds.length > 0 && !handoverPhotos.busy && !handoverPhotos.hasFailed;
+  const garageOk = online && garageName.trim() !== '' && garageContact.trim() !== '' && (order.status !== 'IN_PROGRESS' || romId !== '') && handoverPhotos.fileIds.length > 0 && !handoverPhotos.busy && !handoverPhotos.hasFailed;
 
   return (
     <div className="stack">
@@ -82,7 +83,7 @@ export function MaintenancePage() {
         <StatusBadge tone={status.tone} label={status.label} />
       </div>
       {!online ? <Banner tone="warning">Cần kết nối mạng để thực hiện bước này.</Banner> : null}
-      <ErrorBanner error={failure} onReload={reload} onRetry={() => reload()} />
+      <ErrorBanner error={start.error ?? (Object.keys(resultErrors).length ? null : complete.error)} onReload={reload} onRetry={reload} />
       <section className="card stack" aria-label="Thông tin lệnh">
         <dl className="kv">
           <dt>Xe</dt><dd>{vehicleText(order)}</dd>
@@ -90,6 +91,7 @@ export function MaintenancePage() {
           <dt>Người lập</dt><dd>{order.createdByName ?? order.createdBy}</dd>
           <dt>Lập lúc</dt><dd>{formatDateTime(order.createdAt)}</dd>
           {order.garageName ? <><dt>Garage</dt><dd>{order.garageName}</dd></> : null}
+          {order.garageContact ? <><dt>Liên hệ garage</dt><dd>{order.garageContact}</dd></> : null}
           {order.result ? <><dt>Kết quả</dt><dd>{order.result}</dd></> : null}
         </dl>
       </section>
@@ -106,10 +108,10 @@ export function MaintenancePage() {
           <section className="card stack" aria-label="Ghi kết quả">
             <TextArea label="Kết quả sửa chữa" required value={result} onChange={(e) => setResult(e.target.value)} error={resultErrors.result ?? (result !== '' && !resultOk ? 'Nhập ít nhất 3 ký tự.' : undefined)} />
             <TextInput label="Chi phí thực tế (đ)" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} error={resultErrors.actualCost} />
-            <TextInput label="Số km sau bảo dưỡng (ODO)" inputMode="numeric" value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} error={resultErrors.odo} />
+            <TextInput label="Số km sau bảo dưỡng (ODO)" required inputMode="numeric" value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} error={resultErrors.odo} />
           </section>
           <BottomActionBar>
-            <Button size="lg" disabled={!resultOk || !online} loading={complete.isPending} loadingLabel="Đang đóng lệnh..." onClick={() => complete.mutate(false)}>Đóng lệnh</Button>
+            <Button size="lg" disabled={!canComplete} loading={complete.isPending} loadingLabel="Đang đóng lệnh..." onClick={() => complete.mutate(false)}>Đóng lệnh</Button>
             <Button size="lg" kind="secondary" disabled={!online} onClick={() => setGarageDialog(true)}>Gửi garage</Button>
           </BottomActionBar>
         </>
@@ -121,11 +123,11 @@ export function MaintenancePage() {
             <h2 className="text-h2" style={{ margin: 0 }}>Nhận lại từ garage</h2>
             <TextArea label="Kết quả sửa chữa" required value={result} onChange={(e) => setResult(e.target.value)} error={resultErrors.result ?? (result !== '' && !resultOk ? 'Nhập ít nhất 3 ký tự.' : undefined)} />
             <TextInput label="Chi phí thực tế (đ)" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} error={resultErrors.actualCost} />
-            <TextInput label="Số km sau bảo dưỡng (ODO)" inputMode="numeric" value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} error={resultErrors.odo} />
+            <TextInput label="Số km sau bảo dưỡng (ODO)" required inputMode="numeric" value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} error={resultErrors.odo} />
             <PhotoPicker label="Ảnh biên bản nhận lại" items={receiptPhotos.items} max={6} onAdd={receiptPhotos.add} onRemove={receiptPhotos.remove} onRetry={receiptPhotos.retry} error={resultErrors.receiptPhotoFileIds} />
           </section>
           <BottomActionBar>
-            <Button size="lg" disabled={!resultOk || !photosReady || !online} loading={complete.isPending} loadingLabel="Đang đóng lệnh..." onClick={() => complete.mutate(true)}>Đóng lệnh</Button>
+            <Button size="lg" disabled={!canComplete || !photosReady} loading={complete.isPending} loadingLabel="Đang đóng lệnh..." onClick={() => complete.mutate(true)}>Đóng lệnh</Button>
           </BottomActionBar>
         </>
       ) : null}
@@ -141,17 +143,20 @@ export function MaintenancePage() {
       {order.status === 'CANCELLED' ? <Banner tone="info">Lệnh đã bị hủy.</Banner> : null}
 
       {garageDialog ? (
-        <ConfirmDialog title="Gửi garage" confirmLabel="Gửi garage" pending={toGarage.isPending} onCancel={() => setGarageDialog(false)}
+        <ConfirmDialog title="Gửi garage" confirmLabel="Gửi garage" disabled={!garageOk} pending={toGarage.isPending} onCancel={() => { setGarageDialog(false); toGarage.reset(); }}
           onConfirm={() => { if (garageOk) toGarage.mutate(); }}>
-          <div className="stack">
-            <TextInput label="Tên garage" required value={garageName} onChange={(e) => setGarageName(e.target.value)} error={garageErrors.garageName} />
+          <div className="stack" style={{ maxHeight: '60dvh', overflowY: 'auto' }}>
+            <ErrorBanner error={Object.keys(garageErrors).length ? null : toGarage.error} onReload={reload} onRetry={reload} />
+            <TextInput label="Tên garage" required maxLength={150} value={garageName} onChange={(e) => setGarageName(e.target.value)} error={garageErrors.garageName} />
+            <TextInput label="Liên hệ garage" required maxLength={150} value={garageContact} onChange={(e) => setGarageContact(e.target.value)} error={garageErrors.garageContact} hint="Số điện thoại hoặc thông tin người liên hệ." />
             <PhotoPicker label="Ảnh biên bản giao xe" items={handoverPhotos.items} max={6} onAdd={handoverPhotos.add} onRemove={handoverPhotos.remove} onRetry={handoverPhotos.retry} error={garageErrors.handoverPhotoFileIds} />
             {order.status === 'IN_PROGRESS' ? (
-              <Select label="Quản lý đồng ý" value={romId} onChange={(e) => setRomId(e.target.value)} error={garageErrors.romApprovedBy} hint="Lệnh đang sửa nội bộ cần quản lý khác đồng ý.">
+              <Select label="Quản lý đồng ý" required value={romId} onChange={(e) => setRomId(e.target.value)} error={garageErrors.romApprovedBy} hint="Lệnh đang sửa nội bộ cần quản lý khác đồng ý.">
                 <option value="">Chọn quản lý</option>
                 {(roms.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.name} ({r.staffCode})</option>)}
               </Select>
             ) : null}
+            <ErrorBanner error={roms.error} onRetry={() => void roms.refetch()} />
           </div>
         </ConfirmDialog>
       ) : null}

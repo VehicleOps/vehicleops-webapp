@@ -6,7 +6,7 @@ import { describeProblem, formatDateTime, formatMoney, formatRates, formatRental
 import { Banner, Button, NotFoundPage, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { CreatedPayment, Incident, ListResponse, Payment, TimelineItem } from '../api/types';
-import { isConnectionProblem } from '../lib';
+import { canReportIncident, isConnectionProblem } from '../lib';
 import { useBranches, useOrder, useVehicleModels } from '../queries';
 import { CancelOrderDialog } from './CancelOrderDialog';
 
@@ -38,11 +38,12 @@ export function OrderDetailPage() {
   const branches = useBranches();
   const timeline = useQuery({
     queryKey: ['orders', id, 'timeline'],
+    enabled: orderQuery.data?.order.rentalFeeDue === undefined && !!orderQuery.data,
     queryFn: async () => (await api.get<ListResponse<TimelineItem>>(`/rental-orders/${id}/timeline`)).data.items,
   });
   const incidents = useQuery({
-    queryKey: ['incidents', 'list'],
-    queryFn: async () => (await api.get<ListResponse<Incident>>('/incidents')).data.items,
+    queryKey: ['incidents', 'list', id],
+    queryFn: async () => (await api.get<ListResponse<Incident>>('/incidents', { query: { rentalOrderId: id } })).data.items,
   });
   const [cancelling, setCancelling] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
@@ -86,13 +87,15 @@ export function OrderDetailPage() {
         <h1 className="text-h1" style={{ margin: 0 }}>Đơn {order.id}</h1>
         <StatusBadge tone={status.tone} label={status.label} />
       </div>
+      {order.status === 'CONFIRMED' && order.rentalFeeDue === 0 && !canCancel ? <Banner tone="info">Để hủy đơn đã thu tiền thuê, vui lòng liên hệ quầy giao xe.</Banner> : null}
+      {order.pendingRentalRefund ? <Banner tone="waiting">Chờ hoàn tiền thuê tại quầy · {formatMoney(order.pendingRentalRefund)}</Banner> : null}
       {order.status === 'CANCELLED' && order.cancelReason === 'HOLD_EXPIRED' ? (
         <Banner tone="info" action={<Link to="/tim-xe" className="btn btn--secondary btn--md">Tìm xe</Link>}>
           Đơn đã tự hủy vì hết thời hạn giữ chỗ mà chưa đặt cọc. Bạn không bị tính phí.
         </Banner>
       ) : null}
       {paymentId ? <DebtPaymentResult paymentId={paymentId} /> : null}
-      {debt > 0 ? (
+      {debt > 0 && order.rentalFeeDue !== undefined ? <Banner tone="attention">Bạn còn nợ {formatMoney(debt)}. Vui lòng thanh toán tại quầy.</Banner> : debt > 0 ? (
         <Banner tone="attention" action={<Button loading={payDebt.isPending} loadingLabel="Đang chuyển sang VNPay..." onClick={() => { setPayError(null); payDebt.mutate(); }}>Thanh toán</Button>}>
           Bạn còn nợ {formatMoney(debt)} sau khi quyết toán đơn này.
         </Banner>
@@ -117,14 +120,18 @@ export function OrderDetailPage() {
       <section className="card stack" aria-label="Thanh toán và cọc">
         <h2 className="text-title" style={{ margin: 0 }}>Thanh toán và cọc</h2>
         <dl className="kv">
+          {order.priceSnapshot ? <>
           <dt>Đơn giá</dt><dd>{formatRates(order.priceSnapshot.dailyRate, order.priceSnapshot.hourlyRate)}</dd>
           <dt>Thời gian tính tiền</dt><dd>{formatRentalDuration(order.priceSnapshot.days, order.priceSnapshot.extraHours)}</dd>
           <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
+          {(order.priceSnapshot.oneWayFee ?? 0) > 0 ? <><dt>Phí trả khác chi nhánh</dt><dd>{formatMoney(order.priceSnapshot.oneWayFee!)}</dd></> : null}
+          </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
           {order.extensionAmount ? (<><dt>Phí gia hạn</dt><dd>{formatMoney(order.extensionAmount)}</dd></>) : null}
           {order.lateFee > 0 ? (<><dt>Phí trả trễ</dt><dd>{formatMoney(order.lateFee)}</dd></>) : null}
           {deposit && depositStatus ? (
             <>
               <dt>Tiền cọc</dt><dd>{formatMoney(deposit.amount)} <StatusBadge tone={depositStatus.tone} label={depositStatus.label} /></dd>
+              {deposit.holdbackAmount > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.awaitingIncident ? " · Đang chờ xử lý sự cố" : ""}</dd></> : null}
               {deposit.deductedAmount > 0 ? (<><dt>Đã khấu trừ</dt><dd>{formatMoney(deposit.deductedAmount)}</dd></>) : null}
               {deposit.refundAmount > 0 ? (<><dt>Được hoàn</dt><dd>{formatMoney(deposit.refundAmount)}</dd></>) : null}
               {deposit.forfeitAmount > 0 ? (<><dt>Mất cọc</dt><dd>{formatMoney(deposit.forfeitAmount)}</dd></>) : null}
@@ -144,7 +151,7 @@ export function OrderDetailPage() {
       ) : null}
       <section className="card stack" aria-label="Lịch sử">
         <h2 className="text-title" style={{ margin: 0 }}>Lịch sử</h2>
-        {timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
+        {order.rentalFeeDue !== undefined ? <p>Chưa có lịch sử chi tiết cho đơn này.</p> : timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
           <p className="text-muted" style={{ margin: 0 }}>Chưa tải được lịch sử.</p>
         ) : timeline.data.length === 0 ? (
           <p className="text-muted" style={{ margin: 0 }}>Chưa có sự kiện nào.</p>
@@ -160,9 +167,9 @@ export function OrderDetailPage() {
       </section>
 
       <div className="row" style={{ justifyContent: 'flex-end' }}>
-        {order.handoverInspectionId ? <Link to={`/don/${order.id}/bien-ban`} className="btn btn--secondary btn--md">Xem biên bản</Link> : null}
+        {(order.pickupInspectionId ?? order.handoverInspectionId) ? <Link to={`/don/${order.id}/bien-ban`} className="btn btn--secondary btn--md">Xem biên bản</Link> : null}
         {order.allowedActions.includes('extend') ? <Link to={`/don/${order.id}/gia-han`} className="btn btn--secondary btn--md">Gia hạn</Link> : null}
-        {order.allowedActions.includes('report-incident') ? <Link to={`/don/${order.id}/su-co/moi`} className="btn btn--secondary btn--md">Báo sự cố</Link> : null}
+        {canReportIncident(order.status) ? <Link to={`/don/${order.id}/su-co/moi`} className="btn btn--secondary btn--md">Báo sự cố</Link> : null}
         {order.allowedActions.includes('review') ? <Link to={`/don/${order.id}/danh-gia`} className="btn btn--secondary btn--md">Đánh giá</Link> : null}
         {canCancel ? <Button kind="danger" onClick={() => setCancelling(true)}>Hủy đơn</Button> : null}
         {waitingDeposit ? <Link to={`/don/${order.id}/hop-dong`} className="btn btn--primary btn--md">Ký và đặt cọc</Link> : null}

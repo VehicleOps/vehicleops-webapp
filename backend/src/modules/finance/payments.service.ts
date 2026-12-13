@@ -7,7 +7,7 @@ import { Database, type Tx } from '../../platform/database';
 import { problems } from '../../platform/problem';
 import type { CashPaymentDto, CashPaymentView, DepositDetailView, RefundView } from './finance.dto';
 import { type CancelCause, pendingCashRefund, remainingDebt } from './pending-refund';
-import { isRentalCharge, rentalFeeDue, rentalFeeOf } from './rental-fee';
+import { isRentalCharge, pendingRentalRefund, REFUND_PENDING, rentalFeeDue, rentalFeeOf } from './rental-fee';
 import { ShiftsService } from './shifts.service';
 import { OPEN_INCIDENT_STATES } from '../incident/incident.states';
 
@@ -98,20 +98,46 @@ export class PaymentsService {
     });
   }
 
-  // D-45: hoàn đủ tiền thuê khi hủy trước bàn giao, bằng giao dịch đảo khoản thu. Gọi trong giao dịch của R05.
+  // D-45: hoàn đủ tiền thuê khi hủy trước bàn giao. Gọi trong giao dịch của R05.
+  // NVVH hủy khi khách đứng tại quầy thì chi ngay từ két của mình; ROM hủy từ xa thì để khoản chờ,
+  // vì ghi chi vào két của người khác làm lệch Cash Float và mất người chịu trách nhiệm.
   async refundRental(tx: Tx, scope: AccessScope, order: RentalOrder, chargeId: string): Promise<void> {
+    if (scope.activeRole !== 'NVVH') {
+      await tx.orderCharge.update({ where: { id: chargeId }, data: { status: REFUND_PENDING } });
+      await this.audit.record({ action: 'RENTAL_REFUND_PENDING', entityType: 'RentalOrder', entityId: order.id, branchId: order.pickup_branch_id, payload: { orderChargeId: chargeId } });
+      return;
+    }
+    await this.payOutRental(tx, scope, order, chargeId);
+  }
+
+  private async payOutRental(tx: Tx, scope: AccessScope, order: RentalOrder, chargeId: string): Promise<{ paymentId: string; amount: number; shiftId: string }> {
     const paid = await tx.payment.findFirstOrThrow({ where: { order_charge_id: chargeId, direction: 'IN', status: 'SUCCESS' } });
-    const till = scope.activeRole === 'NVVH'
-      ? { cashFloatId: (await this.shifts.current(tx, scope.accountId, order.pickup_branch_id)).cashFloatId, staffId: scope.accountId }
-      : await this.shifts.anyOpen(tx, order.pickup_branch_id);
+    const { shiftId, cashFloatId } = await this.shifts.current(tx, scope.accountId, order.pickup_branch_id);
     const refund = await tx.payment.create({
       data: {
-        rental_order_id: order.id, order_charge_id: chargeId, reversal_of_payment_id: paid.id, cash_float_id: till.cashFloatId, collected_by_staff_id: till.staffId,
+        rental_order_id: order.id, order_charge_id: chargeId, reversal_of_payment_id: paid.id, cash_float_id: cashFloatId, collected_by_staff_id: scope.accountId,
         purpose: 'CHARGE_PAYMENT', direction: 'OUT', method: 'CASH', amount: paid.amount, status: 'SUCCESS', created_at: this.clock.now(),
       },
     });
     await tx.orderCharge.update({ where: { id: chargeId }, data: { status: 'REFUNDED' } });
     await this.audit.record({ action: 'RENTAL_REFUND', entityType: 'RentalOrder', entityId: order.id, branchId: order.pickup_branch_id, payload: { amount: Number(paid.amount), paymentId: refund.id } });
+    return { paymentId: refund.id, amount: Number(paid.amount), shiftId };
+  }
+
+  // Chi khoản tiền thuê đang chờ hoàn khi khách tới quầy; số tiền phải bằng đúng khoản đã thu.
+  async payRentalRefund(scope: AccessScope, dto: CashPaymentDto): Promise<CashPaymentView> {
+    return this.db.run(async (tx) => {
+      await this.db.lock('rental_order', [dto.rentalOrderId]);
+      const order = await tx.rentalOrder.findUnique({ where: { id: dto.rentalOrderId }, include: { order_charges: true, deposit: { select: { status: true } } } });
+      if (!order) throw problems.notFound('Không có đơn');
+      if (!canAccessBranch(scope, order.pickup_branch_id)) throw problems.forbidden('Đơn thuộc chi nhánh khác');
+      const charge = order.order_charges.find((c) => isRentalCharge(c, order.actual_pickup_at) && c.status === REFUND_PENDING);
+      if (!charge) throw problems.conflict('INVALID_TRANSITION', 'Đơn không có tiền thuê chờ hoàn');
+      if (dto.amount !== Number(charge.amount)) throw problems.guardFailed('Số tiền không khớp tiền thuê chờ hoàn', [{ code: 'AMOUNT_MISMATCH', target: 'amount' }]);
+      const { paymentId, amount, shiftId } = await this.payOutRental(tx, scope, order, charge.id);
+      await tx.rentalOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } } });
+      return { paymentId, method: 'CASH', purpose: 'RENTAL_REFUND', amount, shiftId, depositStatus: order.deposit?.status ?? 'CANCELLED' };
+    });
   }
 
   private async recordChargePayment(tx: Tx, scope: AccessScope, order: RentalOrder, branchId: string, chargeId: string, dto: CashPaymentDto, depositStatus: string): Promise<CashPaymentView> {
@@ -201,6 +227,7 @@ export class PaymentsService {
       rentalFeeDue: rentalFeeDue(order),
       awaitingIncident: d.status === 'HOLDBACK' && order.incidents.length > 0,
       pendingCashRefund: pendingCashRefund(d, d.payments.find((p) => p.purpose === 'DEPOSIT' && p.direction === 'IN' && p.status === 'SUCCESS')?.method),
+      pendingRentalRefund: pendingRentalRefund(order.order_charges, order.actual_pickup_at),
       payments: d.payments.map((p) => ({ id: p.id, purpose: p.purpose, direction: p.direction, method: p.method, amount: Number(p.amount), status: p.status, createdAt: p.created_at.toISOString() })),
     };
   }

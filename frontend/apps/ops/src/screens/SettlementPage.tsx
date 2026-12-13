@@ -5,7 +5,7 @@ import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
 import { useOrder } from '../queries';
-import type { Settlement } from '../types';
+import type { DepositDetail, Settlement } from '../types';
 import { RefundPanel } from './RefundPanel';
 
 /**
@@ -17,14 +17,18 @@ export function SettlementPage() {
   const order = useOrder(id);
   const settlement = useQuery({
     queryKey: ['orders', id, 'settlement'],
-    queryFn: async () => (await internalApi.get<Settlement>(`/rental-orders/${id}/deposit`)).data,
+    queryFn: async () => (await internalApi.get<Settlement | DepositDetail>(`/rental-orders/${id}/deposit`)).data,
   });
   if (order.isPending || settlement.isPending) return <SkeletonList rows={4} />;
   if (order.isError || settlement.isError) {
     return <ErrorBanner error={order.error ?? settlement.error} onRetry={() => { void order.refetch(); void settlement.refetch(); }} />;
   }
   const o = order.data.order;
-  const { deposit, deductions, lateFee } = settlement.data;
+  const data = settlement.data;
+  const deposit = 'deposit' in data ? data.deposit : data;
+  const lateFee = 'deposit' in data ? data.lateFee : o.lateFee;
+  const pendingCashRefund = 'deposit' in data ? undefined : data.pendingCashRefund;
+  const { deductions } = data;
   const settled = o.status !== 'RETURNED' && o.status !== 'IN_PROGRESS' && o.status !== 'OVERDUE';
   const status = deposit ? statusPresentation('Deposit', deposit.status) : null;
   const debt = deposit?.debtAmount ?? 0;
@@ -46,19 +50,25 @@ export function SettlementPage() {
               <dt>Tiền cọc đang giữ</dt><dd>{formatMoney(deposit.amount)}</dd>
               {lateFee > 0 ? <><dt>Phí trả xe trễ</dt><dd>{formatMoney(lateFee)}</dd></> : null}
               {deductions.filter((d) => d.kind !== 'LATE_FEE').map((d) => (
-                <div key={d.id} style={{ display: 'contents' }}><dt>{d.reason}</dt><dd>{formatMoney(d.amount)}</dd></div>
+                <div key={d.id} style={{ display: 'contents' }}><dt>{d.kind === 'RENTAL' ? 'Tiền thuê đã trả' : d.reason ?? (d.kind === 'INCIDENT' ? 'Phí sự cố' : 'Phí phát sinh')}</dt><dd>{formatMoney(d.amount)}</dd></div>
               ))}
               <dt>Đã khấu trừ từ cọc</dt><dd>{formatMoney(deposit.deductedAmount ?? 0)}</dd>
               {deposit.holdbackAmount > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.holdbackUntil ? ` đến ${formatDateTime(deposit.holdbackUntil)}` : ''}</dd></> : null}
-              <dt>Hoàn lại cho khách</dt><dd><strong>{formatMoney(deposit.refundAmount)}</strong></dd>
+              {deposit.awaitingIncident ? <><dt>Sự cố</dt><dd>Đang chờ xử lý sự cố</dd></> : null}
+              <dt>{pendingCashRefund === undefined ? 'Hoàn lại cho khách' : 'Đã hoàn cho khách'}</dt><dd><strong>{formatMoney(deposit.refundAmount)}</strong></dd>
               {debt > 0 ? <><dt>Khách còn thiếu</dt><dd><strong>{formatMoney(debt)}</strong></dd></> : null}
             </dl>
           </section>
           {deposit.holdbackAmount > 0 ? (
             <Banner tone="info">Một phần cọc được giữ dự phòng cho vi phạm giao thông hoặc khoản phát sinh phát hiện sau; phần này hoàn khi hết thời gian giữ.</Banner>
           ) : null}
-          <RefundPanel orderId={id} />
-          {debt > 0 ? <Banner tone="attention">Khách còn thiếu {formatMoney(debt)} sau khi khấu trừ. Thu phần thiếu tại quầy hoặc ghi nhận sau.</Banner> : <Banner tone="good">Đã quyết toán, chờ hoàn tiền cho khách.</Banner>}
+          {deductions.filter((d) => d.status === 'PENDING' && d.kind !== 'RENTAL').map((d) => (
+            <Link key={d.id} className="btn btn--secondary btn--md" to={'/don/' + id + '/thu-tien?muc=phi&phi=' + d.id}>
+              Thu {d.kind === 'LATE_FEE' ? 'phí trả trễ' : 'phí phát sinh'} · {formatMoney(d.amount)}
+            </Link>
+          ))}
+          <RefundPanel orderId={id} pendingCashRefund={pendingCashRefund} />
+          {debt > 0 ? <Banner tone="attention">Khách còn thiếu {formatMoney(debt)} sau khi khấu trừ. Thu phần thiếu tại quầy hoặc ghi nhận sau.</Banner> : pendingCashRefund === undefined ? <Banner tone="good">Đã quyết toán, chờ hoàn tiền cho khách.</Banner> : pendingCashRefund > 0 ? <Banner tone="waiting">Chờ hoàn cọc tại quầy · {formatMoney(pendingCashRefund)}</Banner> : null}
         </>
       )}
       <BottomActionBar>

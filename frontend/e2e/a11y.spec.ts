@@ -38,7 +38,7 @@ test.describe('khách hàng', () => {
 
 const internal: Array<[keyof typeof URLS, string, string[]]> = [
   ['ops', 'nvvh-q1', ['/ca', '/viec-hom-nay', '/tao-don', '/su-co', '/su-co/moi']],
-  ['admin', 'rom1', ['/hop-thu', '/don', '/ca', '/doi-xe/phuong-tien', '/doi-xe/mau-xe', '/doi-xe/bang-gia', '/doi-xe/bao-duong', '/doi-xe/lich', '/su-co/danh-sach', '/su-co/vi-pham', '/bao-cao/van-hanh', '/bao-cao/danh-gia']],
+  ['admin', 'rom1', ['/hop-thu', '/don', '/don/tien-coc', '/ca', '/doi-xe/phuong-tien', '/doi-xe/mau-xe', '/doi-xe/bang-gia', '/doi-xe/bao-duong', '/doi-xe/lich', '/su-co/danh-sach', '/su-co/vi-pham', '/bao-cao/van-hanh', '/bao-cao/danh-gia']],
   ['policy', 'gd1', ['/tham-so', '/tham-so-ai', '/dieu-khoan', '/lich-su', '/bao-cao/van-hanh']],
   ['system', 'it1', ['/tai-khoan', '/chi-nhanh', '/dich-vu/vnpay', '/dich-vu/email', '/nhat-ky']],
 ];

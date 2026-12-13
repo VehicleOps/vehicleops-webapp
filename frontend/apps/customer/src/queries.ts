@@ -1,6 +1,7 @@
+import { rentalModel, type RentalModelResponse } from '@vehicleops/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api/client';
-import type { Branch, ListResponse, Order, PolicyParameter, VehicleModel } from './api/types';
+import type { Branch, ListResponse, Order, PolicyParameter } from './api/types';
 
 export function useBranches() {
   return useQuery({
@@ -12,7 +13,7 @@ export function useBranches() {
 export function useVehicleModels() {
   return useQuery({
     queryKey: ['vehicle-models'],
-    queryFn: async () => (await api.get<ListResponse<VehicleModel>>('/vehicle-models', { anonymous: true })).data.items,
+    queryFn: async () => (await api.get<ListResponse<RentalModelResponse>>('/vehicle-models', { anonymous: true })).data.items.map(rentalModel),
   });
 }
 

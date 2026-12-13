@@ -42,7 +42,7 @@ export interface VehicleModel {
   type: string;
   seats: number;
   fuel: string;
-  transmission: string;
+  transmission?: string;
   dailyRate: number;
   depositAmount: number;
 }
@@ -54,6 +54,7 @@ export interface PolicyParameter {
 }
 
 export interface TermsVersion {
+  consentDocuments?: { purpose: string; title: string; required: boolean; versionNo: number; content: string }[];
   id: string;
   kind: string;
   version: string;
@@ -67,8 +68,10 @@ export interface Consent {
   required: boolean;
   accepted: boolean;
   acceptedAt: string | null;
-  termsVersion: string | null;
-  currentTermsVersion: string;
+  termsVersion?: string | null;
+  currentTermsVersion?: string;
+  versionNo?: number | null;
+  currentVersionNo?: number;
   needsReaccept: boolean;
 }
 
@@ -104,6 +107,7 @@ export interface DepositView {
   id: string;
   status: string;
   amount: number;
+  awaitingIncident?: boolean;
   holdbackAmount: number;
   debtAmount: number;
   refundAmount: number;
@@ -124,13 +128,17 @@ export interface Order {
   holdExpiresAt: string | null;
   contractAccepted: boolean;
   /** Mã biên bản bàn giao, trả nhận mới nhất chưa hủy mà khách được xem; null khi chưa có (Mục 19.28, C-60). */
-  handoverInspectionId: string | null;
+  pickupInspectionId?: string | null;
+  handoverInspectionId?: string | null;
   returnInspectionId: string | null;
   lateFee: number;
   extensionAmount?: number;
   reviewed: boolean;
   cancelReason: string | null;
-  priceSnapshot: { dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
+  rentalFeeDue?: number;
+  pendingRentalRefund?: number;
+  pendingCashRefund?: number;
+  priceSnapshot: null | { oneWayFee?: number; dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
   deposit: DepositView | null;
   vehicle: { plate?: string; modelName?: string } | null;
   allowedActions: string[];
@@ -162,6 +170,7 @@ export interface CreatedPayment {
 }
 
 export interface CancellationQuote {
+  rentalRefund?: number;
   rentalOrderId: string;
   cancellable: boolean;
   depositPaid: number;
@@ -217,8 +226,8 @@ export interface Incident {
   createdAt: string;
   result: { action: string; deductionAmount: number; message: string | null } | null;
   disputeDeadlineAt: string | null;
-  canDispute: boolean;
-  canAccept: boolean;
+  canDispute?: boolean;
+  canAccept?: boolean;
   dispute: { status: string; reason: string; response: string | null } | null;
 }
 
@@ -238,7 +247,7 @@ export interface InspectionSection {
 
 export interface InspectionView {
   id: string;
-  type: 'HANDOVER' | 'RETURN';
+  type: 'PICKUP' | 'HANDOVER' | 'RETURN';
   status: string;
   groups: string[];
   sections: Record<string, InspectionSection>;

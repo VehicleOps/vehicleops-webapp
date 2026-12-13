@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Check } from 'lucide-react';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, compressImage, BottomActionBar, Button, ConfirmDialog, PhotoPicker, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
+import { guardMessage } from '@vehicleops/domain';
 import type { PhotoItem } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
 import { GROUPS, GROUP_ITEMS, GROUP_LABEL, emptyDraft, missingOf, sectionBody } from '../inspection';
@@ -21,7 +22,7 @@ export function InspectionPage() {
   const { id = '' } = useParams();
   const [params] = useSearchParams();
   const orderId = params.get('don') ?? '';
-  const type = params.get('loai') === 'RETURN' ? 'RETURN' : 'HANDOVER';
+  const type = params.get('loai') === 'RETURN' ? 'RETURN' : params.get('loai') === 'HANDOVER' ? 'HANDOVER' : 'PICKUP';
   const odoHint = params.get('odo') ?? '';
   const energyHint = params.get('nl') ?? '';
   const navigate = useNavigate();
@@ -51,8 +52,9 @@ export function InspectionPage() {
         base.sections.ODO.odo = odoHint;
         base.sections.NHIEN_LIEU.energy = energyHint;
       }
+      if (!active) return;
       if (!base.started) {
-        await opsQueue.enqueue({ recordKey: id, method: 'PUT', path: `/inspections/${id}`, body: { rentalOrderId: orderId, type, groups: [] } });
+        await opsQueue.enqueue({ recordKey: id, method: 'PUT', path: `/inspections/${id}`, body: { rentalOrderId: orderId, type } });
         base.started = true;
         await opsDrafts.save(draftKey, base).catch(() => undefined);
       }
@@ -157,7 +159,7 @@ export function InspectionPage() {
             <span>{failed.length} mục chưa đồng bộ được. Xem lại, rồi gửi lại hoặc bỏ mục đó.</span>
             {failed.map((c) => (
               <span key={c.id} className="row">
-                <span className="text-small">{c.path.split('/').pop()} ({c.failure?.kind === 'conflict' ? 'xung đột phiên bản' : 'dữ liệu bị từ chối'})</span>
+                <span className="text-small">{c.failure?.code === 'INSPECTION_ALREADY_EXISTS' ? guardMessage(c.failure.code) : c.failure?.kind === 'conflict' ? 'Xung đột phiên bản' : 'Dữ liệu bị từ chối'}</span>
                 <Button kind="secondary" onClick={() => void opsQueue.retry(c.id)}>Gửi lại</Button>
                 <Button kind="ghost" onClick={() => void opsQueue.discard(c.id)}>Bỏ</Button>
               </span>

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDateTime, formatMoney, incidentTypeLabel, priorityPresentation, severityPresentation, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
-import { AiPanel, Banner, BottomActionBar, Button, Drawer, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
+import { AiPanel, Banner, BottomActionBar, Button, Checkbox, Drawer, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
-import { useDecider } from './DecisionPanes';
+import { FilePhotos } from '../FilePhotos';
 import type { Incident, Proposal, ProposalTier } from '../types';
 
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'VERY_HIGH'] as const;
@@ -28,9 +28,61 @@ function Tier({ tier }: { tier: ProposalTier }) {
     <>
       <Levels severity={tier.severity} priority={tier.priority} />
       <p style={{ margin: 0 }}>{tier.suggestedAction}</p>
-      <p className="text-small" style={{ margin: 0 }}>Khấu trừ đề xuất: {formatMoney(tier.suggestedDeductionAmount)}</p>
+      {tier.blocksOperation !== undefined ? <p>{tier.blocksOperation ? 'Chặn khai thác xe' : 'Không chặn khai thác xe'}</p> : null}
+      {tier.suggestedDeductionAmount != null ? <p className="text-small">Khấu trừ đề xuất: {formatMoney(tier.suggestedDeductionAmount)}</p> : null}
     </>
   );
+}
+
+function IncidentContext({ incident: i }: { incident: Incident }) {
+  const st = statusPresentation('Incident', i.status);
+  return (
+    <section className="card stack" aria-label="Ngữ cảnh sự cố">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 className="text-h2" style={{ margin: 0 }}>Sự cố {i.id}</h2>
+        <StatusBadge tone={st.tone} label={st.label} />
+      </div>
+      <dl className="kv">
+        <dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd>
+        <dt>Xe</dt><dd>{i.vehiclePlate ?? i.vehicleId ?? 'Chưa gắn xe'}</dd>
+        {i.customerName ? <><dt>Khách</dt><dd>{i.customerName}</dd></> : null}
+        {i.returnedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{i.returnedByName}</dd></> : null}
+        {i.rentalOrderId ? <><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></> : null}
+        <dt>Người ghi nhận</dt><dd>{i.reportedByName ?? (i.source === 'SYSTEM' ? 'Hệ thống' : 'Chưa có tên')}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd>
+        {i.verifiedByName ? <><dt>Người xác minh</dt><dd>{i.verifiedByName}</dd></> : null}
+        <dt>Ghi nhận lúc</dt><dd>{formatDateTime(i.createdAt)}</dd>
+        <dt>Mô tả</dt><dd>{i.description}</dd>
+        {i.verification?.findings ? <><dt>Kết quả xác minh</dt><dd>{i.verification.findings}</dd></> : null}
+        <dt>Ảnh bằng chứng</dt><dd>{i.photoFileIds.length} ảnh</dd>
+      </dl>
+      {i.photoFileIds.length > 0 ? <FilePhotos key={i.id} fileIds={i.photoFileIds} label="Ảnh bằng chứng" /> : null}
+    </section>
+  );
+}
+
+const decisionLabels = { APPROVE: 'Phê duyệt', ADJUST: 'Điều chỉnh', REJECT: 'Từ chối đề xuất' };
+
+function DecisionDetails({ decision: d }: { decision: NonNullable<Incident['decision']> }) {
+  return (
+    <section className="card stack" aria-label="Quyết định xử lý">
+      <h3 className="text-title" style={{ margin: 0 }}>Quyết định xử lý</h3>
+      <Levels severity={d.severity} priority={d.priority} />
+      <dl className="kv">
+        {d.decision ? <><dt>Quyết định</dt><dd>{decisionLabels[d.decision]}</dd></> : null}
+        <dt>Hướng xử lý</dt><dd>{d.action}</dd>
+        {d.blocksOperation !== undefined ? <><dt>Khai thác xe</dt><dd>{d.blocksOperation ? 'Chặn khai thác xe' : 'Không chặn khai thác xe'}</dd></> : null}
+        <dt>Khấu trừ</dt><dd>{formatMoney(d.deductionAmount)}</dd>
+        {d.reason ? <><dt>Lý do</dt><dd>{d.reason}</dd></> : null}
+        {d.decidedByName ? <><dt>Người quyết định</dt><dd>{d.decidedByName}</dd></> : null}
+        <dt>Thời điểm quyết định</dt><dd>{formatDateTime(d.decidedAt)}</dd>
+      </dl>
+    </section>
+  );
+}
+
+export function ProposalPage() {
+  const { id = '' } = useParams();
+  return <><Link className="link" to="/su-co/danh-sach">← Danh sách sự cố</Link><ProposalPane key={id} incidentId={id} nextTo="/su-co/danh-sach" /></>;
 }
 
 type Mode = 'ADJUST' | 'REJECT';
@@ -44,13 +96,12 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
   const queryClient = useQueryClient();
   const online = useOnlineNow();
   const [mode, setMode] = useState<Mode | null>(null);
-  const [done, setDone] = useState(false);
-  const decider = useDecider();
   const [message, setMessage] = useState<string | null>(null);
-  const [form, setForm] = useState({ severity: '', priority: '', action: '', deduction: '', reason: '' });
+  const [form, setForm] = useState({ severity: '', priority: '', action: '', blocksOperation: false, deduction: '', reason: '' });
 
   const incident = useQuery({
     queryKey: ['incidents', incidentId],
+    refetchInterval: (q) => q.state.data?.incident.status === 'VERIFIED' ? 2000 : false,
     queryFn: async () => {
       const r = await internalApi.get<Incident>(`/incidents/${incidentId}`);
       return { incident: r.data, etag: r.etag };
@@ -58,24 +109,47 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
   });
   const proposal = useQuery({
     queryKey: ['incidents', incidentId, 'proposal'],
+    enabled: incident.data?.incident.status === 'PROPOSAL',
     queryFn: async () => (await internalApi.get<Proposal>(`/incidents/${incidentId}/proposal`)).data,
   });
 
   const decide = useMutation({
-    mutationFn: (body: Record<string, unknown>) => internalApi.post(`/incidents/${incidentId}/decision`, { ...(incident.data?.etag && { ifMatch: incident.data.etag }), body }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['incidents'] });
+    mutationFn: (body: Record<string, unknown>) => internalApi.post<Incident>(`/incidents/${incidentId}/decision`, { ...(incident.data?.etag && { ifMatch: incident.data.etag }), body }),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['incidents', incidentId], { incident: result.data, etag: result.etag });
+      void queryClient.invalidateQueries({ queryKey: ['incidents', 'admin-list'] });
       setMode(null);
-      setDone(true);
     },
   });
 
-  if (incident.isPending || proposal.isPending) return <SkeletonList rows={4} />;
-  if (incident.isError || proposal.isError) {
-    const error = incident.error ?? proposal.error;
-    return <ErrorBanner error={error} onRetry={() => { void incident.refetch(); void proposal.refetch(); }} />;
+  if (decide.isSuccess) {
+    const decision = decide.data.data.decision;
+    return (
+      <div className="inbox__detail">
+        <Banner tone="good" action={<Button kind="secondary" onClick={() => void queryClient.invalidateQueries({ queryKey: ['decision-inbox'] }).then(() => navigate(nextTo))}>Tiếp tục</Button>}>
+          {decide.variables.decision === 'APPROVE' ? 'Đã phê duyệt phương án.' : 'Đã lưu quyết định.'}
+        </Banner>
+        {decision ? <DecisionDetails decision={decision} /> : null}
+      </div>
+    );
   }
+  if (incident.isPending) return <SkeletonList rows={4} />;
+  if (incident.isError) return <ErrorBanner error={incident.error} onRetry={() => void incident.refetch()} />;
   const i = incident.data.incident;
+  if (i.status !== 'PROPOSAL') {
+    return (
+      <div className="inbox__detail">
+        <IncidentContext incident={i} />
+        {i.decision ? <DecisionDetails decision={i.decision} /> : i.status === 'VERIFIED' ? (
+          <Banner tone="waiting">Đang chờ đề xuất xử lý.</Banner>
+        ) : i.status === 'RECORDED' ? (
+          <Banner tone="waiting">Đang chờ xác minh sự cố.</Banner>
+        ) : <Banner tone="info">Sự cố không còn chờ xét duyệt.</Banner>}
+      </div>
+    );
+  }
+  if (proposal.isPending) return <SkeletonList rows={4} />;
+  if (proposal.isError) return <ErrorBanner error={proposal.error} onRetry={() => void proposal.refetch()} />;
   const p = proposal.data;
   // Quyền do máy chủ quyết định (allowedActions, blockedActions), giao diện không tự suy.
   const own = i.blockedActions?.includes('CONFLICT_OF_DUTY') ?? false;
@@ -83,41 +157,27 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
   const baseMessage = `Sự cố đã được xử lý${p.suggestedDeductionAmount ? `, khoản khấu trừ ${p.suggestedDeductionAmount.toLocaleString('vi-VN')} đ` : ''}.`;
   const customerMessage = message ?? baseMessage;
   const errors = fieldErrorsOf(decide.error);
-  const st = statusPresentation('Incident', i.status);
-  const canDecide = allowed && !own && online && !done;
+  const canDecide = allowed && !own && online && !decide.isPending;
 
+  const approve = () => {
+    if (canDecide && (!i.rentalOrderId || customerMessage.trim())) {
+      decide.mutate({ decision: 'APPROVE', ...(i.rentalOrderId && { customerMessage: customerMessage.trim() }) });
+    }
+  };
   const open = (m: Mode) => {
-    setForm({ severity: p.severity, priority: p.priority, action: p.suggestedAction, deduction: String(p.suggestedDeductionAmount), reason: '' });
+    setForm({ severity: p.severity, priority: p.priority, action: p.suggestedAction, blocksOperation: p.blocksOperation ?? false, deduction: String(p.suggestedDeductionAmount ?? ''), reason: '' });
     decide.reset();
     setMode(m);
   };
   const adjustBody = () => ({
     decision: mode, severity: form.severity, priority: form.priority, action: form.action.trim(),
-    deductionAmount: Number(form.deduction === '' ? 0 : form.deduction), reason: form.reason.trim(), customerMessage: customerMessage.trim(),
+    blocksOperation: form.blocksOperation, deductionAmount: Number(form.deduction === '' ? 0 : form.deduction), reason: form.reason.trim(), ...(i.rentalOrderId && { customerMessage: customerMessage.trim() }),
   });
-  const formValid = form.reason.trim().length >= 3 && form.action.trim() !== '' && /^\d*$/.test(form.deduction);
+  const formValid = canDecide && (!i.rentalOrderId || !!customerMessage.trim()) && Number(form.deduction) <= 200_000_000 && form.reason.trim().length >= 3 && form.action.trim() !== '' && /^\d*$/.test(form.deduction);
 
   return (
     <div className="inbox__detail">
-      <section className="card stack" aria-label="Ngữ cảnh sự cố">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="text-h2" style={{ margin: 0 }}>Sự cố {i.id}</h2>
-          <StatusBadge tone={st.tone} label={st.label} />
-        </div>
-        <dl className="kv">
-          <dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd>
-          <dt>Xe</dt><dd>{i.vehiclePlate ?? i.vehicleId ?? 'Chưa gắn xe'}</dd>
-          {i.customerName ? <><dt>Khách</dt><dd>{i.customerName}</dd></> : null}
-          {i.returnedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{i.returnedByName}</dd></> : null}
-          {i.rentalOrderId ? <><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></> : null}
-          <dt>Người ghi nhận</dt><dd>{i.reportedByName ?? i.reportedBy}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd>
-          {i.verification ? <><dt>Người xác minh</dt><dd>{i.verifiedByName ?? i.verification.by}</dd></> : null}
-          <dt>Ghi nhận lúc</dt><dd>{formatDateTime(i.createdAt)}</dd>
-          <dt>Mô tả</dt><dd>{i.description}</dd>
-          {i.verification ? <><dt>Kết quả xác minh</dt><dd>{i.verification.findings}</dd></> : null}
-          <dt>Ảnh bằng chứng</dt><dd>{i.photoFileIds.length} ảnh</dd>
-        </dl>
-      </section>
+      <IncidentContext incident={i} />
 
       {!p.ai ? <Banner tone="info">Chưa có đề xuất, đang hiển thị mức nền theo luật.</Banner> : null}
       {own ? <Banner tone="waiting">Bạn là người ghi nhận hoặc xác minh sự cố này nên không tự duyệt được. Hãy chuyển cho quản lý khác.</Banner> : null}
@@ -136,23 +196,19 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
         ) : null}
       </div>
 
-      <section className="card stack" aria-label="Thông báo gửi khách">
+      {i.rentalOrderId ? <section className="card stack" aria-label="Thông báo gửi khách">
         <h3 className="text-title" style={{ margin: 0 }}>Thông báo gửi khách</h3>
-        <TextArea label={`Nội dung gửi ${i.customerName ?? 'khách'}`} value={customerMessage} onChange={(e) => setMessage(e.target.value)} hint="Sửa được trước khi quyết định; gửi khi quyết định được lưu." />
-      </section>
+        <TextArea maxLength={1000} label={`Nội dung gửi ${i.customerName ?? 'khách'}`} value={customerMessage} onChange={(e) => setMessage(e.target.value)} hint="Sửa được trước khi quyết định; gửi khi quyết định được lưu." />
+      </section> : null}
 
-      {done ? (
-        <Banner tone="good" action={<Button kind="secondary" onClick={() => void queryClient.invalidateQueries({ queryKey: ['decision-inbox'] }).then(() => navigate(nextTo))}>Tiếp tục</Button>}>
-          Đã phê duyệt phương án. Khách nhận thông báo kết quả và nhân viên được giao thực hiện.<br />{decider(incident.data.incident.decision?.decidedByName, incident.data.incident.decision?.decidedAt)}
-        </Banner>
-      ) : null}
-      <ErrorBanner error={mode ? null : decide.error} onReload={() => void incident.refetch()} onRetry={() => decide.mutate({ decision: 'APPROVE', customerMessage: customerMessage.trim() })} />
+      <ErrorBanner error={mode ? null : decide.error} onReload={() => void incident.refetch()} onRetry={approve} />
 
+      {p.suggestedDeductionAmount == null ? <p className="text-muted">Phê duyệt giữ nguyên phương án và không khấu trừ cọc. Chọn Điều chỉnh để nhập khoản khấu trừ.</p> : null}
       <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
         <Button kind="danger" disabled={!canDecide} onClick={() => open('REJECT')}>Từ chối đề xuất</Button>
         <Button kind="secondary" disabled={!canDecide} onClick={() => open('ADJUST')}>Điều chỉnh</Button>
-        <Button size="lg" disabled={!canDecide || customerMessage.trim() === ''} loading={decide.isPending && !mode} loadingLabel="Đang lưu..."
-          onClick={() => decide.mutate({ decision: 'APPROVE', customerMessage: customerMessage.trim() })}>Phê duyệt</Button>
+        <Button size="lg" disabled={!canDecide || (!!i.rentalOrderId && customerMessage.trim() === '')} loading={decide.isPending && !mode} loadingLabel="Đang lưu..."
+          onClick={approve}>Phê duyệt</Button>
       </BottomActionBar>
 
       {mode ? (
@@ -171,10 +227,11 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
           <Select label="Mức ưu tiên" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} error={errors.priority}>
             {PRIORITIES.map((v) => <option key={v} value={v}>{priorityPresentation(v).label}</option>)}
           </Select>
-          <TextArea label="Hướng xử lý" required value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })} error={errors.action} />
-          <TextInput label="Khoản khấu trừ (đ)" inputMode="numeric" value={form.deduction} onChange={(e) => setForm({ ...form, deduction: e.target.value.trim() })}
-            error={errors.deductionAmount ?? (/^\d*$/.test(form.deduction) ? undefined : 'Nhập số tiền hợp lệ.')} />
-          <TextArea label={mode === 'ADJUST' ? 'Lý do điều chỉnh' : 'Lý do từ chối đề xuất'} required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })}
+          <Checkbox label="Chặn khai thác xe" checked={form.blocksOperation} onChange={(e) => setForm({ ...form, blocksOperation: e.target.checked })} />
+          <TextArea maxLength={500} label="Hướng xử lý" required value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })} error={errors.action} />
+          <TextInput disabled={!i.rentalOrderId} hint={i.rentalOrderId ? "Để trống nếu không khấu trừ." : "Sự cố không gắn với đơn thuê."} label="Khoản khấu trừ (đ)" inputMode="numeric" value={form.deduction} onChange={(e) => setForm({ ...form, deduction: e.target.value.trim() })}
+            error={errors.deductionAmount ?? (/^\d*$/.test(form.deduction) && Number(form.deduction) <= 200_000_000 ? undefined : 'Nhập số tiền hợp lệ.')} />
+          <TextArea maxLength={1000} label={mode === 'ADJUST' ? 'Lý do điều chỉnh' : 'Lý do từ chối đề xuất'} required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })}
             hint="Bắt buộc, ít nhất 3 ký tự" error={errors.reason} />
           <ErrorBanner error={decide.error} onReload={() => void incident.refetch()} />
         </Drawer>

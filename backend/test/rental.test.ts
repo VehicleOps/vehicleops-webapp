@@ -135,6 +135,17 @@ describe('POST /rental-orders (hàng đợi giữ lịch)', () => {
     expect(await ownerQuery(`SELECT 1 FROM audit_event WHERE entity_type = 'RentalOrder' AND entity_id = $1 AND to_state = 'CONFIRMED'`, [done.rentalOrderId])).toHaveLength(1);
   });
 
+  it('xe đang bảo dưỡng không được phân bổ dù lịch trống', async () => {
+    const { q1, vios, car } = await setup();
+    const vehicle = await car(vios, q1);
+    await ownerQuery(`UPDATE vehicle SET status = 'MAINTENANCE' WHERE id = $1`, [vehicle]);
+    const auth = await bearer(t, 'kh1');
+    const request = await submit(auth, bodyFor(vios, q1));
+    expect(await result(auth, request.body.requestId)).toMatchObject({ status: 'REJECTED', reason: 'NO_VEHICLE_AVAILABLE' });
+    expect(names((await search({ branchId: q1, from: at(3), to: at(5) })).body)).toEqual([]);
+    expect(await ownerQuery('SELECT 1 FROM vehicle_schedule_hold WHERE vehicle_id = $1', [vehicle])).toEqual([]);
+  });
+
   it('T-01, T-02: nhiều yêu cầu song song cho một xe thì đúng một thành công, gửi lần lượt thì yêu cầu trước thắng; cùng khóa không tạo hai yêu cầu', async () => {
     const { q1, vios, altis, car } = await setup();
     await car(vios, q1);

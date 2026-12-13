@@ -7,7 +7,7 @@ import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, startOfNextVnDay, startOfVnDay } from '../../platform/vn-date';
 import { pendingCashRefund, remainingDebt } from '../finance/pending-refund';
-import { paidRental, rentalFeeDue } from '../finance/rental-fee';
+import { paidRental, pendingRentalRefund, rentalFeeDue } from '../finance/rental-fee';
 import { OPEN_INCIDENT_STATES } from '../incident/incident.states';
 import { ParametersService } from '../policy/parameters.service';
 import { allowedActions, canSeeOrder } from './order-policy';
@@ -22,7 +22,7 @@ const INCLUDE = {
   model: { select: { brand: true, model_name: true } },
   customer: { select: { account: { select: { full_name: true, phone: true } } } },
   contract: { select: { confirmed_at: true } },
-  order_charges: { select: { charge_type: true, created_at: true, status: true } },
+  order_charges: { select: { charge_type: true, created_at: true, status: true, amount: true } },
   incidents: { where: { status: { in: [...OPEN_INCIDENT_STATES] } }, select: { id: true }, take: 1 },
   extensions: { select: { extension_amount: true } },
   service_review: { select: { rental_order_id: true } },
@@ -70,6 +70,7 @@ export class OrdersService {
         awaitingIncident: d.status === 'HOLDBACK' && o.incidents.length > 0,
       },
       rentalFeeDue: rentalFeeDue(o),
+      pendingRentalRefund: pendingRentalRefund(o.order_charges, o.actual_pickup_at),
       pendingCashRefund: d ? pendingCashRefund(d, d.payments.find((p) => p.purpose === 'DEPOSIT' && p.direction === 'IN')?.method) : 0,
       pickupInspectionId: inspection('PICKUP'), returnInspectionId: inspection('RETURN'),
       // Khách đã trả tiền thuê phải hủy tại quầy (D-45).

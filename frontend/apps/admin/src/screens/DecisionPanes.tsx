@@ -20,7 +20,7 @@ export function useDecider() {
 export interface PaneProps { nextTo: string }
 
 /** Sau quyết định: hiện banner kết quả (biến thể "đã giải quyết") rồi "Tiếp tục" mới làm mới Hộp thư và sang mục kế. */
-function useFinish(nextTo: string) {
+function useFinish(nextTo: string | (() => void)) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [state, setState] = useState<{ text: string; by?: string } | null>(null);
@@ -30,7 +30,8 @@ function useFinish(nextTo: string) {
     setResult: (text: string, by?: string) => setState({ text, ...(by && { by }) }),
     next: async () => {
       await queryClient.invalidateQueries({ queryKey: ['decision-inbox'] });
-      navigate(nextTo);
+      if (typeof nextTo === 'string') navigate(nextTo);
+      else nextTo();
     },
     invalidate: (...keys: string[]) => Promise.all(keys.map((k) => queryClient.invalidateQueries({ queryKey: [k] }))),
   };
@@ -215,12 +216,14 @@ export function MaintenanceDecisionPane({ orderId, nextTo }: PaneProps & { order
   );
 }
 
-/** QT-22 Công nợ quá hạn giữ cọc: tiếp tục thu (không đổi gì) hoặc xóa nợ (không đảo ngược, bắt buộc lý do). */
-export function DebtPane({ depositId, nextTo }: PaneProps & { depositId: string }) {
-  const f = useFinish(nextTo);
-  const decider = useDecider();
+type DebtPaneProps = { depositId: string } & (PaneProps | { onBack: () => void });
+
+export function DebtPane(props: DebtPaneProps) {
+  const { depositId } = props;
+  const f = useFinish('nextTo' in props ? props.nextTo : props.onBack);
+  const client = useQueryClient();
   const online = useOnlineNow();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const deposit = useQuery({
     queryKey: ['deposits', depositId],
@@ -230,11 +233,18 @@ export function DebtPane({ depositId, nextTo }: PaneProps & { depositId: string 
     },
   });
   const writeOff = useMutation({
-    mutationFn: async () => (await internalApi.post<DepositDetail>(`/deposits/${depositId}/write-off`, { ...(deposit.data?.etag && { ifMatch: deposit.data.etag }), body: { reason: reason.trim() } })).data,
-    onSuccess: async (d) => {
-      setConfirm(false);
-      await f.invalidate('deposits');
-      f.setResult('Đã xóa nợ, khoản còn lại chuyển thu ngoài hệ thống.', decider(d?.writtenOff?.byName, d?.writtenOff?.at));
+    mutationFn: (ifMatch: string) => internalApi.post<DepositDetail>(`/deposits/${depositId}/write-off`, { ifMatch, body: { reason: reason.trim() } }),
+    onSuccess: (response) => {
+      setConfirm(null);
+      if (response.data.deductions) {
+        client.setQueryData(['deposits', depositId], { deposit: response.data, etag: response.etag });
+      } else {
+        // Bản demo chỉ trả thông tin tóm tắt khi xóa nợ.
+        void deposit.refetch();
+      }
+      void client.invalidateQueries({ queryKey: ['deposits', 'list'] });
+      void f.invalidate('rental-orders');
+      f.setResult('Đã xóa nợ, khoản còn lại chuyển thu ngoài hệ thống.');
     },
   });
   const [remindNote, setRemindNote] = useState('');
@@ -248,19 +258,35 @@ export function DebtPane({ depositId, nextTo }: PaneProps & { depositId: string 
   if (deposit.isPending) return <SkeletonList rows={3} />;
   if (deposit.isError) return <ErrorBanner error={deposit.error} onRetry={() => void deposit.refetch()} />;
   const d = deposit.data.deposit;
+  const etag = deposit.data.etag;
+  const hasDebt = d.status === 'DEBT' && d.debtAmount > 0 && !f.result;
+  const canWriteOff = hasDebt && d.overdueDebt && online && !!etag && !deposit.isFetching && !remind.isPending && !writeOff.isPending;
+  // Chỉ bản demo có lịch sử và lệnh nhắc nợ.
+  const canRemind = hasDebt && Array.isArray(d.reminders);
+  const reload = () => {
+    setConfirm(null);
+    writeOff.reset();
+    void deposit.refetch();
+  };
   const st = statusPresentation('Deposit', d.status);
   return (
     <div className="inbox__detail">
       <section className="card stack" aria-label="Khoản nợ">
-        <Head title={`Công nợ đơn ${d.rentalOrderId}`} />
+        <Head title={`${d.status === 'DEBT' ? 'Công nợ' : 'Tiền cọc'} đơn ${d.rentalOrderId}`} />
         <dl className="kv">
           <dt>Trạng thái</dt><dd><StatusBadge tone={st.tone} label={st.label} /></dd>
           <dt>Số tiền còn nợ</dt><dd>{formatMoney(d.debtAmount)}</dd>
           {d.debtSince ? <><dt>Nợ từ</dt><dd>{formatDateTime(d.debtSince)}</dd></> : null}
           <dt>Tiền cọc</dt><dd>{formatMoney(d.amount)}</dd>
+          <dt>Giữ cọc dự phòng</dt><dd>{formatMoney(d.holdbackAmount)}</dd>
+          {d.holdbackUntil ? <><dt>Hết hạn giữ</dt><dd>{formatDateTime(d.holdbackUntil)}</dd></> : null}
           <dt>Đã khấu trừ</dt><dd>{formatMoney(d.deductedAmount)}</dd>
         </dl>
-        {d.deductions.length > 0 ? <ul className="plain-list">{d.deductions.map((x) => <li key={x.id}>{x.reason}: {formatMoney(x.amount)}</li>)}</ul> : null}
+        {d.deductions.length > 0 ? (
+          <ul className="plain-list" aria-label="Các khoản phí">
+            {d.deductions.map((x) => <li key={x.id}>{x.reason} · {formatMoney(x.amount)}{x.status === 'PENDING' ? ' (chờ xử lý)' : ''}</li>)}
+          </ul>
+        ) : null}
       </section>
       {d.reminders && d.reminders.length > 0 ? (
         <section className="card stack" aria-label="Lịch sử nhắc nợ">
@@ -268,21 +294,37 @@ export function DebtPane({ depositId, nextTo }: PaneProps & { depositId: string 
           <ul className="plain-list">{d.reminders.map((x) => <li key={x.at}>{formatDateTime(x.at)} · {x.byName ?? 'Quản lý'}{x.note ? `: ${x.note}` : ''}</li>)}</ul>
         </section>
       ) : null}
-      {!f.result ? <TextInput label="Ghi chú lần nhắc" value={remindNote} onChange={(e) => setRemindNote(e.target.value)} hint="Tùy chọn, dùng khi bấm Tiếp tục thu" /> : null}
+      {d.writtenOff ? (
+        <section className="card stack" aria-label="Thông tin xóa nợ">
+          <h3 className="text-title" style={{ margin: 0 }}>Thông tin xóa nợ</h3>
+          <dl className="kv">
+            <dt>Người quyết định</dt><dd>{d.writtenOff.byName ?? '—'}</dd>
+            <dt>Thời điểm</dt><dd>{d.writtenOff.at ? formatDateTime(d.writtenOff.at) : '—'}</dd>
+            <dt>Lý do</dt><dd>{d.writtenOff.reason ?? '—'}</dd>
+          </dl>
+        </section>
+      ) : null}
+      {canRemind ? <TextInput label="Ghi chú lần nhắc" value={remindNote} onChange={(e) => setRemindNote(e.target.value)} hint="Tùy chọn, dùng khi bấm Tiếp tục thu" /> : null}
       <ErrorBanner error={remind.error} onReload={() => void deposit.refetch()} />
-      {!d.overdueDebt && !f.result ? <Banner tone="info">Khoản nợ còn trong thời gian giữ cọc dự phòng nên chưa xóa nợ được.</Banner> : null}
+      {hasDebt && !d.overdueDebt ? <Banner tone="info">Khoản nợ còn trong thời gian giữ cọc dự phòng nên chưa xóa nợ được.</Banner> : null}
       {f.result ? <ResultBanner text={f.result} by={f.by} onNext={() => void f.next()} /> : null}
-      <ErrorBanner error={confirm ? null : writeOff.error} onReload={() => void deposit.refetch()} />
-      <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
-        <Button kind="secondary" disabled={Boolean(f.result) || !online} loading={remind.isPending} loadingLabel="Đang ghi nhận..." onClick={() => remind.mutate()}>Tiếp tục thu</Button>
-        <Button size="lg" kind="danger" disabled={!d.overdueDebt || !online || Boolean(f.result)} onClick={() => setConfirm(true)}>Xác nhận xóa nợ</Button>
-      </BottomActionBar>
+      <ErrorBanner error={confirm ? null : writeOff.error} onReload={reload} />
+      {hasDebt && !etag ? <Banner tone="warning" action={<Button kind="secondary" onClick={reload}>Tải lại</Button>}>Thiếu phiên bản khoản cọc. Hãy tải lại trước khi xóa nợ.</Banner> : null}
+      {hasDebt ? (
+        <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
+          {canRemind ? <Button kind="secondary" disabled={!online || writeOff.isPending} loading={remind.isPending} loadingLabel="Đang ghi nhận..." onClick={() => remind.mutate()}>Tiếp tục thu</Button> : null}
+          <Button size="lg" kind="danger" disabled={!canWriteOff} onClick={() => { writeOff.reset(); setReason(''); setConfirm(etag); }}>Xác nhận xóa nợ</Button>
+        </BottomActionBar>
+      ) : null}
       {confirm ? (
         <ConfirmDialog title="Xóa nợ?" confirmLabel="Xóa nợ" kind="danger" pending={writeOff.isPending}
-          onConfirm={() => (reason.trim().length >= 5 ? writeOff.mutate() : undefined)} onCancel={() => setConfirm(false)}>
+          disabled={!canWriteOff || confirm !== etag || reason.trim().length < 5 || writeOff.isError}
+          onConfirm={() => writeOff.mutate(confirm)} onCancel={() => setConfirm(null)}>
           <div className="stack">
-            <TextArea label="Lý do xóa nợ" required value={reason} onChange={(e) => setReason(e.target.value)} hint="Bắt buộc, ít nhất 5 ký tự. Không hoàn tác được." error={fieldErrorsOf(writeOff.error).reason} />
-            <ErrorBanner error={writeOff.error} onReload={() => void deposit.refetch()} />
+            <p>Xóa khoản nợ {formatMoney(d.debtAmount)} của đơn {d.rentalOrderId}. Không thể hoàn tác.</p>
+            <TextArea label="Lý do xóa nợ" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} hint="Bắt buộc, từ 5 đến 500 ký tự." error={fieldErrorsOf(writeOff.error).reason} />
+            {confirm !== etag ? <Banner tone="attention">Khoản cọc đã thay đổi. Hãy đóng hộp thoại và kiểm tra lại.</Banner> : null}
+            <ErrorBanner error={writeOff.error} onReload={reload} onRetry={reload} />
           </div>
         </ConfirmDialog>
       ) : null}

@@ -5,10 +5,9 @@ import { formatDate } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, Button, Checkbox, EmptyState, SkeletonList, TextInput } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
-import { TOPICS, crossMessage, labelOf, unitLabel } from '../labels';
+import { today, TOPICS, crossMessage, labelOf, unitLabel } from '../labels';
 import type { PolicyParam } from '../types';
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Kiểm tra một giá trị trong miền (GD-01b). Trả thông báo lỗi hoặc undefined. */
 export function rangeError(p: PolicyParam, draft: string): string | undefined {
@@ -21,7 +20,7 @@ export function rangeError(p: PolicyParam, draft: string): string | undefined {
 
 /**
  * GD-01 và GD-02: bảng tham số theo chủ đề, sửa nhiều ô rồi lưu một lần với ngày hiệu lực.
- * Danh sách không kèm ETag, nên trước khi ghi đọc lại từng tham số đã sửa và coi là xung đột nếu `version` đã đổi.
+ * Giữ phiên bản lúc bắt đầu sửa để việc tải lại nền không ghi đè thay đổi của người khác.
  */
 export function ParamsPage({ group }: { group: 'BUSINESS' | 'AI' }) {
   const queryClient = useQueryClient();
@@ -30,13 +29,15 @@ export function ParamsPage({ group }: { group: 'BUSINESS' | 'AI' }) {
     queryFn: async () => (await internalApi.get<PolicyParam[]>('/policy-parameters')).data,
   });
   const params = (query.data ?? []).filter((p) => p.group === group);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, { value: string; version: number }>>({});
   const [effectiveFrom, setEffectiveFrom] = useState(today());
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
 
-  const draftOf = (p: PolicyParam) => drafts[p.key] ?? String(p.value);
-  const changed = params.filter((p) => drafts[p.key] !== undefined && Number(drafts[p.key]) !== p.value);
+  const [completed, setCompleted] = useState<string[]>([]);
+  const [failedKey, setFailedKey] = useState('');
+  const draftOf = (p: PolicyParam) => drafts[p.key]?.value ?? String(p.value);
+  const changed = params.filter((p) => drafts[p.key] !== undefined && (draftOf(p).trim() === '' || Number(draftOf(p)) !== p.value));
   const clientErrors: Record<string, string> = {};
   for (const p of changed) { const e = rangeError(p, draftOf(p)); if (e) clientErrors[p.key] = e; }
   const m = changed.find((p) => p.key === 'M'); const x = changed.find((p) => p.key === 'X');
@@ -55,35 +56,48 @@ export function ParamsPage({ group }: { group: 'BUSINESS' | 'AI' }) {
 
   const save = useMutation({
     mutationFn: async () => {
-      setServerErrors({}); setSaved(false);
+      setServerErrors({}); setSaved(false); setCompleted([]);
       for (const p of changed) {
+        setFailedKey(p.key);
         const fresh = await internalApi.get<PolicyParam>(`/policy-parameters/${p.key}`);
-        if (fresh.data.version !== p.version) throw new ApiError(412, { status: 412, code: 'VERSION_CONFLICT' });
-        await internalApi.put(`/policy-parameters/${p.key}`, { ...(fresh.etag && { ifMatch: fresh.etag }), body: { value: Number(draftOf(p)), effectiveFrom } });
+        const ifMatch = fresh.etag ?? fresh.data.etag;
+        if (!ifMatch || fresh.data.version !== drafts[p.key]?.version) throw new ApiError(412, { status: 412, code: 'VERSION_CONFLICT' });
+        await internalApi.put(`/policy-parameters/${p.key}`, { ifMatch, body: { value: Number(draftOf(p)), effectiveFrom } });
+        setCompleted((keys) => [...keys, p.key]);
+        setDrafts((prev) => { const rest = { ...prev }; delete rest[p.key]; return rest; });
       }
     },
-    onSuccess: async () => { setDrafts({}); setSaved(true); await queryClient.invalidateQueries({ queryKey: ['policy-parameters'] }); await queryClient.invalidateQueries({ queryKey: ['audit-events'] }); },
+    onSuccess: () => { setDrafts({}); setSaved(true); },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 422) {
         const errs: Record<string, string> = {};
         for (const f of e.fieldErrors) { const t = f['target']; const l = f['limit']; if (typeof t === 'string') errs[t] = crossMessage(t, typeof l === 'number' ? l : undefined); }
         setServerErrors(errs);
       }
-      void queryClient.invalidateQueries({ queryKey: ['policy-parameters'] });
+    },
+    onSettled: async () => {
+      await Promise.all(['policy-parameters', 'audit-events'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
     },
   });
   const apiField = save.error instanceof ApiError && save.error.status === 400 ? save.error.fieldErrors : [];
-  const showError = (k: string) => clientErrors[k] ?? serverErrors[k] ?? (apiField.length && changed.some((p) => p.key === k) ? 'Giá trị không hợp lệ.' : undefined);
+  const edit = (p: PolicyParam, value: string) => {
+    setSaved(false);
+    setServerErrors({});
+    save.reset();
+    setDrafts((prev) => ({ ...prev, [p.key]: { value, version: prev[p.key]?.version ?? p.version } }));
+  };
+  const showError = (k: string) => clientErrors[k] ?? serverErrors[k] ?? (apiField.some((f) => f.field === 'value') && failedKey === k ? 'Giá trị không hợp lệ.' : undefined);
   const hasInvalid = Object.keys(clientErrors).length > 0 || Object.keys(serverErrors).length > 0;
 
   const topics = group === 'AI' ? ['AI'] : TOPICS.filter((t) => params.some((p) => labelOf(p.key).topic === t));
   return (
     <div className="stack">
       <div className="row row--between">
-        <TextInput label="Hiệu lực từ" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} error={pastDate ? 'Ngày hiệu lực không được ở quá khứ.' : undefined} />
+        <TextInput label="Hiệu lực từ" type="date" disabled={save.isPending} value={effectiveFrom} onChange={(e) => { setEffectiveFrom(e.target.value); setSaved(false); save.reset(); setServerErrors({}); }} error={pastDate || apiField.some((f) => f.field === 'effectiveFrom') ? 'Ngày hiệu lực không được ở quá khứ.' : undefined} />
         <Button disabled={!valid} loading={save.isPending} loadingLabel="Đang lưu..." onClick={() => save.mutate()}>Lưu thay đổi</Button>
       </div>
-      {saved ? <Banner tone="good">Đã lưu, áp dụng cho đơn tạo sau thời điểm hiệu lực.</Banner> : null}
+      {saved ? <Banner tone="good">{effectiveFrom > today() ? `Đã lưu thay đổi có hiệu lực từ ${formatDate(effectiveFrom)}. Bảng hiển thị giá trị hiện hành.` : 'Đã lưu, áp dụng cho đơn tạo sau thời điểm hiệu lực.'}</Banner> : null}
+      {save.isError && completed.length > 0 ? <Banner tone="warning">Đã lưu {completed.map((key) => labelOf(key).name).join(', ')}. Các thay đổi còn lại chưa được xác nhận.</Banner> : null}
       {hasInvalid ? <Banner tone="attention">Có giá trị chưa hợp lệ. Sửa các ô được đánh dấu rồi lưu lại.</Banner> : null}
       <ErrorBanner error={save.error instanceof ApiError && (save.error.status === 400 || save.error.status === 422) ? null : save.error} onReload={() => { save.reset(); setDrafts({}); void query.refetch(); }} onRetry={() => save.mutate()} />
       <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />
@@ -107,11 +121,11 @@ export function ParamsPage({ group }: { group: 'BUSINESS' | 'AI' }) {
                     </div>
                   </div>
                   {p.valueType === 'BOOLEAN' ? (
-                    <Checkbox label={lb.name} checked={Number(draftOf(p)) === 1} onChange={(e) => { setSaved(false); setDrafts((d) => ({ ...d, [p.key]: e.target.checked ? '1' : '0' })); }} />
+                    <Checkbox disabled={save.isPending} label={lb.name} checked={Number(draftOf(p)) === 1} onChange={(e) => edit(p, e.target.checked ? '1' : '0')} />
                   ) : (
-                    <TextInput label={`Giá trị: ${lb.name}`} type="number" step="any" value={draftOf(p)} error={err}
+                    <TextInput label={`Giá trị: ${lb.name}`} type="number" disabled={save.isPending} step="any" value={draftOf(p)} error={err}
                       hint={unitLabel(p.unit) || undefined}
-                      onChange={(e) => { setSaved(false); setServerErrors({}); setDrafts((d) => ({ ...d, [p.key]: e.target.value })); }} />
+                      onChange={(e) => edit(p, e.target.value)} />
                   )}
                 </div>
               );

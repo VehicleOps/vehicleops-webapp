@@ -56,7 +56,7 @@ describe('TN-16 ngoại tuyến', () => {
     expect(calls.findIndex((c) => c.path === '/uploads')).toBeLessThan(calls.findIndex((c) => c.path === '/incidents'));
     const post = calls.find((c) => c.path === '/incidents');
     expect(post?.headers.get('Idempotency-Key')).toBeTruthy();
-    expect(post?.body).toMatchObject({ photoFileIds: ['F-1'] });
+    expect(post?.body).toMatchObject({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), photoFileIds: ['F-1'] });
     expect(await opsQueue.commands()).toHaveLength(0);
   });
 });

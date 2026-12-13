@@ -37,7 +37,10 @@ export function OrdersPage() {
 
   return (
     <div className="stack">
-      <h1 className="text-h1" style={{ margin: 0 }}>Đơn thuê</h1>
+      <div className="row row--between">
+        <h1 className="text-h1" style={{ margin: 0 }}>Đơn thuê</h1>
+        <Button kind="secondary" onClick={() => navigate({ pathname: '/don/tien-coc', search: params.toString() })}>Tiền cọc và công nợ</Button>
+      </div>
       <div className="filter-bar">
         <Select label="Trạng thái" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="">Tất cả</option>
@@ -60,7 +63,7 @@ export function OrdersPage() {
             { key: 'pickup', header: 'Nhận', render: (o) => formatDateTime(o.pickupAt) },
             { key: 'return', header: 'Trả', render: (o) => formatDateTime(o.returnAt) },
             { key: 'status', header: 'Trạng thái', render: (o) => <StatusBadge {...statusPresentation('RentalOrder', o.status)} /> },
-            { key: 'amount', header: 'Tiền thuê', render: (o) => formatMoney(o.priceSnapshot.rentalAmount) },
+            { key: 'amount', header: 'Tiền thuê', render: (o) => o.priceSnapshot ? formatMoney(o.priceSnapshot.rentalAmount) : 'Chưa chốt giá' },
           ]}
           actions={(o) => (o.status === 'CONFIRMED' ? <Button kind="secondary" onClick={() => navigate(`/don/${o.id}/doi-xe`)}>Đổi xe / Hủy</Button> : null)} />
       ) : null}

@@ -77,7 +77,9 @@ describe('KH-03 Sự đồng ý dữ liệu cá nhân', () => {
   });
 
   function route(items: unknown[], withdraw?: () => { status: number; body: unknown }, requiresAction = false) {
-    stubApi(({ url, method }) => {
+    return stubApi(({ url, method }) => {
+      if (url.pathname === '/api/v1/terms-versions/current') return { body: { consentDocuments: [{ purpose: 'DATA_PROCESSING', versionNo: 6, content: 'Bản mới' }] } };
+      if (url.pathname === '/api/v1/me/consents' && method === 'POST') return { body: {} };
       if (url.pathname === '/api/v1/auth/refresh') return { body: { accessToken: 't', expiresIn: 900, aud: 'customer' } };
       if (url.pathname === '/api/v1/me') return { body: { id: 'KH-1', role: 'CUSTOMER', roles: ['CUSTOMER'], aud: 'customer', displayName: 'A', email: 'a@x', phone: '0', branchIds: [], status: 'ACTIVE', version: 1 }, headers: { ETag: '"v1"' } };
       if (url.pathname === '/api/v1/me/consents' && method === 'GET') return { body: { items, meta: { requiresAction } } };
@@ -85,6 +87,15 @@ describe('KH-03 Sự đồng ý dữ liệu cá nhân', () => {
       return undefined;
     });
   }
+
+  it('xác nhận lại đúng phiên bản văn bản đã tải', async () => {
+    const calls = route([consent({ needsReaccept: true, currentVersionNo: 6, versionNo: 4 })], undefined, true);
+    renderApp('/tai-khoan/dong-y');
+    await screen.findByText('Đọc phiên bản 6');
+    await userEvent.click(screen.getByRole('button', { name: 'Đồng ý' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/me/consents'))?.body)
+      .toEqual({ items: [{ purpose: 'DATA_PROCESSING', versionNo: 6 }] }));
+  });
 
   it('b: có phiên bản mới thì hiện banner Đồng ý phiên bản mới', async () => {
     route([consent({ needsReaccept: true })], undefined, true);

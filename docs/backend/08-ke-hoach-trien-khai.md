@@ -8,6 +8,8 @@ Trạng thái: DRAFT. Thứ tự theo phụ thuộc và rủi ro nghiệp vụ. 
 
 Quyết định D-xx, câu hỏi Q-xx, rủi ro R-xx ở [09](09-quyet-dinh-va-van-de-mo.md); ERD-xx ở [10](10-erd-discrepancy-register.md).
 
+> Tiến độ thực tế không ghi ở tệp này: xem [00 mục 5](00-tong-hop-va-nguyen-tac.md#5-lộ-trình-và-việc-tiếp-theo) và `HANDOFF.md` ở gốc.
+
 ## Tổng quan
 
 ```mermaid
@@ -176,7 +178,7 @@ P2 đến P7 sẽ được tách task chi tiết như P1 khi Phase trước kế
 |---|---|
 | Mục tiêu | PT-2 phía máy chủ và PT-3 cho Inspection, Vehicle |
 | Phạm vi | Tải lên và đọc tệp; khách tại quầy, giấy tờ tùy thân; `handover-readiness`; K01 đến K07; Diff; K04 kéo V04, R07; nhận lại R10, R11, V05; K05 kéo I01 cho sai lệch, R12, D05 đến D07, D10; V02, V03, V06, V07, V08; vệ sinh; kiểm tra sẵn sàng C1 đến C6, V09, V10, V13; chỉ số; đổi xe; tác vụ hết hạn P, không đến, quá hạn, chuẩn bị xe |
-| Endpoint | `/uploads`, `/files/{id}`, `/customer-accounts*`, `/inspections*`, `/rental-orders/{id}/handover-readiness`, `/return`, `/vehicle-swap(-options)`, `/vehicles/{id}/readings`, `/send-to-cleaning`, `/send-to-maintenance`, `/cleaning-checklist`, `/readiness-checks`, `/out-of-service` |
+| Endpoint | `/uploads`, `/files/{id}`, `/customer-accounts*`, `/inspections*`, `/rental-orders/{id}/handover-readiness`, `/return`, `/vehicle-swap(-options)`, `/vehicles/{id}/readings`, `/send-to-cleaning`, `/send-to-maintenance`, `/cleaning-checklist`, `/readiness-checks`, `/out-of-service`, `/recover` |
 | Quy tắc | BR-S04 đến S10, S28, S30, S34, L01 đến L04, P01, P08, P13 (ghi), NFR-03, NFR-05 |
 | Test | T-06, T-10, T-21, T-22, T-23; mỗi dòng bảng Inspection và Vehicle |
 | Tiêu chí chấp nhận | AC-07 (phía máy chủ), AC-08, AC-09, AC-27, AC-28 |
@@ -191,7 +193,8 @@ P2 đến P7 sẽ được tách task chi tiết như P1 khi Phase trước kế
 | Phạm vi | I01 đến I07; đề xuất hai tầng; adapter LLM; phân công; vi phạm giao thông; khấu trừ D08, D13; khiếu nại; M01 đến M08; cờ lệnh liên tiếp, đến hạn, hẹn ngày; hold bảo dưỡng; tác vụ quá hạn V, hết K |
 | Endpoint | `/incidents*`, `/traffic-violations*`, `/maintenance-orders*`, `/vehicles/{id}/maintenance-deferral`, `/assignments*`, `/assignable-users` |
 | Quy tắc | BR-S10 đến S14, S17, S19, S32, S33, P04, P11, P12; NFR-07, NFR-12, NFR-14 |
-| Test | T-07, T-12, T-19; luật nền theo bảng; LLM giả trả sai schema |
+| Quyết định bổ sung | D-43 (D08, D13 cho mọi sự cố), D-49 (chốt mất xe đi R10/R11, R12 không cần Diff), D-50 (findings trong lưu vết I02, che dữ liệu cá nhân trước khi gửi LLM, ẩn ở HT-10/GD-04), D-51 (bảng mức nền RP-01 dạng hằng số) |
+| Test | T-07, T-12, T-19; luật nền theo bảng D-51; LLM giả trả sai schema; T-57 đến T-62 |
 | Tiêu chí chấp nhận | AC-12, AC-13, AC-14, AC-15, AC-25 |
 | Rủi ro | Chất lượng LLM tiếng Việt (đo ở PT-4); ERD-10 (thuộc tính phân công); ERD-21 (chi nhánh của sự cố ghi muộn) |
 | DoD | Như P1; Khách hàng chạy E2E sự cố với back-end thật |
@@ -217,6 +220,12 @@ P2 đến P7 sẽ được tách task chi tiết như P1 khi Phase trước kế
 | Phạm vi | E2E 112 ca và PWA 5 ca với back-end thật; chuyển kiểu sinh từ OpenAPI; đo NFR-08, NFR-14; kiểm thử bảo mật theo [06](06-bao-mat-va-tich-hop.md#11-đối-chiếu-owasp-api-security); Docker Compose production (Nginx HTTPS, hai host); sao lưu và thử khôi phục; tài liệu vận hành |
 | Tiêu chí chấp nhận | Toàn bộ AC-01 đến AC-30 đạt; P95 ≤ 2 s; khôi phục từ bản sao lưu thành công |
 | DoD | Cập nhật báo cáo (Chương 6) bằng số liệu thật |
+
+### Checklist phát hành GD-03
+
+- [ ] Mỗi lần phát hành, người phát hành rà soát điều khoản thay thế phương tiện theo D-46 trên bản đã duyệt và ghi nhận đúng cặp `(policy_id, version_no)` của môi trường đích.
+- [ ] Cấu hình `TERMS_SUBSTITUTION_VERSIONS` ở môi trường đích theo D-48. Ghi các cặp `policyId:versionNo` được phép thay mẫu, cách nhau bằng dấu phẩy. Giữ các phiên bản cũ còn áp dụng cho hợp đồng đã ký. Loại các phiên bản thiếu điều khoản. Nếu biến trống hoặc chưa đặt, hợp đồng đã ký chỉ được đổi cùng mẫu. Khởi động lại back-end sau khi đổi cấu hình.
+- [ ] Chạy `pnpm vitest run test/readiness.test.ts` từ `backend/`. Trên môi trường đích, kiểm tra riêng hợp đồng đã ký thuộc danh sách và ngoài danh sách. Với cặp ngoài danh sách, xác minh đổi cùng mẫu vẫn được và đổi khác mẫu trả 422 `SUBSTITUTION_NOT_IN_CONTRACT`.
 
 ## Danh sách hạng mục và mức sẵn sàng
 

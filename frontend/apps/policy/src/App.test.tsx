@@ -123,9 +123,68 @@ describe('GD-01, GD-02 tham số', () => {
     expect(screen.getByRole('checkbox', { name: /Dùng đề xuất AI cho phương án sự cố/ })).toBeChecked();
     expect(screen.queryByLabelText(/Giá trị: Mốc hủy/)).not.toBeInTheDocument();
   });
+
+  it('ghi nhiều tham số, chỉ thử lại phần chưa lưu khi có lỗi', async () => {
+    let failed = false;
+    const calls = setup('/tham-so', (c) => {
+      if (c.path === '/policy-parameters/G' && c.method === 'PUT' && !failed) {
+        failed = true;
+        return { status: 422, body: { status: 422, code: 'GUARD_FAILED', errors: [{ code: 'CROSS_CONSTRAINT', target: 'G' }] } };
+      }
+      return h(c);
+    });
+    const user = userEvent.setup();
+    const first = await screen.findByLabelText(/Giá trị: Mốc hủy/);
+    const second = screen.getByLabelText(/Giá trị: Ân hạn/);
+    await user.clear(first);
+    await user.type(first, '48');
+    await user.clear(second);
+    await user.type(second, '60');
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await screen.findByText(/Các thay đổi còn lại chưa được xác nhận/)).toBeInTheDocument();
+    expect(second).toHaveValue(60);
+    await user.clear(second);
+    await user.type(second, '20');
+    await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await screen.findByText(/Đã lưu, áp dụng/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual(['/policy-parameters/H', '/policy-parameters/G', '/policy-parameters/G']);
+  });
+
+  it('đọc đúng tên và đơn vị các tham số từ API thật', async () => {
+    setup('/tham-so', (c) => c.path === '/policy-parameters' ? { body: [
+      P('COMPLAINT_WINDOW_DAYS', 7, { unit: 'ngay' }), P('ONE_WAY_FEE', 0, { unit: 'vnd', min: 0 }),
+      P('HANDOVER_ACK_MINUTES', 20), P('DOCUMENT_RETENTION_DAYS', 400), P('HOLDBACK_DAYS', 15),
+      P('HOLDBACK_RATE', 30), P('BUFFER_MINUTES', 60),
+    ] } : undefined);
+    expect(await screen.findByLabelText(/Giá trị: Hạn khiếu nại/)).toHaveValue(7);
+    expect(screen.getByLabelText(/Giá trị: Phí trả xe khác chi nhánh/)).toHaveValue(0);
+    expect(screen.getByText('đồng')).toBeInTheDocument();
+    expect(screen.queryByText(/Tham số khác/)).not.toBeInTheDocument();
+  });
 });
 
 describe('GD-03 điều khoản', () => {
+  it('giữ bản nháp khi bước phát hành bị từ chối, không tạo lặp', async () => {
+    const calls = setup('/dieu-khoan', (c) => {
+      if (c.path === '/terms-versions' && c.method === 'GET') return { body: [] };
+      if (c.path === '/terms-versions' && c.method === 'POST') return { status: 201, body: { id: 'doc:2', etag: '"v1"' } };
+      if (c.path === '/terms-versions/doc:2/publish') return { status: 412, body: { status: 412, code: 'VERSION_CONFLICT' } };
+      return undefined;
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Soạn phiên bản mới' }));
+    await user.selectOptions(screen.getByLabelText('Loại văn bản'), 'MARKETING');
+    await user.type(screen.getByLabelText(/Nội dung/), 'Đồng ý nhận thông tin về chương trình ưu đãi.');
+    await user.click(screen.getByRole('button', { name: 'Phát hành' }));
+    const dialog = screen.getByRole('dialog', { name: 'Phát hành phiên bản này?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Phát hành' }));
+    expect(await screen.findByText(/Đã lưu nháp. Hãy đóng/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled();
+    const created = calls.filter((c) => c.method === 'POST' && c.path === '/terms-versions');
+    expect(created).toHaveLength(1);
+    expect(created[0]?.body).toMatchObject({ kind: 'MARKETING' });
+    expect(calls.find((c) => c.path.endsWith('/publish'))?.headers.get('If-Match')).toBe('"v1"');
+  });
   const terms = [{ id: 'TV-2.1', kind: 'RENTAL_TERMS', version: '2.1', status: 'CURRENT', effectiveFrom: '2026-10-01' }];
   it('liệt kê phiên bản, chặn ngày quá khứ, lưu nháp gửi nội dung', async () => {
     const calls = setup('/dieu-khoan', (c) => {
@@ -145,6 +204,7 @@ describe('GD-03 điều khoản', () => {
     expect(within(drawer).getByRole('button', { name: 'Lưu nháp' })).toBeDisabled();
     await user.clear(date);
     await user.type(date, '2099-01-01');
+    expect(within(drawer).getByRole('button', { name: 'Phát hành' })).toBeDisabled();
     await user.click(within(drawer).getByRole('button', { name: 'Lưu nháp' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/terms-versions')?.body).toEqual({ kind: 'RENTAL_TERMS', content: 'Nội dung điều khoản mới dài đủ hai mươi', effectiveFrom: '2099-01-01' }));
   });
@@ -159,9 +219,6 @@ describe('GD-03 điều khoản', () => {
     await user.click(await screen.findByRole('button', { name: 'Soạn phiên bản mới' }));
     const drawer = await screen.findByRole('dialog', { name: 'Soạn phiên bản mới' }).catch(() => document.body);
     await user.type(within(drawer).getByLabelText(/Nội dung/), 'Nội dung điều khoản mới dài đủ hai mươi');
-    const date = within(drawer).getByLabelText(/Hiệu lực từ/);
-    await user.clear(date);
-    await user.type(date, '2099-01-01');
     await user.click(within(drawer).getByRole('button', { name: 'Phát hành' }));
     const dialog = await screen.findByRole('dialog', { name: 'Phát hành phiên bản này?' }).catch(() => null);
     const confirm = (dialog ? within(dialog) : screen).getAllByRole('button', { name: 'Phát hành' }).at(-1)!;
@@ -172,13 +229,29 @@ describe('GD-03 điều khoản', () => {
 });
 
 describe('GD-04 lịch sử thay đổi', () => {
+  it('nhận trang sự kiện phát hành, đối chiếu phiên bản và tên người thực hiện', async () => {
+    const calls = setup('/lich-su', (c) => {
+      if (c.path === '/policy-parameters') return { body: [] };
+      if (c.path === '/terms-versions') return { body: [{ id: 'doc:2', kind: 'IDENTITY_DOCUMENTS', version: '2', effectiveFrom: null }] };
+      if (c.path === '/audit-events') return { body: { meta: { total: 21 }, items: [
+        { at: '2026-12-06T10:00:00Z', entityType: 'PolicyVersion', entityId: 'doc:2', transition: 'PUBLISH', from: 'draft', to: 'published', actorName: 'Hồ Nam' },
+      ] } };
+      return undefined;
+    });
+    expect(await screen.findByText(/Lưu giấy tờ định danh và giấy phép lái xe · Phiên bản 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Hồ Nam ·/)).toBeInTheDocument();
+    expect(screen.queryByText(/doc:2|published/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    expect(calls.filter((c) => c.path === '/audit-events').at(-1)?.url.searchParams.get('page')).toBe('2');
+  });
   it('liệt kê giá trị trước và sau với đơn vị, người đổi, chỉ đọc', async () => {
-    setup('/lich-su', (c) => {
+    const calls = setup('/lich-su', (c) => {
       if (c.path === '/policy-parameters') return { body: params };
-      if (c.path === '/audit-events') return { body: [
+      if (c.path === '/audit-events' && c.url.searchParams.has('from')) return { body: { items: [], meta: { total: 0 } } };
+      if (c.path === '/audit-events') return { body: { items: [
         { at: '2026-12-05T08:00:00+07:00', entityType: 'PolicyParameter', entityId: 'H', transition: '-', from: '24', to: '48', actor: 'NV-0002' },
         { at: '2026-12-01T08:00:00+07:00', entityType: 'Order', entityId: 'DT-1', transition: 'R01', from: null, to: 'CONFIRMED', actor: 'KH-1' },
-      ] };
+      ], meta: { total: 1 } } };
       return undefined;
     });
     const user = userEvent.setup();
@@ -188,6 +261,7 @@ describe('GD-04 lịch sử thay đổi', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Từ ngày'), '2026-12-06');
     expect(await screen.findByText('Chưa có thay đổi trong khoảng này')).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === '/audit-events').at(-1)?.url.searchParams.get('from')).toBe('2026-12-06');
     expect(screen.getByRole('link', { name: /Quay lại chính sách/ })).toHaveAttribute('href', '/tham-so');
   });
 });

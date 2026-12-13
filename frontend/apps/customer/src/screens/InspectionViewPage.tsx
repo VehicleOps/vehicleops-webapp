@@ -7,15 +7,16 @@ import { api } from '../api/client';
 import type { InspectionView, Order } from '../api/types';
 import { FilePhotos } from '../FilePhotos';
 
-/** KH-10e Biên bản bàn giao (chỉ xem). Mã biên bản lấy từ `handoverInspectionId` của đơn (Mục 19.28, C-60); khách xác nhận biên bản tại quầy (TN-03), không sửa ở đây. */
+/** KH-10e Biên bản bàn giao (chỉ xem). Mã biên bản lấy từ `pickupInspectionId` của đơn (Mục 19.28, C-60); khách xác nhận biên bản tại quầy (TN-03), không sửa ở đây. */
 export function InspectionViewPage() {
   const { id = '' } = useParams();
   const query = useQuery({
     queryKey: ['orders', id, 'handover-inspection'],
     queryFn: async () => {
       const order = (await api.get<Order>(`/rental-orders/${id}`)).data;
-      if (!order.handoverInspectionId) return null;
-      return (await api.get<InspectionView>(`/inspections/${order.handoverInspectionId}`)).data;
+      const inspectionId = order.pickupInspectionId ?? order.handoverInspectionId;
+      if (!inspectionId) return null;
+      return (await api.get<InspectionView>(`/inspections/${inspectionId}`)).data;
     },
   });
 

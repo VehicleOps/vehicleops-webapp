@@ -27,7 +27,18 @@ export class DepositDeduction {
   @ApiProperty() status!: string;
 }
 
+export class DebtReminder {
+  @ApiProperty() at!: string;
+  @ApiProperty() byName!: string;
+  @ApiProperty({ type: String, nullable: true }) note!: string | null;
+}
+
+export class RemindDebtDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
+
 export class DepositRecord {
+  @ApiPropertyOptional({ type: [DebtReminder] }) reminders?: DebtReminder[];
   @ApiProperty() id!: string;
   @ApiProperty() rentalOrderId!: string;
   @ApiProperty() status!: string;

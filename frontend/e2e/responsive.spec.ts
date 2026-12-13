@@ -22,7 +22,7 @@ for (const path of customerPaths) {
 
 const internal: Array<[keyof typeof URLS, string, string[]]> = [
   ['ops', 'nvvh-q1', ['/ca', '/viec-hom-nay', '/su-co', '/tao-don']],
-  ['admin', 'rom1', ['/hop-thu', '/don', '/ca', '/doi-xe/phuong-tien', '/doi-xe/lich', '/su-co/danh-sach', '/bao-cao/van-hanh']],
+  ['admin', 'rom1', ['/hop-thu', '/don', '/don/tien-coc', '/ca', '/doi-xe/phuong-tien', '/doi-xe/lich', '/su-co/danh-sach', '/bao-cao/van-hanh']],
   ['policy', 'gd1', ['/tham-so', '/dieu-khoan', '/lich-su', '/bao-cao/van-hanh']],
   ['system', 'it1', ['/tai-khoan', '/chi-nhanh', '/dich-vu/vnpay', '/nhat-ky']],
 ];

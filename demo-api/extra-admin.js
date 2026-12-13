@@ -18,7 +18,7 @@ module.exports = (H) => {
   const inBranch = (u, b) => (u.branches || []).includes(b);
   const customerById = (id) => Object.values(H.USERS).find((x) => x.id === id && x.role === 'CUSTOMER');
   const vehicleView = (v) => ({ id: v.id, modelId: v.modelId, modelName: db().models[v.modelId].name, branchId: v.branchId, plate: v.plate, status: v.status,
-    odo: v.odo, energyLevel: v.energyLevel, docsExpireAt: v.docsExpireAt, documents: v.documents, statusReason: v.statusReason || null, maintenanceDue: dom.maintenanceDue(v).due, maintenanceDeferredUntil: v.maintenanceDeferredUntil || null, version: v.version });
+    odo: v.odo, energyLevel: v.energyLevel, docsExpireAt: v.docsExpireAt, documents: v.documents, statusReason: v.statusReason || null, maintenanceDue: dom.maintenanceDue(v).due, version: v.version });
   const depositView = (d) => { const o = db().orders[d.orderId]; return { id: d.id, rentalOrderId: d.orderId, customerId: o.customerId, branchId: o.returnBranchId, status: d.status, amount: d.amount,
     deductedAmount: d.deductedAmount || 0, holdbackAmount: d.holdbackAmount || 0, holdbackUntil: d.holdbackUntil || null, debtAmount: d.debtAmount || 0, debtSince: d.debtSince || null,
     refundAmount: d.refundAmount || 0, forfeitAmount: d.forfeitAmount || 0, writtenOffAmount: d.writtenOffAmount || 0, version: d.version,
@@ -117,8 +117,11 @@ module.exports = (H) => {
     'refund-cash': () => { const r = H.demo.settled(); const o = db().orders[r.rentalOrderId]; o.channel = 'COUNTER'; const d = dom.dep(o); d.paidVia = 'CASH';
       const rf = dom.requestRefund(o, d, d.amount, 'DEPOSIT_SETTLEMENT'); return { rentalOrderId: o.id, refundId: rf.id, refundStatus: rf.status }; },
     history: () => { const out = []; for (let k = 0; k < 4; k++) out.push(H.demo.settled().rentalOrderId); return { rentalOrderIds: out }; },
-    'maintenance-flag': () => { const v = db().vehicles['XE-04']; let mo = null; for (let k = 0; k < db().policy.L.value; k++) mo = dom.createMaintenance({ vehicle: v, reason: 'Kiểm tra định kỳ (kịch bản)', source: 'SCHEDULED', createdBy: 'ROM-1' });
-      mo.consecutive = db().policy.L.value; mo.needsRomAttention = true;                       // các lệnh tạo trong cùng một mili giây nên đặt thẳng
+    'maintenance-flag': () => {
+      const v = db().vehicles['XE-04'];
+      const mo = dom.createMaintenance({ vehicle: v, reason: 'Kiểm tra định kỳ (kịch bản)', source: 'SCHEDULED', createdBy: 'ROM-1' });
+      mo.consecutive = db().policy.L.value;
+      mo.needsRomAttention = true;
       dom.setVehicle(v, 'MAINTENANCE', 'V11', 'ROM-1'); return { maintenanceOrderId: mo.id, vehicleId: v.id, consecutive: mo.consecutive }; },
     'vehicle-docs-expiring': () => { const v = db().vehicles['XE-02']; v.docsExpireAt = day(now().getTime() + 5 * 86400e3); v.version++; return { vehicleId: v.id, docsExpireAt: v.docsExpireAt }; },
   };
@@ -390,23 +393,6 @@ module.exports = (H) => {
       return send(res, 200, vehicleView(v), { ETag: etag(v) }), true;
     }
 
-    // ================================================================ lenh bao duong: ROM
-    if (m === 'POST' && (r = path.match(/^\/vehicles\/([\w-]+)\/maintenance-deferral$/))) {        // "Hẹn ngày" (QT-08a): ROM hoãn cờ đến hạn đến một ngày trong 30 ngày tới [PROPOSED]
-      if (romOnly(res, u, 'hẹn ngày bảo dưỡng')) return true;
-      const v = db().vehicles[r[1]]; if (!v) return problem(res, 404, 'NOT_FOUND', 'Không có phương tiện'), true;
-      if (!inBranch(u, v.branchId)) return problem(res, 403, 'FORBIDDEN', 'Xe ngoài phạm vi'), true;
-      if (checkIfMatch(req, res, v, () => vehicleView(v))) return true;
-      const b = await body(); const errs = []; const e = needReason(b); if (e) errs.push(e);
-      const t = Date.parse(b.deferUntil);
-      if (!b.deferUntil) errs.push({ field: 'deferUntil', code: 'REQUIRED' });
-      else if (Number.isNaN(t) || t <= now().getTime()) errs.push({ field: 'deferUntil', code: 'MUST_BE_FUTURE' });
-      else if (t > now().getTime() + 30 * 86400e3) errs.push({ field: 'deferUntil', code: 'OUT_OF_RANGE' });
-      if (errs.length) return invalid(res, errs), true;
-      if (!dom.maintenanceDue(v).due) return problem(res, 409, 'INVALID_TRANSITION', 'Xe không có cờ đến hạn bảo dưỡng để hẹn ngày'), true;
-      v.maintenanceDeferredUntil = new Date(t).toISOString(); v.maintenanceDeferral = { reason: b.reason.trim(), by: u.id, at: now().toISOString() }; v.version++;
-      audit('Vehicle', v.id, 'MAINT_DEFER', v.status, v.status, u.id);
-      return send(res, 200, { ...vehicleView(v), maintenanceDeferredUntil: v.maintenanceDeferredUntil }, { ETag: etag(v) }), true;
-    }
     if (m === 'GET' && (r = path.match(/^\/files\/([\w-]+)$/))) {                              // xem ảnh bằng chứng: URL ký sẵn sống 5 phút [PROPOSED]
       const f = db().files[r[1]]; if (!f) return problem(res, 404, 'NOT_FOUND', 'Không có tệp'), true;
       const staff = ['NVVH', 'ROM'].includes(u.role) || (u.role === 'GIAM_DOC' && f.purpose !== 'IDENTITY_DOCUMENT');
@@ -421,23 +407,43 @@ module.exports = (H) => {
       const expiresAt = new Date(now().getTime() + 300e3).toISOString();
       return send(res, 200, { id: f.id, purpose: f.purpose, contentType: f.contentType, sizeBytes: f.sizeBytes, downloadUrl: `http://${req.headers.host}/demo/storage/${f.id}?exp=${encodeURIComponent(expiresAt)}`, expiresAt }), true;
     }
+    // ================================================================ lenh bao duong: ROM
     if (m === 'POST' && path === '/maintenance-orders') {
       if (romOnly(res, u, 'lập lệnh bảo dưỡng')) return true;
       const b = await body(); const v = db().vehicles[b.vehicleId]; const errs = [];
       if (!v) errs.push({ field: 'vehicleId', code: b.vehicleId ? 'UNKNOWN' : 'REQUIRED' });
-      const e = needReason(b); if (e) errs.push(e);
+      const e = needReason(b, 'reason', 3); if (e) errs.push(e);
       if (b.assigneeId) { const a = dom.userById(b.assigneeId); if (!a || !H.hasRole(a, 'NVVH') || !(v && a.branches.includes(v.branchId))) errs.push({ field: 'assigneeId', code: 'NOT_ELIGIBLE' }); }
       if (errs.length) return invalid(res, errs), true;
       if (!inBranch(u, v.branchId)) return problem(res, 403, 'FORBIDDEN', 'Xe ngoài phạm vi'), true;
-      if (v.status !== 'AVAILABLE') return problem(res, 409, 'INVALID_TRANSITION', `Chỉ lập lệnh định kỳ cho xe sẵn sàng, hiện ${v.status}`, { currentStatus: v.status }), true;
-      const soon = db().holds.filter((h) => h.active && h.vehicleId === v.id && h.from < now().getTime() + 48 * 3600e3 && h.to > now().getTime());
-      if (soon.length) return problem(res, 409, 'SCHEDULE_CONFLICT', 'Xe có đơn trong 48 giờ tới', { orderIds: soon.map((h) => h.orderId) }), true;
-      dom.setVehicle(v, 'MAINTENANCE', 'V11', u.id);
-      const mo = dom.createMaintenance({ vehicle: v, reason: b.reason.trim(), source: 'SCHEDULED', createdBy: u.id }); mo.plannedAt = b.plannedAt || null;
+      const current = now().getTime();
+      const vnDay = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
+      let from = current;
+      if (b.scheduledStartAt !== undefined) {
+        const raw = b.scheduledStartAt;
+        const ms = Date.parse(raw);
+        if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(raw) || !Number.isFinite(ms)
+          || new Date(raw.slice(0, 10)).toISOString().slice(0, 10) !== raw.slice(0, 10)
+          || vnDay(ms) < vnDay(current) || vnDay(ms) > vnDay(current + 30 * 86400e3)) {
+          return invalid(res, [{ field: 'scheduledStartAt', code: 'INVALID_VALUE' }]), true;
+        }
+        if (vnDay(ms) > vnDay(current)) from = Date.parse(vnDay(ms) + 'T00:00:00+07:00');
+      }
+      if (db().maintenance.some((x) => x.vehicleId === v.id && ['OPEN', 'IN_PROGRESS', 'AT_GARAGE'].includes(x.status))) {
+        return problem(res, 409, 'MAINTENANCE_ALREADY_OPEN', 'Xe đã có lệnh bảo dưỡng đang mở'), true;
+      }
+      if (from > current ? ['RETIRED', 'OUT_OF_SERVICE'].includes(v.status) : !['AVAILABLE', 'MAINTENANCE'].includes(v.status)) {
+        return problem(res, 409, 'INVALID_TRANSITION', 'Trạng thái xe chưa phù hợp để bảo dưỡng'), true;
+      }
+      if (H.overlaps(v.id, from, from + 86400e3)) return problem(res, 409, 'SCHEDULE_CONFLICT', 'Xe có lịch khác', { errors: [{ field: 'scheduledStartAt', code: 'SCHEDULE_CONFLICT' }] }), true;
+      if (from === current && v.status === 'AVAILABLE') dom.setVehicle(v, 'MAINTENANCE', 'V11', u.id);
+      const mo = dom.createMaintenance({ vehicle: v, reason: b.reason.trim(), source: 'SCHEDULED', createdBy: u.id });
+      dom.holdMaintenance(mo, from);
       if (b.assigneeId) { mo.assigneeId = b.assigneeId; dom.notifyBranch(v.branchId, `Bạn được giao lệnh bảo dưỡng ${mo.id}`, `/bao-duong/${mo.id}`); }
-      return send(res, 201, mo, { ETag: etag(mo), Location: `${H.BASE}/maintenance-orders/${mo.id}` }), true;
+      return send(res, 201, { ...mo, vehicleStatus: v.status }, { ETag: etag(mo), Location: `${H.BASE}/maintenance-orders/${mo.id}` }), true;
     }
     const cancelMaintenance = (mo, v, retire, reason, actor) => {
+      dom.releaseMaintenance(mo);
       const from = mo.status; mo.status = 'CANCELLED'; mo.cancelReason = reason; mo.version++;
       audit('MaintenanceOrder', mo.id, retire ? 'M08' : 'M07', from, 'CANCELLED', actor);
       if (v && v.status === 'MAINTENANCE') {

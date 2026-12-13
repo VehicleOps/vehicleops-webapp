@@ -1,6 +1,6 @@
 # 14. Việc cần sửa ở front-end và mock trước khi nối back-end thật (P8)
 
-Cập nhật: 12/12/2026. Mỗi khi một lớp back-end làm lệch giao diện thì thêm một dòng ở đây. Đối chiếu thêm C-74 đến C-82 ([04 mục 7](04-hop-dong-api.md#7-thay-đổi-hợp-đồng-theo-erd-nhóm-duyệt-11122026-2314)).
+Cập nhật: 13/12/2026. Mỗi khi một lớp back-end làm lệch giao diện thì thêm một dòng ở đây. Đối chiếu thêm C-74 đến C-82 ([04 mục 7](04-hop-dong-api.md#7-thay-đổi-hợp-đồng-theo-erd-nhóm-duyệt-11122026-2314)).
 
 ## 1. Chặn: không sửa thì lệnh bị từ chối
 
@@ -14,7 +14,7 @@ Cập nhật: 12/12/2026. Mỗi khi một lớp back-end làm lệch giao diện
 | F-06 | Gửi `If-Match` khi khóa, mở khóa, gán vai trò | `system` | Bắt buộc từ P2 |
 | F-07 | `POST /auth/register` gửi `consents`; màn đồng ý theo từng mục đích | `customer` KH-01, KH-03 | C-79 |
 | F-08 | Mẫu xe theo thuộc tính mới (`vehicleType`, `energySource`...) | `customer`, `admin`, mock | C-80 |
-| F-09 | Kiểm tra sẵn sàng gửi đủ `c1` đến `c6`; bỏ gọi `cleaning-checklist` | `ops` TN-14, mock | C-81, C-82 |
+| F-09 | Kiểm tra sẵn sàng gửi đủ `checks.C1` đến `C6` (xem thêm F-21); bỏ gọi `cleaning-checklist` | `ops` TN-14, mock | C-81, C-82 |
 | F-10 | Hoàn tiền tại quầy gọi `POST /payments/cash` (`DEPOSIT_REFUND`) thay `/refunds/{id}/complete` | `ops` `RefundPanel` | Back-end không có lệnh `complete` |
 
 ## 2. Hiển thị sai hoặc thiếu
@@ -33,3 +33,21 @@ Cập nhật: 12/12/2026. Mỗi khi một lớp back-end làm lệch giao diện
 | F-20 | `deposit.awaitingIncident`: hiện dòng "Đang chờ xử lý sự cố" cạnh "Giữ cọc dự phòng" | `ops`, `customer` |
 | F-21 | Kiểm tra sẵn sàng: nhập mức năng lượng (`energyLevel`), gửi `checks.C1` đến `C6`; `GET` trả `C2 = null` (hiện "Chờ đo"); bỏ mức năng lượng trong thông tin xe (**chặn**: thiếu thì 400) | `ops` TN-14, mock, `types.ts` |
 | F-22 | Hộp thoại hủy đơn hiện tiền thuê được hoàn (`rentalRefund`); khách đã trả tiền thuê thì báo hủy tại quầy; TN-19 thu tiền thuê sau khi giấy tờ đạt | `ops`, `customer` |
+| F-23 | Hiện `handoverVehicle` trên biên bản tại quầy trước khi ký, cho khách từ chối và chuyển ROM hủy với `FACILITY`. QT-14 hiển thị nâng hạng miễn phí, xử lý GPLX và lịch hết chỗ. TN-16b gửi `incidentId` của đúng lượt thuê khi đã ghi sự cố, hoặc chỉ gửi lý do để tạo sự cố ngay trong V06. | `ops`, `admin`, mock |
+| F-24 | ROM xác nhận thu hồi qua `POST /vehicles/{id}/recover` kèm `If-Match`. NVVH nhận lại sau xác nhận. Thêm nhãn cho `V06_REQUIRED`, `RECOVERY_REQUIRED`, `ACTIVE_RENTAL`. Đã thêm nhãn `SUBSTITUTION_NOT_IN_CONTRACT` và test QT-14. | `admin`, `ops`, `packages/domain`, mock |
+| F-25 | Chi tiết xe còn hiển thị Thanh lý cho mọi xe ngưng khai thác. Sau khi ROM xác nhận thu hồi và đang chờ V05, xử lý 409 `INVALID_TRANSITION` khi thanh lý và hướng dẫn nhận lại xe. | `admin` VehicleDetailPage, mock |
+| F-26 | Sau khi báo quản lý, dùng biên bản `RECORDED` với `escalated = true` do API trả về. NVVH chỉ còn `confirm`, `void`. Ẩn thao tác phản đối lại để tránh lỗi 409. Với biên bản nhận lại, ROM có thể xác nhận kèm ý kiến hoặc yêu cầu lập lại. | `ops` TN-03, `admin`, mock |
+| F-27 | Khi ROM hủy đơn, nếu `pendingRentalRefund` > 0, hiển thị “Chờ hoàn tiền thuê tại quầy” và liệt kê đơn trong Việc hôm nay. TN-07 cho NVVH chi đúng khoản chờ qua `POST /payments/cash` với `purpose = RENTAL_REFUND` và `Idempotency-Key`. Xử lý `NO_OPEN_SHIFT` khi NVVH chi. Tải lại đơn sau khi chi. | `admin` QT-14, `ops` TN-07 và Việc hôm nay, mock |
+| F-28 | Đã thêm nhãn “Chưa đánh giá” với sắc thái trung tính cho mức độ và mức ưu tiên `UNASSESSED`. Kiểm tra các màn sự cố dùng nhãn này thay cho “Thấp”. | `packages/domain/src/incident.ts`, `ops`, `admin` |
+| F-29 | TN-16 ngoại tuyến cần gửi UUID sự cố trong `id` theo C-74 và giữ `Idempotency-Key` khi thử lại. Xử lý 409 `INCIDENT_ALREADY_EXISTS` khi mã đã dùng với khóa mới. Dùng `allowedActions` để chỉ hiện xác minh khi có `verify`. Chi tiết đơn khách lọc sự cố theo `rentalOrderId` để tránh bỏ sót ở trang sau. | `ops`, `customer`, `packages/domain` |
+| F-30 | D-50: TN-17, QT-06 hiện kết quả xác minh (`findings`) chỉ khi API trả; HT-10 và GD-04 không hiện nội dung `findings` trong chi tiết sự kiện | `ops`, `admin`, `system`, `policy` |
+| F-31 | TN-17 và QT-06 chờ trạng thái `PROPOSAL` sau xác minh rồi đọc `/incidents/{id}/proposal`. Khi `ai` là `null`, hiện `baseline`. API chưa có `suggestedDeductionAmount`, không điền số tiền hay cho duyệt khi chưa có I04. | `ops`, `admin` |
+| F-32 | QT-06 với `POST /incidents/{id}/decision` thật: đề xuất không có `suggestedDeductionAmount` nên ngăn "Điều chỉnh" đang điền chuỗi `undefined` vào ô khoản khấu trừ và khóa nút lưu cho đến khi xóa ô. Để trống khi không có. Phê duyệt không thu tiền. Thêm lựa chọn chặn khai thác (`blocksOperation`) và hiện 422 `DEPOSIT_NOT_AVAILABLE`, `NO_RENTAL_ORDER` | `admin` |
+| F-36 | `/decision` và QT-08 chỉ mở từ Hộp thư quyết định, mà back-end chưa có `/decision-inbox`. | P7 |
+| F-37 | **Đã sửa 13/12/2026** (kiểm với mock: typecheck, lint, test, build, e2e; chưa chạy với back-end thật). Bảo dưỡng: QT-08 (`MaintenanceDuePane.tsx`, `decisions.test.tsx`) đổi từ `/vehicles/{id}/maintenance-deferral` sang `POST /maintenance-orders` có `scheduledStartAt`; màn lập lệnh định kỳ gửi `scheduledStartAt` thay `plannedAt`, hiện lỗi `SCHEDULE_CONFLICT` tại ô ngày. TN-18 thêm ô liên hệ garage (bắt buộc) và số km khi hoàn tất. Nhãn cho `CONSECUTIVE_DECISION_REQUIRED` ("Chờ quản lý quyết định tiếp tục sửa") và `MAINTENANCE_ALREADY_OPEN` |
+| F-38 | Back-end đã có I05 đến I07 (`00` mục 5.11), chưa chạy giao diện với API này. Thêm nhãn `CHARGE_ALREADY_PAID`, `DEBT_ALREADY_PAID`. QT-07 mở từ Hộp thư quyết định (đã có ở back-end). | `admin` QT-07, `packages/domain` |
+| F-39 | Back-end đã có `/decision-inbox`, `/work-queue`, `/notifications` (`00` mục 5.12), chưa chạy giao diện với API này. F-36 đã hết phần chờ back-end. `GET /vehicles/{id}/cleaning-checklist` vẫn được `ops` gọi dù C-82 đã bỏ. | `admin`, `ops`, `customer` |
+| F-40 | `POST /assignments` theo C-77 là `{ targetType, targetId, staffId }`; màn đang gửi `{ kind, incidentId, assigneeId, dueAt, note }` nên bị 400. | `admin` QT-17, mock |
+| F-41 | Đối soát vi phạm cần thêm `location`, `violationCode`, `dueAt` (bắt buộc); thiếu thì 400 và không tạo được vi phạm. | `admin` QT-16, mock |
+| F-42 | `ops` TN-17 ghép `assignmentId` từ Việc hôm nay; back-end trả dạng `INCIDENT:{sự cố}:{nhân viên}`. Kiểm lại đường dẫn khi chạy thật. | `ops` |
+| F-43 | Đã có ở back-end, chưa chạy giao diện: bàn giao ca, gia hạn, dòng thời gian, đánh giá, nhắc nợ, báo cáo, `/events/stream`. Nhãn cần thêm: `ORDER_OVERDUE`, `ALREADY_ASSIGNED`, `ALREADY_REVIEWED`, `OUTSIDE_RENTAL`. | cả năm ứng dụng, `packages/domain` |

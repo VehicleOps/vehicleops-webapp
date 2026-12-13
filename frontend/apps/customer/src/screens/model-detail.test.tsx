@@ -18,6 +18,15 @@ function api(available: boolean) {
 }
 
 describe('KH-05 Chi tiết mẫu xe', () => {
+  it('không cho đặt khi giá chưa có hiệu lực', async () => {
+    stubApi((req) => req.url.pathname.endsWith('/vehicle-models/VIOS')
+      ? { body: { ...VIOS, dailyRate: null, depositAmount: null } }
+      : api(true)(req));
+    renderApp(`/mau-xe/VIOS?${QUERY}`);
+    expect(await screen.findByText(/chưa có giá thuê/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đặt xe' })).not.toBeInTheDocument();
+  });
+
   it('hiện thông tin mẫu xe, không có biển số, chính sách đọc từ tham số, đặt xe mang theo thời gian', async () => {
     stubApi(api(true));
     renderApp(`/mau-xe/VIOS?${QUERY}`);

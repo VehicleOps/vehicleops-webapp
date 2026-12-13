@@ -1,3 +1,4 @@
+import { ApiError } from '@vehicleops/api-client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,7 +24,10 @@ async function restoreSession(): Promise<Me | null> {
   const token = await refreshAccessToken();
   if (!token) return null;
   try {
-    return (await api.get<Me>('/me')).data;
+    const user = (await api.get<Me>('/me')).data;
+    if (user.aud === 'customer') return user;
+    setAccessToken(null);
+    return null;
   } catch {
     return null;
   }
@@ -55,6 +59,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       anonymous: true,
       body: { identifier, password, audience: 'customer' },
     });
+    if (res.data.user.aud !== 'customer') throw new ApiError(401, undefined);
     setAccessToken(res.data.accessToken);
     setState({ status: 'authenticated', user: res.data.user });
   }, []);

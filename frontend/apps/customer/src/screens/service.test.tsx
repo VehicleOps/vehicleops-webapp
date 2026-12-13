@@ -109,7 +109,7 @@ describe('KH-15 Đánh giá', () => {
 });
 
 describe('KH-16 Gửi sự cố', () => {
-  const active = makeOrder({ status: 'IN_PROGRESS', allowedActions: ['report-incident'], deposit: null, vehicle: { plate: '51B-304.14' } });
+  const active = makeOrder({ status: 'IN_PROGRESS', allowedActions: [], deposit: null, vehicle: { plate: '51B-304.14' } });
 
   it('kiểm tra loại và mô tả, giữ nội dung khi mất kết nối rồi thử lại với cùng khoá', async () => {
     let attempt = 0;

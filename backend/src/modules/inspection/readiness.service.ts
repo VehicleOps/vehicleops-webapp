@@ -8,9 +8,12 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch, etagOf } from '../../platform/occ';
 import { problems } from '../../platform/problem';
 import { vnDateOf } from '../../platform/vn-date';
+import { vehicleRecovery } from '../fleet/vehicle-recovery';
+import { IncidentService } from '../incident/incident.service';
+import { OPEN_INCIDENT_STATES } from '../incident/incident.states';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { ParametersService } from '../policy/parameters.service';
-import { CONDITIONS, type ConfirmReadinessDto, type ReadinessPreview, type ReadinessResult } from './readiness.dto';
+import { CONDITIONS, type ConfirmReadinessDto, type OutOfServiceDto, type ReadinessPreview, type ReadinessResult } from './readiness.dto';
 
 const DOCUMENT_SWEEP_MS = 3600_000;
 // Vi phạm giao thông không ảnh hưởng việc khai thác xe.
@@ -28,6 +31,7 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
     private readonly audit: AuditService,
     private readonly parameters: ParametersService,
     private readonly maintenance: MaintenanceService,
+    private readonly incidents: IncidentService,
   ) {}
 
   onModuleInit(): void {
@@ -69,6 +73,9 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
       where: { vehicle_id: vehicle.id, status: { in: BLOCKING_INCIDENTS }, incident_type: { not: 'TRAFFIC_VIOLATION' } },
       select: { id: true },
     });
+    // Sự cố đã quyết định nhưng phương án chặn khai thác: chặn đến khi lệnh bảo dưỡng của sự cố hoàn tất.
+    const unrepaired = await this.maintenance.unrepairedIncidents(vehicle.id);
+    const blocking = [...incidents.map((i) => i.id), ...unrepaired];
     const flagged = await this.maintenance.openOrders(vehicle.id);
     // C6: giấy tờ còn hiệu lực đến hết lượt thuê kế tiếp đã giữ lịch, không có thì đến hôm nay.
     const next = await this.db.client.vehicleScheduleHold.findFirst({
@@ -78,13 +85,66 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
     });
     const until = vnDateOf(next?.rental_order?.return_at ?? this.clock.now());
     const [docs] = await this.db.client.$queryRaw<{ ok: boolean }[]>`SELECT fn_vehicle_docs_valid(${vehicle.id}::uuid, ${until}::date) AS ok`;
-    return { C4: incidents.length === 0, C5: flagged.length === 0, C6: docs!.ok, openIncidentIds: incidents.map((i) => i.id), flaggedMaintenanceIds: flagged };
+    return { C4: blocking.length === 0, C5: flagged.length === 0, C6: docs!.ok, openIncidentIds: blocking, flaggedMaintenanceIds: flagged };
   }
 
   async preview(scope: AccessScope, id: string): Promise<ReadinessPreview> {
     const vehicle = await this.scoped(scope, id);
     const { openIncidentIds, flaggedMaintenanceIds, ...checks } = await this.facts(vehicle);
     return { vehicleId: id, status: vehicle.status, C2: null, ...checks, detail: { energyMin: await this.parameters.current('ENERGY_MIN'), openIncidentIds, flaggedMaintenanceIds } };
+  }
+
+  private async lockActiveRental(tx: Tx, scope: AccessScope, id: string, ifMatch: string | undefined) {
+    const active = { vehicle_id: id, status: { in: ['IN_PROGRESS', 'OVERDUE'] } };
+    const candidate = await tx.rentalOrder.findFirst({ where: active, select: { id: true } });
+    if (candidate) await this.db.lock('rental_order', [candidate.id]);
+    const vehicle = await this.locked(scope, id, ifMatch);
+    const order = candidate && await tx.rentalOrder.findFirst({ where: { ...active, id: candidate.id }, select: { id: true } });
+    return { order, vehicle };
+  }
+
+  async outOfService(scope: AccessScope, id: string, ifMatch: string | undefined, dto: OutOfServiceDto): Promise<Vehicle> {
+    const reason = dto.reason.trim();
+    if (reason.length < 5) throw problems.validation([{ code: 'INVALID_VALUE', field: 'reason' }]);
+    return this.db.run(async (tx) => {
+      const { order, vehicle } = await this.lockActiveRental(tx, scope, id, ifMatch);
+      this.assertStatus(vehicle, 'out-of-service', 'IN_USE');
+      if (!order) {
+        throw problems.conflict('INVALID_TRANSITION', 'Xe không còn lượt thuê đang mở');
+      }
+      let incidentId = dto.incidentId;
+      if (incidentId) {
+        await this.db.lock('incident', [incidentId]);
+        const linked = await tx.incident.count({
+          where: { id: incidentId, branch_id: vehicle.managing_branch_id, vehicle_id: id,
+            rental_order_id: order.id, status: { in: [...OPEN_INCIDENT_STATES] } },
+        });
+        if (!linked) throw problems.guardFailed('Sự cố không thuộc lượt thuê đang mở', [{ code: 'NOT_ELIGIBLE', target: 'incidentId' }]);
+      } else {
+        incidentId = await this.incidents.record(tx, {
+          type: 'VEHICLE_LOST', staffId: scope.accountId, vehicleId: id, rentalOrderId: order.id, description: reason,
+        });
+      }
+      return this.move(tx, vehicle, 'OUT_OF_SERVICE', 'V06', { incidentId, rentalOrderId: order.id, reason });
+    });
+  }
+
+  async recover(scope: AccessScope, id: string, ifMatch: string | undefined): Promise<Vehicle> {
+    return this.db.run(async (tx) => {
+      const { order, vehicle } = await this.lockActiveRental(tx, scope, id, ifMatch);
+      this.assertStatus(vehicle, 'recover', 'OUT_OF_SERVICE');
+      const suspension = order && await vehicleRecovery(tx, vehicle.id, order.id);
+      if (!order || !suspension) {
+        throw problems.guardFailed('Không có lần ngưng khai thác của đơn đang mở', [{ code: 'V06_REQUIRED', target: 'vehicle' }]);
+      }
+      if (suspension.recoveredAt) throw problems.conflict('INVALID_TRANSITION', 'Xe đã được xác nhận thu hồi');
+      const updated = await tx.vehicle.update({ where: { id }, data: { version: { increment: 1 } } });
+      await this.audit.record({
+        action: 'RECOVER', entityType: 'Vehicle', entityId: vehicle.id, entityVersion: updated.version, branchId: vehicle.managing_branch_id,
+        payload: { suspensionId: suspension.suspensionId, rentalOrderId: order.id, recoveredAt: this.clock.now().toISOString() },
+      });
+      return updated;
+    });
   }
 
   // V07: chỉ sau khi đã đối chiếu biên bản nhận lại.
@@ -134,15 +194,40 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
       });
       const measured = { energyLevel: dto.energyLevel, readinessCheckId: record.id };
       const result = !checks.C6 ? 'FAILED_DOCUMENTS' : failed.length > 0 ? 'FAILED_MAINTENANCE' : 'PASSED';
-      const [to, transition] = result === 'PASSED' ? ['AVAILABLE', 'V09'] : result === 'FAILED_DOCUMENTS' ? ['OUT_OF_SERVICE', 'V13'] : ['MAINTENANCE', 'V10'];
-      const moved = await this.move(tx, vehicle, to, transition, measured);
+      let moved: Vehicle;
       let maintenanceOrderId: string | undefined;
-      if (result === 'FAILED_MAINTENANCE') {
-        maintenanceOrderId = facts.flaggedMaintenanceIds[0]
-          ?? (await this.maintenance.open(tx, { vehicleId: id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason: `Kiểm tra sẵn sàng không đạt: ${failed.join(', ')}`, readinessCheckId: record.id }));
+      if (result === 'FAILED_DOCUMENTS') {
+        moved = await this.suspendForDocuments(tx, vehicle, measured);
+      } else if (result === 'PASSED') {
+        moved = await this.move(tx, vehicle, 'AVAILABLE', 'V09', measured);
+      } else {
+        moved = await this.move(tx, vehicle, 'MAINTENANCE', 'V10', measured);
+        maintenanceOrderId = (await this.maintenance.open(tx, { vehicleId: id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason: `Kiểm tra sẵn sàng không đạt: ${failed.join(', ')}`, readinessCheckId: record.id }));
       }
       return { result, checks, failed, vehicle: { id, status: moved.status, etag: etagOf(moved.version) }, ...(maintenanceOrderId && { maintenanceOrderId }) };
     });
+  }
+
+  private async suspendForDocuments(tx: Tx, vehicle: Vehicle, extra: Record<string, unknown> = {}): Promise<Vehicle> {
+    const orders = await tx.rentalOrder.findMany({
+      where: { vehicle_id: vehicle.id, status: 'CONFIRMED' }, select: { id: true }, orderBy: { id: 'asc' },
+    });
+    const moved = await this.move(tx, vehicle, 'OUT_OF_SERVICE', 'V13', { ...extra, vehicleSwapOrderIds: orders.map((o) => o.id) }, null);
+    const managers = await tx.roleAssignment.findMany({ where: { branch_id: vehicle.managing_branch_id, revoked_at: null, role: { name: 'BRANCH_MANAGER' } }, select: { staff_id: true } });
+    const notices = [
+      { notif_type: 'VEHICLE_DOCUMENTS_EXPIRED', ref_type: 'Vehicle', ref_id: vehicle.id, content: `Xe ${vehicle.plate_number} ngưng khai thác vì giấy tờ không đủ hiệu lực.` },
+      ...orders.map((o) => ({ notif_type: 'VEHICLE_SWAP_REQUIRED', ref_type: 'RentalOrder', ref_id: o.id, content: `Đơn cần đổi xe vì giấy tờ xe ${vehicle.plate_number} không đủ hiệu lực.` })),
+    ];
+    await tx.notification.createMany({ data: managers.flatMap((m) => notices.map((notice) => ({ ...notice, recipient_account_id: m.staff_id, channel: 'IN_APP', sent_at: this.clock.now() }))) });
+    return moved;
+  }
+
+  // Gọi sau khi khóa xe; giấy tờ có thể đã được gia hạn kể từ lúc quét.
+  async suspendIfExpired(tx: Tx, vehicle: Vehicle): Promise<boolean> {
+    const [docs] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT fn_vehicle_docs_valid(${vehicle.id}::uuid) AS ok`;
+    if (docs!.ok) return false;
+    await this.suspendForDocuments(tx, vehicle);
+    return true;
   }
 
   // V13 theo hạn giấy tờ; báo quản lý chi nhánh.
@@ -155,11 +240,7 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
         await this.db.lock('vehicle', [id]);
         const vehicle = await tx.vehicle.findUniqueOrThrow({ where: { id } });
         if (!['AVAILABLE', 'RESERVED', 'CLEANING'].includes(vehicle.status)) return;
-        await this.move(tx, vehicle, 'OUT_OF_SERVICE', 'V13', {}, null);
-        const managers = await tx.roleAssignment.findMany({ where: { branch_id: vehicle.managing_branch_id, revoked_at: null, role: { name: 'BRANCH_MANAGER' } }, select: { staff_id: true } });
-        await tx.notification.createMany({
-          data: managers.map((m) => ({ recipient_account_id: m.staff_id, notif_type: 'VEHICLE_DOCUMENTS_EXPIRED', channel: 'IN_APP', ref_type: 'Vehicle', ref_id: id, sent_at: this.clock.now(), content: `Xe ${vehicle.plate_number} hết hạn giấy tờ, đã ngưng khai thác.` })),
-        });
+        if (!(await this.suspendIfExpired(tx, vehicle))) return;
         suspended += 1;
       });
     }

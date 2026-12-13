@@ -1,19 +1,22 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { RentalOrder } from '@prisma/client';
+import type { RentalOrder, Vehicle } from '@prisma/client';
 import { type AccessScope, canAccessBranch } from '../../platform/access/scope';
 import { AuditService } from '../../platform/audit';
 import { Clock } from '../../platform/clock';
 import { CONFIG, type AppConfig } from '../../platform/config';
 import { Database, type Tx } from '../../platform/database';
+import { vnDateOf } from '../../platform/vn-date';
 import { assertIfMatch } from '../../platform/occ';
 import { problems } from '../../platform/problem';
 import { PaymentsService } from '../finance/payments.service';
 import { paidRental } from '../finance/rental-fee';
+import { reservedForOrder } from '../fleet/vehicle-reservation';
+import { ReadinessService } from '../inspection/readiness.service';
 import { InspectionService } from '../inspection/inspection.service';
 import type { CancelCause } from '../finance/pending-refund';
 import { ParametersService } from '../policy/parameters.service';
 import { canCancelFor, canSeeOrder, cancellable } from './order-policy';
-import type { CancellationQuoteView, CancelOrderDto } from './orders.dto';
+import type { CancellationQuoteView, CancelOrderDto, SwapOptions, VehicleSwapDto } from './orders.dto';
 
 const HOLD_SWEEP_MS = 15_000;
 const PREPARE_SWEEP_MS = 5 * 60_000;
@@ -34,6 +37,7 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
     private readonly parameters: ParametersService,
     private readonly payments: PaymentsService,
     private readonly inspections: InspectionService,
+    private readonly readiness: ReadinessService,
   ) {}
 
   onModuleInit(): void {
@@ -99,11 +103,137 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
     const deposit = await tx.deposit.findUnique({ where: { rental_order_id: order.id } });
     if (deposit?.status === 'PENDING') await tx.deposit.update({ where: { id: deposit.id }, data: { status: 'CANCELLED', closed_at: this.clock.now(), version: { increment: 1 } } });
     else if (deposit?.status === 'HELD') await this.payments.closeCancelled(tx, order, deposit, await this.cancellationTerms(tx, order.id), cause);
-    if (order.vehicle_id) await tx.vehicle.updateMany({ where: { id: order.vehicle_id, status: 'RESERVED' }, data: { status: 'AVAILABLE', version: { increment: 1 } } });
+    if (order.vehicle_id) await this.db.lock('vehicle', [order.vehicle_id]);
     await tx.vehicleScheduleHold.updateMany({ where: { rental_order_id: order.id, is_active: true }, data: { is_active: false } });
     await this.inspections.voidForOrder(tx, order.id, reason ?? 'Đơn đã hủy', scope === null ? null : undefined);
     const updated = await tx.rentalOrder.update({ where: { id: order.id }, data: { status: to, cancel_reason: reason, hold_expires_at: null, version: { increment: 1 } } });
+    await this.releaseVehicle(tx, order, scope);
     await this.audit.record({ action: to === 'NO_SHOW' ? 'NO_SHOW' : 'CANCEL', entityType: 'RentalOrder', entityId: order.id, entityVersion: updated.version, fromState: order.status, toState: updated.status, branchId: order.pickup_branch_id, ...(scope === null && { actorId: null }), payload: { transition: to === 'NO_SHOW' ? 'R06' : 'R05', cause } });
+  }
+
+  private async swapOrder(tx: Tx, scope: AccessScope, id: string) {
+    const order = await tx.rentalOrder.findUnique({
+      where: { id }, include: { model: true, contract: { select: { policy_id: true, version_no: true, confirmed_at: true } }, price_snapshot: true, schedule_holds: { where: { is_active: true } } },
+    });
+    if (!order) throw problems.notFound('Không có đơn');
+    if (!canAccessBranch(scope, order.pickup_branch_id)) throw problems.forbidden('Đơn thuộc chi nhánh khác');
+    const hold = order.schedule_holds[0];
+    if (order.status !== 'CONFIRMED' || !order.vehicle_id || !hold || !order.price_snapshot) {
+      throw problems.conflict('INVALID_TRANSITION', 'Đơn không còn chờ giao xe');
+    }
+    const { BUFFER_MINUTES } = order.price_snapshot.policy_values as { BUFFER_MINUTES: number };
+    const prepare = order.pickup_at.getTime() - this.clock.now().getTime() <= BUFFER_MINUTES * 60_000;
+    const contract = order.contract;
+    // Chưa ký thì chưa ràng buộc điều khoản nào; đã ký thì chỉ phiên bản có điều khoản thay thế (D-48).
+    const canUpgrade = !contract?.confirmed_at || this.config.termsSubstitutionVersions.some(
+      (version) => version.policy_id === contract.policy_id && version.version_no === contract.version_no,
+    );
+    return { order, hold, prepare, canUpgrade, previousId: order.vehicle_id, dailyRate: Number(order.price_snapshot.daily_rate) };
+  }
+
+  private async candidates(tx: Tx, context: Awaited<ReturnType<OrderCommandsService['swapOrder']>>) {
+    const { order, hold, prepare, previousId } = context;
+    return tx.$queryRaw<{ id: string; plate: string; model: string; name: string; rate: number | null }[]>`
+      SELECT v.id, v.plate_number AS plate, m.id AS model, concat(m.brand, ' ', m.model_name) AS name,
+             p.daily_rate::float8 AS rate
+      FROM vehicle v JOIN vehicle_model m ON m.id = v.model_id
+      LEFT JOIN price_list p ON p.model_id = m.id AND tstzrange(p.effective_from, p.effective_to) @> ${this.clock.now()}::timestamptz
+      WHERE v.id <> ${previousId}::uuid AND v.managing_branch_id = ${order.pickup_branch_id}::uuid
+        AND (m.id = ${order.model_id}::uuid OR (${context.canUpgrade} AND p.daily_rate >= ${context.dailyRate}))
+        AND m.vehicle_type::text = ${order.model.vehicle_type} AND v.status NOT IN ('MAINTENANCE', 'OUT_OF_SERVICE', 'RETIRED')
+        AND (NOT ${prepare} OR v.status = 'AVAILABLE')
+        AND fn_vehicle_docs_valid(v.id, ${order.return_at}::timestamptz::date)
+        AND NOT EXISTS (SELECT 1 FROM vehicle_schedule_hold h WHERE h.vehicle_id = v.id AND h.is_active
+                        AND tstzrange(h.start_at, h.end_at) && tstzrange(${hold.start_at}, ${hold.end_at}))
+      ORDER BY v.id`;
+  }
+
+  async swapOptions(scope: AccessScope, id: string): Promise<SwapOptions> {
+    const context = await this.swapOrder(this.db.client, scope, id);
+    const vehicles = await this.candidates(this.db.client, context);
+    const sameModel = vehicles.filter((v) => v.model === context.order.model_id).map((v) => ({ id: v.id, plate: v.plate }));
+    const alternatives = new Map<string, SwapOptions['otherModels'][number]>();
+    for (const v of vehicles) {
+      if (v.model !== context.order.model_id && v.rate !== null) {
+        alternatives.set(v.model, { vehicleModelId: v.model, name: v.name, dailyRate: v.rate, rateDifference: v.rate - context.dailyRate });
+      }
+    }
+    return { sameModel, otherModels: [...alternatives.values()] };
+  }
+
+  private async assertReplacement(tx: Tx, context: Awaited<ReturnType<OrderCommandsService['swapOrder']>>, modelId: string) {
+    const { order, previousId, prepare } = context;
+    const [fault] = await tx.$queryRaw<{ blocked: boolean }[]>`
+      SELECT v.status IN ('OUT_OF_SERVICE', 'RETIRED', 'MAINTENANCE')
+        OR (${prepare} AND v.status NOT IN ('AVAILABLE', 'RESERVED'))
+        OR NOT fn_vehicle_docs_valid(v.id, ${order.return_at}::timestamptz::date)
+        OR EXISTS (SELECT 1 FROM inspection i JOIN inspection_item item ON item.inspection_id = i.id
+                   WHERE i.rental_order_id = ${order.id}::uuid AND i.vehicle_id = v.id
+                     AND i.inspection_type = 'PICKUP' AND i.status IN ('RECORDED', 'IN_PROGRESS')
+                     AND item.item_code = 'XAC_NHAN_KHACH' AND item.result = 'ESCALATED') AS blocked
+      FROM vehicle v WHERE v.id = ${previousId}::uuid`;
+    if (!fault?.blocked) throw problems.guardFailed('Xe đã phân vẫn đủ điều kiện giao', [{ target: 'vehicleId', code: 'NOT_ELIGIBLE' }]);
+    if (modelId === order.model_id) return;
+    const [license] = await tx.$queryRaw<{ ok: boolean }[]>`
+      SELECT l.required_license_class = 'NONE' OR EXISTS (
+        SELECT 1 FROM rental_order_document link JOIN identity_document d ON d.id = link.identity_document_id
+        WHERE link.rental_order_id = ${order.id}::uuid AND d.doc_type = 'GPLX'
+          AND fn_license_covers(d.license_class, l.required_license_class)
+          AND (d.expiry_date IS NULL OR d.expiry_date >= ${vnDateOf(order.pickup_at)}::date)
+      ) AS ok FROM v_vehicle_model_license l WHERE l.model_id = ${modelId}::uuid`;
+    if (!license?.ok) throw problems.guardFailed('Cần GPLX phù hợp với mẫu thay thế', [{ code: 'LICENSE_CLASS_INSUFFICIENT', target: 'licenseClass' }]);
+  }
+
+  async swap(scope: AccessScope, id: string, ifMatch: string | undefined, dto: VehicleSwapDto): Promise<void> {
+    if (dto.vehicleId && dto.vehicleModelId) throw problems.validation([{ field: 'vehicleModelId', code: 'INVALID_VALUE' }]);
+    if (dto.reason.trim().length < 5) throw problems.validation([{ field: 'reason', code: 'INVALID_VALUE' }]);
+    await this.db.run(async (tx) => {
+      await this.db.lock('rental_order', [id]);
+      const context = await this.swapOrder(tx, scope, id);
+      const { order, hold, previousId, prepare } = context;
+      assertIfMatch(ifMatch, order.version);
+      const modelId = dto.vehicleModelId ?? order.model_id;
+      if (modelId !== order.model_id && !context.canUpgrade) {
+        throw problems.guardFailed('Hợp đồng đã ký chưa có điều khoản thay xe khác mẫu', [{ code: 'SUBSTITUTION_NOT_IN_CONTRACT', target: 'vehicleModelId' }]);
+      }
+      const candidate = (await this.candidates(tx, context)).find((v) => v.model === modelId && (!dto.vehicleId || dto.vehicleId === v.id));
+      if (!candidate) throw problems.conflict('NO_VEHICLE_AVAILABLE', 'Không còn xe phù hợp');
+      await this.db.lock('vehicle', [previousId, candidate.id]);
+      await this.db.lock('vehicle_schedule_hold', [hold.id]);
+      if (!(await this.candidates(tx, context)).some((v) => v.id === candidate.id && v.model === modelId)) {
+        throw problems.conflict('NO_VEHICLE_AVAILABLE', 'Xe vừa hết lịch');
+      }
+      const open = await tx.inspection.findMany({ where: { rental_order_id: id, status: { in: ['IN_PROGRESS', 'RECORDED'] } }, select: { id: true } });
+      if (open.length) await this.db.lock('inspection', open.map((row) => row.id));
+      await this.assertReplacement(tx, context, modelId);
+      const updated = await tx.rentalOrder.update({ where: { id }, data: { model_id: modelId, vehicle_id: candidate.id, version: { increment: 1 } } });
+      await tx.vehicleScheduleHold.update({ where: { id: hold.id }, data: { vehicle_id: candidate.id } });
+      await this.inspections.voidForOrder(tx, id, dto.reason.trim());
+      if (prepare) {
+        await this.releaseVehicle(tx, order, scope);
+        await this.reserveVehicle(tx, await tx.vehicle.findUniqueOrThrow({ where: { id: candidate.id } }), id);
+      }
+      await this.audit.record({ action: 'VEHICLE_SWAP', entityType: 'RentalOrder', entityId: id, entityVersion: updated.version, branchId: order.pickup_branch_id,
+        payload: { previousId, vehicleId: candidate.id, previousModelId: order.model_id, modelId, reason: dto.reason.trim() } });
+      await tx.notification.create({ data: { recipient_account_id: order.customer_id, notif_type: 'VEHICLE_SWAP', channel: 'IN_APP',
+        ref_type: 'RentalOrder', ref_id: id, sent_at: this.clock.now(), content: dto.customerMessage?.trim() || 'Cơ sở đã đổi xe cho chuyến của bạn.' } });
+    });
+  }
+
+  private async releaseVehicle(tx: Tx, order: RentalOrder, scope: AccessScope | null): Promise<void> {
+    if (order.vehicle_id) {
+      const vehicle = await tx.vehicle.findUniqueOrThrow({ where: { id: order.vehicle_id } });
+      if (vehicle.status === 'RESERVED' && !(await this.readiness.suspendIfExpired(tx, vehicle))
+        && await reservedForOrder(tx, vehicle.id, order.id)) {
+        const released = await tx.vehicle.update({ where: { id: vehicle.id }, data: { status: 'AVAILABLE', version: { increment: 1 } } });
+        await this.audit.record({ action: 'RELEASE', entityType: 'Vehicle', entityId: vehicle.id, entityVersion: released.version, fromState: vehicle.status, toState: released.status, branchId: vehicle.managing_branch_id, ...(scope === null && { actorId: null }), payload: { transition: 'V03', rentalOrderId: order.id } });
+      }
+    }
+  }
+
+  private async reserveVehicle(tx: Tx, vehicle: Vehicle, id: string): Promise<void> {
+    const updated = await tx.vehicle.update({ where: { id: vehicle.id }, data: { status: 'RESERVED', version: { increment: 1 } } });
+    await this.audit.record({ action: 'RESERVE', entityType: 'Vehicle', entityId: vehicle.id, entityVersion: updated.version, fromState: vehicle.status, toState: updated.status, branchId: vehicle.managing_branch_id, actorId: null, payload: { transition: 'V02', rentalOrderId: id } });
   }
 
   // H và mức mất cọc đã chốt trên đơn, không theo tham số hiện hành (BR-S15).
@@ -168,8 +298,7 @@ export class OrderCommandsService implements OnModuleInit, OnModuleDestroy {
         await this.db.lock('vehicle', [order.vehicle_id!]);
         const vehicle = await tx.vehicle.findUniqueOrThrow({ where: { id: order.vehicle_id! } });
         if (vehicle.status !== 'AVAILABLE') return;
-        const updated = await tx.vehicle.update({ where: { id: vehicle.id }, data: { status: 'RESERVED', version: { increment: 1 } } });
-        await this.audit.record({ action: 'RESERVE', entityType: 'Vehicle', entityId: vehicle.id, entityVersion: updated.version, fromState: vehicle.status, toState: updated.status, branchId: vehicle.managing_branch_id, actorId: null, payload: { transition: 'V02', rentalOrderId: id } });
+        await this.reserveVehicle(tx, vehicle, id);
         reserved += 1;
       });
     }

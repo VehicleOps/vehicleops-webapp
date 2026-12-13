@@ -3,6 +3,8 @@
 export interface VehicleRef { vehiclePlate?: string | null; modelName?: string | null }
 export interface WorkOrderItem extends VehicleRef { rentalOrderId: string; status: string; pickupAt: string; returnAt: string; vehicleId: string | null; customerName?: string | null }
 export interface WorkQueue {
+  refunds?: WorkOrderItem[];
+  settlements?: WorkOrderItem[];
   date: string;
   branchIds: string[];
   pickups: WorkOrderItem[];
@@ -25,11 +27,14 @@ export interface Handover {
 }
 export interface ListResponse<T> { items: T[]; meta?: { total: number } }
 
-export interface Deposit { id: string; status: string; amount: number; holdbackAmount: number; holdbackUntil?: string | null; debtAmount: number; refundAmount: number; forfeitAmount?: number; deductedAmount?: number }
-export interface Deduction { id: string; kind: string; incidentId: string | null; reason: string; amount: number; status: string }
+export interface Deposit { awaitingIncident?: boolean; heldAmount?: number; id: string; status: string; amount: number; holdbackAmount: number; holdbackUntil?: string | null; debtAmount: number; refundAmount: number; forfeitAmount?: number; deductedAmount?: number }
+export interface Deduction { id: string; kind: string; incidentId: string | null; reason?: string; amount: number; status: string }
+export type DepositDetail = Deposit & { deductions: Deduction[]; pendingCashRefund: number; pendingRentalRefund: number };
 export interface Settlement { rentalOrderId: string; deposit: Deposit | null; deductions: Deduction[]; refunds: { id: string; amount: number; reason: string; status: string }[]; lateFee: number }
 export interface RiskAssessment { score: number; threshold: number }
 export interface Order {
+  pickupInspectionId?: string | null;
+  returnInspectionId?: string | null;
   id: string;
   status: string;
   version: number;
@@ -49,7 +54,10 @@ export interface Order {
   returnedAt: string | null;
   contractAccepted: boolean;
   lateFee: number;
-  priceSnapshot: { dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
+  rentalFeeDue?: number;
+  pendingRentalRefund?: number;
+  pendingCashRefund?: number;
+  priceSnapshot: null | { oneWayFee?: number; dailyRate: number; hourlyRate?: number; days: number; extraHours?: number; rentalAmount: number; depositAmount: number };
   deposit: Deposit | null;
   allowedActions: string[];
 }
@@ -61,15 +69,15 @@ export interface UploadTicket { fileId: string; uploadUrl: string; method: strin
 export interface Vehicle { id: string; modelName: string; plate: string; branchId: string; status: string; odo: number; energyLevel: number; docsExpireAt: string | null; version: number }
 export interface CleaningItem { code: string; label: string; done: boolean }
 export interface CleaningChecklist { vehicleId: string; items: CleaningItem[] }
-export interface ReadinessPreview { vehicleId: string; status: string; C2: boolean; C4: boolean; C5: boolean; C6: boolean; detail: { energyLevel: number; energyMin: number; openIncidentIds: string[]; flaggedMaintenanceIds: string[]; docsExpireAt: string | null } }
+export interface ReadinessPreview { vehicleId: string; status: string; C2: boolean | null; C4: boolean; C5: boolean; C6: boolean; detail: { energyLevel: number; energyMin: number; openIncidentIds: string[]; flaggedMaintenanceIds: string[]; docsExpireAt: string | null } }
 export interface ReadinessResult { result: 'PASSED' | 'FAILED_DOCUMENTS' | 'FAILED_MAINTENANCE'; failed?: string[]; maintenanceOrderId?: string; vehicle: { id: string; status: string } }
-export interface Proposal { incidentId: string; generatedBy: string; aiAvailable: boolean; severity: string; priority: string; suggestedAction: string; suggestedDeductionAmount: number; rationale: string }
-export interface Decision { action: string; severity: string; priority: string; deductionAmount: number; adjusted: boolean; rejectedAiProposal: boolean; reason: string | null; customerMessage: string; decidedBy: string; decidedAt: string }
+export interface Proposal { incidentId: string; generatedBy: string; aiAvailable: boolean; severity: string; priority: string; suggestedAction: string; blocksOperation?: boolean; rationale: string }
+export interface Decision { adjusted?: boolean; action: string; severity: string; priority: string; deductionAmount: number; blocksOperation?: boolean; reason: string | null; customerMessage?: string; decidedBy: string; decidedAt: string }
 export interface Incident {
   id: string; rentalOrderId: string | null; vehicleId: string | null; branchId: string; type: string; description: string; photoFileIds: string[];
   status: 'RECORDED' | 'VERIFIED' | 'PROPOSAL' | 'PROCESSED' | 'DISPUTED' | 'CLOSED'; version: number; createdAt: string; source: string;
   vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null; reportedByName?: string | null;
-  reportedBy: string; verifyDeadlineAt: string | null; verification: { findings: string; by: string; at: string } | null;
+  allowedActions: string[]; reportedBy: string | null; verifyDeadlineAt: string | null; verification: { findings: string; by: string; at: string } | null;
   proposal: Proposal | null; decision: Decision | null; processedAt: string | null;
 }
 
@@ -77,7 +85,7 @@ export interface MaintenanceOrder extends VehicleRef {
   createdByName?: string | null;
   id: string; vehicleId: string; branchId: string; reason: string; source: string;
   status: 'OPEN' | 'IN_PROGRESS' | 'AT_GARAGE' | 'COMPLETED' | 'CANCELLED'; version: number; createdBy: string; createdAt: string;
-  assigneeId: string | null; garageName?: string; result?: string; consecutive?: number; actualCost?: number; odo?: number;
+  assigneeId: string | null; garageName?: string; garageContact?: string; result?: string; consecutive?: number; actualCost?: number; odo?: number;
 }
 export interface HandoverSummary {
   cashCollected: number; openOrders: string[]; pendingPickups: string[]; vehiclesAtBranch: { id: string; status: string }[]; openIncidents: string[];

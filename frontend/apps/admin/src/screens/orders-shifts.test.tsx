@@ -15,6 +15,41 @@ const order = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('QT-03 Danh sách đơn thuê', () => {
+  it('mở duyệt từ chi tiết đơn chưa chốt giá, chỉ gửi lý do từ chối', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: order({ status: 'PENDING_APPROVAL', rentalFeeDue: 0, priceSnapshot: null, deposit: null, allowedActions: ['approve', 'reject'] }), headers: { ETag: '"v1"' } };
+      if (path === '/customers/KH-1/rental-history') return { body: {
+        customer: { fullName: 'Lê Thảo' }, items: [], summary: { totalOrders: 0, completedOrders: 0, lateReturns: 0, cancelledOrders: 0, incidents: 0 },
+        riskAssessment: { score: 0.5, threshold: 0.3 },
+      } };
+      if (path.endsWith('/reject')) return { body: order({ status: 'REJECTED' }) };
+      if (path === '/rental-orders') return { body: { items: [], meta: { total: 0 } } };
+      return undefined;
+    });
+    renderApp('/don/DT-1');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Lê Thảo')).toBeInTheDocument();
+    expect(screen.getByText('Chưa chốt giá')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Từ chối' }));
+    await user.type(await screen.findByLabelText(/Lý do từ chối/), 'Không đủ điều kiện');
+    await user.click(screen.getByRole('button', { name: 'Từ chối đơn' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/reject'))?.body).toEqual({ reason: 'Không đủ điều kiện' }));
+  });
+
+  it('xác nhận thu hồi theo phiên bản xe của đơn đang thuê', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: order({ status: 'OVERDUE', rentalFeeDue: 0 }) };
+      if (path === '/vehicles/V-1') return { body: { status: 'OUT_OF_SERVICE', plate: '51A-123.45' }, headers: { ETag: '"v8"' } };
+      if (path.endsWith('/recover')) return { body: {} };
+      return undefined;
+    });
+    renderApp('/don/DT-1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thu hồi xe' }));
+    await user.click(await screen.findByRole('button', { name: 'Đã thu hồi' }));
+    expect(await screen.findByText(/Nhân viên có thể nhận lại xe/)).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/recover'))?.headers.get('If-Match')).toBe('"v8"');
+  });
   it('liệt kê đơn, lọc theo trạng thái gửi lên API, tìm theo biển số, mở chi tiết', async () => {
     const calls = stubApi(({ path, url }) => {
       if (path === '/rental-orders') {
@@ -77,6 +112,19 @@ describe('QT-14 Đổi xe hoặc hủy đơn', () => {
     expect(c?.headers.get('If-Match')).toBe('"o1"');
   });
 
+  it('hiện lý do khi hợp đồng đã ký chưa cho phép đổi mẫu', async () => {
+    stubApi(h((r) => r.path.endsWith('/vehicle-swap') ? {
+      status: 422, body: { status: 422, code: 'GUARD_FAILED', errors: [{ code: 'SUBSTITUTION_NOT_IN_CONTRACT', target: 'vehicleModelId' }] },
+    } : undefined));
+    renderApp('/don/DT-1/doi-xe');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Đổi sang mẫu cùng loại' }));
+    await user.click(screen.getByLabelText(/Honda City/));
+    await user.type(screen.getByLabelText(/^Lý do/), 'Xe đã phân không đủ điều kiện');
+    await user.click(screen.getByRole('button', { name: 'Đổi xe' }));
+    expect(await screen.findByText('Hợp đồng đã ký chưa có điều khoản thay xe khác mẫu')).toBeInTheDocument();
+  });
+
   it('mẫu cùng loại hiện chênh giá; hết xe thì báo và gợi ý', async () => {
     stubApi(h((r) => (r.path.endsWith('/vehicle-swap') ? { status: 409, body: { status: 409, code: 'NO_VEHICLE_AVAILABLE' } } : undefined)));
     renderApp('/don/DT-1/doi-xe');
@@ -99,7 +147,7 @@ describe('QT-14 Đổi xe hoặc hủy đơn', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
     expect(await screen.findByText(/hoàn toàn bộ cọc/)).toBeInTheDocument();
-    expect(calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({ reason: 'Xe hỏng không có xe thay' });
+    expect(calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({ cause: 'FACILITY', reason: 'Xe hỏng không có xe thay' });
   });
 });
 

@@ -1,21 +1,55 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
-import { Button, SkeletonList, StatusBadge } from '@vehicleops/ui';
+import { Banner, Button, ConfirmDialog, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
-import { useBranches } from '../lib';
+import { useBranches, useOnlineNow } from '../lib';
 import type { OrderRow, TimelineItem, ListResponse } from '../types';
+import { OrderApprovalPane } from './OrderApprovalPane';
 import { RefundSection } from './RefundSection';
+
+function VehicleRecovery({ vehicleId }: { vehicleId: string }) {
+  const online = useOnlineNow();
+  const client = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const vehicle = useQuery({
+    queryKey: ['vehicles', vehicleId, 'recovery'],
+    queryFn: () => internalApi.get<{ status: string; plate: string }>('/vehicles/' + vehicleId),
+  });
+  const recover = useMutation({
+    mutationFn: (ifMatch: string) => internalApi.post('/vehicles/' + vehicleId + '/recover', { ifMatch }),
+    onSettled: () => setConfirm(false),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['vehicles', vehicleId] }),
+  });
+  if (vehicle.isError) return <ErrorBanner error={vehicle.error} onRetry={() => void vehicle.refetch()} />;
+  if (!vehicle.data || vehicle.data.data.status !== 'OUT_OF_SERVICE') return null;
+  if (recover.isSuccess) return <Banner tone="good">Đã xác nhận thu hồi. Nhân viên có thể nhận lại xe tại quầy.</Banner>;
+  const { data, etag } = vehicle.data;
+  return (
+    <>
+      <ErrorBanner error={recover.error} onReload={() => void vehicle.refetch()} />
+      <Button kind="secondary" disabled={!online || !etag} onClick={() => setConfirm(true)}>Xác nhận thu hồi xe</Button>
+      {confirm ? (
+        <ConfirmDialog title="Đã thu hồi xe?" confirmLabel="Đã thu hồi" pending={recover.isPending}
+          onConfirm={() => { if (etag && online) recover.mutate(etag); }} onCancel={() => setConfirm(false)}>
+          Chỉ xác nhận khi cơ sở đã nhận được xe {data.plate}. Thời điểm xác nhận được dùng để tính phí trễ.
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}
 
 /** QT-15 Chi tiết đơn thuê: chỉ đọc, kèm tiền và dòng thời gian. Đổi xe, hủy mở ở QT-14. */
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const branches = useBranches();
-  const order = useQuery({ queryKey: ['rental-orders', id], queryFn: async () => (await internalApi.get<OrderRow>(`/rental-orders/${id}`)).data });
+  const order = useQuery({ queryKey: ['rental-orders', id, 'detail'], queryFn: async () => (await internalApi.get<OrderRow>(`/rental-orders/${id}`)).data });
   const timeline = useQuery({
     queryKey: ['rental-orders', id, 'timeline'],
+    enabled: !!order.data && order.data.rentalFeeDue === undefined,
     queryFn: async () => {
       const data = (await internalApi.get<ListResponse<TimelineItem> | TimelineItem[]>(`/rental-orders/${id}/timeline`)).data;
       return Array.isArray(data) ? data : data.items;
@@ -37,6 +71,7 @@ export function OrderDetailPage() {
           {o.status === 'CONFIRMED' ? <Button kind="secondary" onClick={() => navigate(`/don/${id}/doi-xe`)}>Đổi xe / Hủy</Button> : null}
         </div>
       </div>
+      {o.status === 'PENDING_APPROVAL' && o.allowedActions?.includes('approve') ? <OrderApprovalPane key={id} orderId={id} nextTo="/don" /> : <>
       <section className="card stack" aria-label="Thông tin đơn">
         <dl className="kv">
           <dt>Khách</dt><dd>{o.customerName ?? o.customerId}</dd>
@@ -52,9 +87,12 @@ export function OrderDetailPage() {
       <section className="card stack" aria-label="Tiền và cọc">
         <h2 className="text-h2" style={{ margin: 0 }}>Tiền và cọc</h2>
         <dl className="kv">
+          {o.priceSnapshot ? <>
           <dt>Giá thuê mỗi ngày</dt><dd>{formatMoney(o.priceSnapshot.dailyRate)}</dd>
           <dt>Tiền thuê ({formatRentalDuration(o.priceSnapshot.days, o.priceSnapshot.extraHours)})</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd>
           <dt>Tiền cọc</dt><dd>{formatMoney(o.priceSnapshot.depositAmount)}</dd>
+          </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
+          {o.pendingRentalRefund ? <><dt>Chờ hoàn tiền thuê tại quầy</dt><dd>{formatMoney(o.pendingRentalRefund)}</dd></> : null}
           {o.lateFee ? <><dt>Phí trả xe trễ</dt><dd>{formatMoney(o.lateFee)}</dd></> : null}
           {o.deposit && dep ? (
             <>
@@ -67,8 +105,9 @@ export function OrderDetailPage() {
           ) : null}
         </dl>
       </section>
+      {o.vehicleId && o.rentalFeeDue !== undefined && ['IN_PROGRESS', 'OVERDUE'].includes(o.status) ? <VehicleRecovery key={o.vehicleId} vehicleId={o.vehicleId} /> : null}
       <RefundSection orderId={id} />
-      <section className="card stack" aria-label="Dòng thời gian">
+      {o.rentalFeeDue === undefined ? <section className="card stack" aria-label="Dòng thời gian">
         <h2 className="text-h2" style={{ margin: 0 }}>Dòng thời gian</h2>
         {timeline.isPending ? <SkeletonList rows={3} /> : timeline.isError ? <ErrorBanner error={timeline.error} onRetry={() => void timeline.refetch()} /> : (
           <ol className="timeline">
@@ -80,7 +119,8 @@ export function OrderDetailPage() {
             ))}
           </ol>
         )}
-      </section>
+      </section> : null}
+      </>}
     </div>
   );
 }

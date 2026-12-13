@@ -96,11 +96,11 @@ describe('lập biên bản bàn giao', () => {
     expect(disputed.body).toMatchObject({ status: 'IN_PROGRESS', escalated: false, objection: { reason: 'Vết trầy đã có từ trước' }, allowedActions: ['submit', 'void', 'escalate'] });
     expect((await api(kh).get(`/files/${photos[0]}`)).status).toBe(403);
     const escalated = await api(nvvh).post(`/inspections/${id}/escalate`, disputed.body.version);
-    expect(escalated.body).toMatchObject({ status: 'IN_PROGRESS', escalated: true });
-    const again = await api(nvvh).post(`/inspections/${id}/submit`, escalated.body.version);
-    expect(again.body).toMatchObject({ status: 'RECORDED', objection: { reason: 'Vết trầy đã có từ trước' } });
-    expect((await api(nvvh).post(`/inspections/${id}/void`, escalated.body.version, { reason: 'Lập nhầm' })).status).toBe(412);
-    const voided = await api(nvvh).post(`/inspections/${id}/void`, again.body.version, { reason: 'Lập nhầm' });
+    // Báo quản lý chốt lại nội dung (K02) để K07 đi từ RECORDED; khách không phản đối lại được khi đang chờ ROM.
+    expect(escalated.body).toMatchObject({ status: 'RECORDED', escalated: true, objection: { reason: 'Vết trầy đã có từ trước' }, allowedActions: ['confirm', 'void'] });
+    expect((await api(nvvh).post(`/inspections/${id}/dispute`, escalated.body.version, { reason: 'Lại không đồng ý' })).status).toBe(409);
+    expect((await api(nvvh).post(`/inspections/${id}/void`, disputed.body.version, { reason: 'Lập nhầm' })).status).toBe(412);
+    const voided = await api(nvvh).post(`/inspections/${id}/void`, escalated.body.version, { reason: 'Lập nhầm' });
     expect(voided.body).toMatchObject({ status: 'VOIDED', voidReason: 'Lập nhầm', allowedActions: [] });
     expect((await api(nvvh).put(`/inspections/${randomUUID()}`, { rentalOrderId: orderId, type: 'PICKUP' })).status).toBe(201);
   });

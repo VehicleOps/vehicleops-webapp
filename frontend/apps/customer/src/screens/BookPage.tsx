@@ -2,10 +2,10 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
-import { describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration } from '@vehicleops/domain';
+import { rentalModel, type RentalModelResponse, describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, SkeletonList } from '@vehicleops/ui';
 import { api } from '../api/client';
-import type { Quote, VehicleModel } from '../api/types';
+import type { Quote } from '../api/types';
 import { toApiIso, validateTimes, writeBooking } from '../booking';
 import { isConnectionProblem } from '../lib';
 import { useBranches } from '../queries';
@@ -29,7 +29,8 @@ export function BookPage() {
   const model = useQuery({
     queryKey: ['vehicle-models', modelId],
     enabled: inputsOk,
-    queryFn: async () => (await api.get<VehicleModel>(`/vehicle-models/${modelId}`, { anonymous: true })).data,
+    queryFn: async () => (await api.get<RentalModelResponse>(`/vehicle-models/${modelId}`, { anonymous: true })).data,
+    select: rentalModel,
   });
 
   const fetchQuote = async () =>

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { StoredFile } from '@prisma/client';
+import { Prisma, type StoredFile } from '@prisma/client';
 import { type AccessScope, canAccessBranch } from '../../platform/access/scope';
 import { AuditService } from '../../platform/audit';
 import { Clock } from '../../platform/clock';
@@ -10,6 +10,7 @@ import { problems } from '../../platform/problem';
 import { DOWNLOAD_URL_SECONDS, Storage, UPLOAD_URL_SECONDS } from '../../platform/storage';
 import { vnDateOf } from '../../platform/vn-date';
 import type { CreateUploadDto, FileView, UploadTicket } from './files.dto';
+import { specOf } from '../policy/parameters.registry';
 import { bucketOf, matchesContentType, UPLOADERS } from './files.rules';
 
 const STALE_UPLOAD_MS = 24 * 3600_000;
@@ -25,16 +26,19 @@ export interface PreparedFile {
 @Injectable()
 export class FilesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Files');
+  private retentionTimer: NodeJS.Timeout | undefined;
   private sweeper: NodeJS.Timeout | undefined;
 
   constructor(@Inject(CONFIG) private readonly config: AppConfig, private readonly db: Database, private readonly clock: Clock, private readonly storage: Storage, private readonly audit: AuditService) {}
 
   onModuleInit(): void {
     if (!this.config.runWorker) return;
+    this.retentionTimer = setInterval(() => void this.removeExpiredDocuments().catch(() => this.logger.error('Không quét được hạn ảnh giấy tờ')), 24 * SWEEP_MS);
     this.sweeper = setInterval(() => void this.removeStale().catch((e: Error) => this.logger.error(`Dọn tệp tải dở: ${e.message}`)), SWEEP_MS);
   }
 
   onModuleDestroy(): void {
+    clearInterval(this.retentionTimer);
     clearInterval(this.sweeper);
   }
 
@@ -59,6 +63,13 @@ export class FilesService implements OnModuleInit, OnModuleDestroy {
   // Người tải xem được tệp của mình; hợp đồng, ảnh biên bản theo quyền xem bản ghi. Phase thêm tệp nghiệp vụ bổ sung quyền của mình.
   private async canRead(scope: AccessScope, file: StoredFile): Promise<boolean> {
     if (file.purpose === 'IDENTITY_DOCUMENT') return this.canReadIdentityDocument(scope, file);
+    if (file.purpose === 'INCIDENT_PHOTO') {
+      const link = await this.db.client.incidentEvidence.findFirst({
+        where: { object_key: file.object_key }, select: { incident: { select: { branch_id: true } } },
+      });
+      if (!link || scope.audience === 'customer') return file.uploaded_by_account_id === scope.accountId;
+      return (scope.activeRole === 'NVVH' || scope.activeRole === 'ROM') && canAccessBranch(scope, link.incident.branch_id);
+    }
     if (file.uploaded_by_account_id === scope.accountId) return true;
     if (file.purpose === 'INSPECTION_PHOTO' || file.purpose === 'SIGNATURE') return this.canReadInspectionPhoto(scope, file.object_key);
     if (file.purpose !== 'CONTRACT') return false;
@@ -103,13 +114,39 @@ export class FilesService implements OnModuleInit, OnModuleDestroy {
     if (file) await this.verifyUploaded([file.object_key]);
   }
 
+  private async checksum(file: StoredFile): Promise<string> {
+    const body = await this.read(file.purpose, file.object_key).catch(() => null);
+    if (!body) throw problems.guardFailed('Có ảnh chưa tải lên xong', [{ code: 'FILE_NOT_UPLOADED', target: file.id }]);
+    if (!matchesContentType(body, file.content_type)) throw problems.guardFailed('Có tệp không đúng định dạng', [{ code: 'FILE_TYPE_MISMATCH', target: file.id }]);
+    return createHash('sha256').update(body).digest('hex');
+  }
+
+  // Guard đọc kho trước giao dịch. Chỉ ghi checksum khi I01 thực sự gắn ảnh.
+  async prepareIncidentPhotos(accountId: string, ids: string[]): Promise<Map<string, string>> {
+    const files = await this.db.client.storedFile.findMany({
+      where: { id: { in: ids }, purpose: 'INCIDENT_PHOTO', uploaded_by_account_id: accountId, deleted_at: null, content_type: { startsWith: 'image/' } },
+      orderBy: { id: 'asc' },
+    });
+    if (files.length !== ids.length) throw problems.validation([{ field: 'photoFileIds', code: 'UNKNOWN_FILE' }]);
+    const checksums = new Map<string, string>();
+    for (const file of files) checksums.set(file.object_key, file.checksum ?? await this.checksum(file));
+    return checksums;
+  }
+
+  async attachIncidentPhotos(tx: Tx, accountId: string, photos: Map<string, string>): Promise<void> {
+    for (const [object_key, checksum] of photos) {
+      const result = await tx.storedFile.updateMany({
+        where: { object_key, purpose: 'INCIDENT_PHOTO', uploaded_by_account_id: accountId, deleted_at: null, status: 'PENDING_UPLOAD' },
+        data: { status: 'ATTACHED', checksum },
+      });
+      if (!result.count) throw problems.validation([{ field: 'photoFileIds', code: 'UNKNOWN_FILE' }]);
+    }
+  }
+
   // Đọc tệp đã tải, đối chiếu chữ ký tệp rồi lưu checksum. Gọi ngoài giao dịch.
   async verifyUploaded(objectKeys: string[]): Promise<void> {
     for (const file of await this.db.client.storedFile.findMany({ where: { object_key: { in: objectKeys } } })) {
-      const body = await this.read(file.purpose, file.object_key).catch(() => null);
-      if (!body) throw problems.guardFailed('Có ảnh chưa tải lên xong', [{ code: 'FILE_NOT_UPLOADED', target: file.id }]);
-      if (!matchesContentType(body, file.content_type)) throw problems.guardFailed('Có tệp không đúng định dạng', [{ code: 'FILE_TYPE_MISMATCH', target: file.id }]);
-      await this.db.client.storedFile.update({ where: { object_key: file.object_key }, data: { status: 'ATTACHED', checksum: createHash('sha256').update(body).digest('hex') } });
+      await this.db.client.storedFile.update({ where: { object_key: file.object_key }, data: { status: 'ATTACHED', checksum: await this.checksum(file) } });
     }
   }
 
@@ -140,12 +177,85 @@ export class FilesService implements OnModuleInit, OnModuleDestroy {
     return this.storage.get({ bucket: bucketOf(purpose), key: objectKey });
   }
 
+  async lockDocumentFiles(tx: Tx, keys: string[]): Promise<void> {
+    const files = await tx.$queryRaw<{ object_key: string }[]>`
+      SELECT object_key FROM stored_file WHERE object_key IN (${Prisma.join(keys)})
+        AND deleted_at IS NULL ORDER BY object_key FOR UPDATE`;
+    if (files.length !== new Set(keys).size) throw problems.validation([{ field: 'frontFileId', code: 'UNKNOWN_FILE' }]);
+  }
+
+  private expiredDocuments(tx: Tx, key?: string) {
+    const now = this.clock.now();
+    // Một ảnh có thể gắn với nhiều giấy tờ. NULL gồm cả đơn chưa tất toán và khiếu nại đang mở.
+    const defaultDays = specOf('DOCUMENT_RETENTION_DAYS')!.default;
+    return tx.$queryRaw<{ object_key: string }[]>`
+      SELECT f.object_key FROM stored_file f
+      JOIN identity_document d ON d.object_key = f.object_key
+      JOIN v_identity_document_retention r ON r.identity_document_id = d.id
+      WHERE f.purpose = 'IDENTITY_DOCUMENT'
+        ${key ? Prisma.sql`AND f.object_key = ${key}` : Prisma.empty}
+        AND (f.deleted_at IS NULL OR NOT EXISTS (
+          SELECT 1 FROM audit_event a WHERE a.entity_type = 'StoredFile' AND a.entity_id = f.object_key
+            AND a.action = 'DELETE_IDENTITY_DOCUMENT'
+        ))
+      GROUP BY f.object_key HAVING bool_and(
+        NOT r.on_hold AND r.retention_anchor IS NOT NULL
+        AND coalesce(r.delete_after, r.retention_anchor + make_interval(days => ${defaultDays}::int)) <= ${now}
+      )`;
+  }
+
+  async removeExpiredDocuments(): Promise<number> {
+    const due = await this.expiredDocuments(this.db.client);
+    let removed = 0;
+    for (const { object_key } of due) {
+      try {
+        // Chặn gắn lại ảnh trước khi xóa ngoài giao dịch. Thiếu lưu vết hoàn tất thì lần quét sau thử lại.
+        const ready = await this.db.run(async (tx) => {
+          await tx.$queryRaw`SELECT object_key FROM stored_file WHERE object_key = ${object_key} FOR UPDATE`;
+          if (!(await this.expiredDocuments(tx, object_key)).length) return false;
+          await tx.storedFile.updateMany({ where: { object_key, deleted_at: null }, data: { deleted_at: this.clock.now() } });
+          return true;
+        });
+        if (!ready) continue;
+        await this.storage.remove({ bucket: 'identity', key: object_key });
+        const deleted = await this.db.run(async (tx) => {
+          await tx.$queryRaw`SELECT object_key FROM stored_file WHERE object_key = ${object_key} FOR UPDATE`;
+          const entry = { action: 'DELETE_IDENTITY_DOCUMENT', entity_type: 'StoredFile', entity_id: object_key };
+          if (await tx.auditEvent.findFirst({ where: entry })) return 0;
+          await this.audit.record({ action: entry.action, entityType: entry.entity_type, entityId: object_key, actorId: null });
+          return 1;
+        });
+        removed += deleted;
+      } catch {
+        this.logger.error('Xóa ảnh giấy tờ thất bại, sẽ thử lại ở lần quét sau');
+      }
+    }
+    return removed;
+  }
+
   async removeStale(): Promise<number> {
-    const stale = await this.db.client.storedFile.findMany({ where: { status: 'PENDING_UPLOAD', deleted_at: null, inspection_photos: { none: {} }, created_at: { lt: new Date(this.clock.now().getTime() - STALE_UPLOAD_MS) } }, take: 200 });
+    const stale = await this.db.client.storedFile.findMany({ where: { status: 'PENDING_UPLOAD', deleted_at: null, inspection_photos: { none: {} }, identity_documents: { none: {} }, created_at: { lt: new Date(this.clock.now().getTime() - STALE_UPLOAD_MS) } }, take: 200 });
+    let removed = 0;
     for (const file of stale) {
+      if (file.purpose === 'INCIDENT_PHOTO') {
+        // Tranh cùng dòng với I01. Không xóa ảnh vừa được gắn sau khi quét danh sách.
+        const claimed = await this.db.client.storedFile.updateMany({
+          where: { id: file.id, status: 'PENDING_UPLOAD', deleted_at: null }, data: { deleted_at: this.clock.now() },
+        });
+        if (!claimed.count) continue;
+        try {
+          await this.storage.remove({ bucket: bucketOf(file.purpose), key: file.object_key });
+        } catch (error) {
+          await this.db.client.storedFile.update({ where: { id: file.id }, data: { deleted_at: null } });
+          throw error;
+        }
+        removed++;
+        continue;
+      }
       await this.storage.remove({ bucket: bucketOf(file.purpose), key: file.object_key });
       await this.db.client.storedFile.update({ where: { object_key: file.object_key }, data: { deleted_at: this.clock.now() } });
+      removed++;
     }
-    return stale.length;
+    return removed;
   }
 }

@@ -7,11 +7,13 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch } from '../../platform/occ';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { FilesService } from '../files/files.service';
+import { reservedForOrder } from '../fleet/vehicle-reservation';
 import { IncidentService } from '../incident/incident.service';
 import { GROUPS, type Difference, type DiffView, type Group, type InspectionView, type OpenInspectionDto, type SectionDto, type SectionView } from './inspection.dto';
 
 // Ý kiến của khách lưu ở nhóm "xác nhận của khách" (BR-S08 nhóm 6, ERD-14), không phải một trong sáu nhóm ghi nhận.
-const CUSTOMER_ITEM = 'XAC_NHAN_KHACH';
+const VEHICLE_ITEM = 'PHUONG_TIEN_BAN_GIAO';
+export const CUSTOMER_ITEM = 'XAC_NHAN_KHACH';
 const MIN_PHOTOS: Partial<Record<Group, number>> = { ODO: 1, NGOAI_THAT: 4 };
 const VOIDABLE = ['IN_PROGRESS', 'RECORDED'];
 
@@ -44,6 +46,8 @@ export class InspectionService {
     if (scope.activeRole === 'ROM') return this.awaitsManager(row) ? ['confirm-with-objection', 'request-revision'] : [];
     if (scope.activeRole !== 'NVVH') return [];
     const actions: string[] = [];
+    // Đang chờ ROM: khách vẫn có thể đổi ý xác nhận, nhưng không phản đối lại để khỏi rút biên bản khỏi Hộp thư.
+    if (this.escalated(row)) return row.status === 'RECORDED' ? ['confirm', 'void'] : VOIDABLE.includes(row.status) ? ['void'] : [];
     if (row.status === 'IN_PROGRESS') actions.push('submit');
     if (row.status === 'RECORDED') actions.push('confirm', 'dispute');
     if (VOIDABLE.includes(row.status)) {
@@ -55,7 +59,11 @@ export class InspectionService {
 
   // Biên bản nhận lại khách không đồng ý và nhân viên đã báo quản lý (BR-S34).
   private awaitsManager(row: Row): boolean {
-    return row.inspection_type === 'RETURN' && VOIDABLE.includes(row.status) && row.items.some((i) => i.item_code === CUSTOMER_ITEM && i.result === 'ESCALATED');
+    return row.inspection_type === 'RETURN' && row.status === 'RECORDED' && this.escalated(row);
+  }
+
+  private escalated(row: Row): boolean {
+    return row.items.some((i) => i.item_code === CUSTOMER_ITEM && i.result === 'ESCALATED');
   }
 
   private view(scope: AccessScope, row: Row): InspectionView {
@@ -63,6 +71,7 @@ export class InspectionService {
     const customer = row.items.find((i) => i.item_code === CUSTOMER_ITEM);
     return {
       id: row.id, rentalOrderId: row.rental_order_id, type: row.inspection_type, status: row.status, version: row.version,
+      handoverVehicle: scope.audience === 'customer' && !row.confirmed_at ? null : row.items.find((i) => i.item_code === VEHICLE_ITEM)?.note ?? null,
       groups: Object.keys(sections), sections,
       objection: customer?.note ? { reason: customer.note } : null, escalated: customer?.result === 'ESCALATED',
       voidReason: row.void_reason, customerSignatureFileId: row.photos.find((p) => p.item_code === CUSTOMER_ITEM)?.file.id ?? null, allowedActions: this.allowedActions(scope, row),
@@ -122,12 +131,14 @@ export class InspectionService {
         }
         return { created: false, view: this.view(scope, existing) };
       }
-      const order = await tx.rentalOrder.findUnique({ where: { id: dto.rentalOrderId }, include: { vehicle: { select: { status: true, odometer: true } } } });
+      const order = await tx.rentalOrder.findUnique({ where: { id: dto.rentalOrderId }, include: { vehicle: { select: { status: true, odometer: true, plate_number: true, model: { select: { brand: true, model_name: true } } } } } });
       if (!order) throw problems.validation([{ field: 'rentalOrderId', code: 'UNKNOWN' }]);
       const pickup = dto.type === 'PICKUP';
       const branchId = pickup ? order.pickup_branch_id : order.return_branch_id;
       if (!canAccessBranch(scope, branchId)) throw problems.forbidden('Đơn thuộc chi nhánh khác');
-      const ready = pickup ? order.status === 'CONFIRMED' && order.vehicle?.status === 'RESERVED' : order.status === 'RETURNED';
+      const ready = pickup
+        ? order.status === 'CONFIRMED' && order.vehicle?.status === 'RESERVED' && await reservedForOrder(tx, order.vehicle_id!, order.id)
+        : order.status === 'RETURNED';
       if (!ready) throw problems.conflict('INVALID_TRANSITION', 'Đơn hoặc xe chưa ở trạng thái lập biên bản được');
       if (await tx.inspection.count({ where: { rental_order_id: order.id, inspection_type: dto.type, status: { not: 'VOIDED' } } })) {
         throw problems.conflict('INSPECTION_ALREADY_EXISTS', 'Đơn đã có biên bản loại này');
@@ -137,6 +148,8 @@ export class InspectionService {
       await tx.inspection.create({
         data: {
           id, rental_order_id: order.id, vehicle_id: order.vehicle_id!, branch_id: branchId, performed_by_staff_id: scope.accountId,
+          ...(pickup && { items: { create: { item_code: VEHICLE_ITEM, result: 'RECORDED',
+            note: `${order.vehicle!.model.brand} ${order.vehicle!.model.model_name} · ${order.vehicle!.plate_number}` } } }),
           inspection_type: dto.type, odometer: Math.max(order.vehicle!.odometer, floor), energy_level: 0, status: 'IN_PROGRESS', started_at: this.clock.now(),
         },
       });
@@ -208,6 +221,7 @@ export class InspectionService {
     return this.db.run(async (tx) => {
       const row = await this.lockForWrite(scope, id, ifMatch, true);
       this.assertStatus(row, 'dispute', ['RECORDED']);
+      if (this.escalated(row)) throw problems.conflict('INVALID_TRANSITION', 'Biên bản đang chờ quản lý quyết định');
       const key = { inspection_id: id, item_code: CUSTOMER_ITEM };
       const data = { result: 'OBJECTED', note: reason.trim() };
       await tx.inspectionItem.upsert({ where: { inspection_id_item_code: key }, create: { ...key, ...data }, update: data });
@@ -215,13 +229,14 @@ export class InspectionService {
     });
   }
 
-  // Không đổi trạng thái; đưa biên bản bị phản đối vào Hộp thư của ROM.
+  // Báo quản lý thay cho ghi bổ sung: chốt lại nội dung (K02) để K07 đi đúng từ RECORDED như bảng FSM, rồi vào Hộp thư của ROM.
   async escalate(scope: AccessScope, id: string, ifMatch: string | undefined): Promise<InspectionView> {
     return this.db.run(async (tx) => {
       const row = await this.lockForWrite(scope, id, ifMatch, true);
       if (!this.allowedActions(scope, row).includes('escalate')) throw problems.conflict('INVALID_TRANSITION', 'Chỉ báo quản lý khi khách đã phản đối biên bản');
+      this.assertComplete(row);
       await tx.inspectionItem.update({ where: { inspection_id_item_code: { inspection_id: id, item_code: CUSTOMER_ITEM } }, data: { result: 'ESCALATED' } });
-      return this.transition(tx, scope, row, {}, 'ESCALATE', 'K03');
+      return this.transition(tx, scope, row, { status: 'RECORDED', recorded_at: this.clock.now() }, 'ESCALATE', 'K02');
     });
   }
 
@@ -253,7 +268,7 @@ export class InspectionService {
     this.assertComplete(row);
     if (row.photos.some((p) => !p.file.checksum)) throw problems.guardFailed('Có ảnh chưa được kiểm', [{ code: 'FILE_NOT_UPLOADED', target: 'inspection' }]);
     await tx.inspectionItem.update({ where: { inspection_id_item_code: { inspection_id: id, item_code: CUSTOMER_ITEM } }, data: { result: 'CONFIRMED_OBJECTION' } });
-    await this.transition(tx, scope, row, { status: 'CONFIRMED', confirmed_at: this.clock.now(), recorded_at: row.recorded_at ?? this.clock.now() }, 'CONFIRM_WITH_OBJECTION', 'K07', { note });
+    await this.transition(tx, scope, row, { status: 'CONFIRMED', confirmed_at: this.clock.now() }, 'CONFIRM_WITH_OBJECTION', 'K07', { note });
     return this.compare(tx, scope, id);
   }
 
@@ -288,7 +303,7 @@ export class InspectionService {
     const incidentIds: string[] = [];
     for (const d of differences.filter((x) => x.after === 'DAMAGED')) {
       const description = `Hư hỏng phát hiện khi nhận lại: ${d.group}.${d.code}${d.note ? `, ${d.note}` : ''}`;
-      const incidentId = await this.incidents.recordDamage(tx, { rentalOrderId: back.rental_order_id, vehicleId: back.vehicle_id, description });
+      const incidentId = await this.incidents.record(tx, { type: 'DAMAGE', staffId: null, rentalOrderId: back.rental_order_id, vehicleId: back.vehicle_id, description });
       const photos = await tx.inspectionPhoto.findMany({ where: { inspection_id: id, item_code: d.group }, select: { id: true } });
       await tx.inspectionDiscrepancy.create({
         data: { baseline_inspection_id: pickup.id, detected_inspection_id: id, incident_id: incidentId, description, evidences: { create: photos.map((p) => ({ photo_id: p.id })) } },

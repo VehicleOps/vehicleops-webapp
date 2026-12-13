@@ -8,6 +8,7 @@ export const QUEUES = {
   email: 'email.send',
   passwordReset: 'identity.password-reset',
   reservation: 'rental.reservation',
+  proposal: 'rp01.propose',
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 

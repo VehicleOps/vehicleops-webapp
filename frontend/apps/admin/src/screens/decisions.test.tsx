@@ -65,6 +65,92 @@ describe('QT-22 Công nợ quá hạn', () => {
   const dep = (over: Record<string, unknown> = {}) => ({ id: 'DEP-1', rentalOrderId: 'DT-1', status: 'DEBT', amount: 5000000, deductedAmount: 5000000, holdbackAmount: 0, holdbackUntil: null, debtAmount: 300000, debtSince: '2026-11-01T08:00:00+07:00', overdueDate: true, overdueDebt: true, version: 1, deductions: [{ id: 'X1', reason: 'Sửa cản', amount: 700000, status: 'APPLIED' }], ...over });
   const h = (d: unknown, extra?: Handler) => withInbox('OVERDUE_DEBT', 'DEP-1', 'Deposit', (r) => (r.path === '/deposits/DEP-1' ? { body: d, headers: { ETag: '"d1"' } } : extra?.(r)));
 
+  it('từ Đơn thuê mở cọc theo chi nhánh, lọc quá hạn và cập nhật sau khi xóa nợ', async () => {
+    const row = dep({ holdbackUntil: '2026-12-01T10:00:00+07:00' });
+    let done = false;
+    const calls = stubApi((r) => {
+      if (r.path === '/rental-orders') return { body: { items: [], meta: { total: 0 } } };
+      if (r.path === '/deposits') return { body: { items: done ? [] : [row], meta: { total: done ? 0 : 1 } } };
+      if (r.path === '/deposits/DEP-1') return { body: row, headers: { ETag: '"v1"' } };
+      if (r.path === '/deposits/DEP-1/write-off') {
+        done = true;
+        return { body: dep({ status: 'WRITTEN_OFF', overdueDebt: false, version: 2, debtAmount: 0,
+          writtenOff: { byName: 'Phạm Long', at: '2026-12-10T11:00:00+07:00', reason: 'Không thể thu hồi' } }), headers: { ETag: '"v2"' } };
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderApp('/don?branch=CN-Q1');
+    await user.click(await screen.findByRole('button', { name: 'Tiền cọc và công nợ' }));
+    await user.selectOptions(await screen.findByLabelText('Trạng thái cọc'), 'overdue');
+    await user.click(await screen.findByRole('button', { name: 'Xem chi tiết' }));
+    const list = calls.filter((c) => c.path === '/deposits').at(-1);
+    expect(list?.url.searchParams.get('branchId')).toBe('CN-Q1');
+    expect(list?.url.searchParams.get('overdue')).toBe('true');
+    expect(list?.url.searchParams.has('status')).toBe(false);
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận xóa nợ' }));
+    expect(screen.queryByLabelText('Ghi chú lần nhắc')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Lý do xóa nợ/), '  Không thể thu hồi  ');
+    await user.click(screen.getByRole('button', { name: 'Xóa nợ' }));
+    const info = within(await screen.findByRole('region', { name: 'Thông tin xóa nợ' }));
+    expect(info.getByText('Phạm Long')).toBeInTheDocument();
+    expect(info.getByText('Không thể thu hồi')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xác nhận xóa nợ' })).not.toBeInTheDocument();
+    const command = calls.find((c) => c.path.endsWith('/write-off'));
+    expect(command?.headers.get('If-Match')).toBe('"v1"');
+    expect(command?.body).toEqual({ reason: 'Không thể thu hồi' });
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(await screen.findByText('Không có khoản cọc phù hợp')).toBeInTheDocument();
+    expect(screen.getByLabelText('Trạng thái cọc')).toHaveValue('overdue');
+  });
+
+  it.each([
+    { overdueDebt: false, etag: '"v1"' },
+    { overdueDebt: true, etag: '' },
+  ])('không cho xóa khi chưa quá hạn hoặc thiếu phiên bản %o', async ({ overdueDebt, etag }) => {
+    stubApi(withInbox('OVERDUE_DEBT', 'DEP-1', 'Deposit', (r) =>
+      r.path === '/deposits/DEP-1' ? { body: dep({ overdueDebt }), headers: { ETag: etag } } : undefined));
+    renderApp('/hop-thu/OVERDUE_DEBT~DEP-1');
+    expect(await screen.findByRole('button', { name: 'Xác nhận xóa nợ' })).toBeDisabled();
+  });
+
+  it('phiên bản cũ phải tải lại, không tự gửi lại lệnh khi khoản nợ đã được thanh toán', async () => {
+    let stale = false;
+    const calls = stubApi(withInbox('OVERDUE_DEBT', 'DEP-1', 'Deposit', (r) => {
+      if (r.path === '/deposits/DEP-1') return stale
+        ? { body: dep({ status: 'CLEARED', debtAmount: 0, overdueDebt: false }), headers: { ETag: '"v2"' } }
+        : { body: dep(), headers: { ETag: '"v1"' } };
+      if (r.path.endsWith('/write-off')) {
+        stale = true;
+        return { status: 412, body: { status: 412, code: 'VERSION_CONFLICT' } };
+      }
+      return undefined;
+    }));
+    renderApp('/hop-thu/OVERDUE_DEBT~DEP-1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận xóa nợ' }));
+    await user.type(screen.getByLabelText(/Lý do xóa nợ/), 'Không thể thu hồi');
+    await user.click(screen.getByRole('button', { name: 'Xóa nợ' }));
+    await user.click(await screen.findByRole('button', { name: 'Tải lại' }));
+    expect(await screen.findByText('Đã thanh toán đủ')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xác nhận xóa nợ' })).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.path.endsWith('/write-off'))).toHaveLength(1);
+  });
+
+  it('máy chủ chặn xóa nợ khi đơn còn sự cố mở', async () => {
+    stubApi(h(dep(), (r) => r.path.endsWith('/write-off') ? { status: 422, body: {
+      status: 422, code: 'GUARD_FAILED', errors: [{ code: 'PENDING_INCIDENTS', target: 'rentalOrder' }],
+    } } : undefined));
+    renderApp('/hop-thu/OVERDUE_DEBT~DEP-1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận xóa nợ' }));
+    await user.type(screen.getByLabelText(/Lý do xóa nợ/), 'Không thể thu hồi');
+    await user.click(screen.getByRole('button', { name: 'Xóa nợ' }));
+    expect(await screen.findByText(/Đơn còn sự cố chưa xử lý xong/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xóa nợ' })).toBeDisabled();
+  });
+
   it('xóa nợ bắt buộc lý do, gửi If-Match và báo kết quả', async () => {
     const calls = stubApi(h(dep(), (r) => (r.path === '/deposits/DEP-1/write-off' ? { body: dep({ status: 'WRITTEN_OFF' }) } : undefined)));
     renderApp('/hop-thu/OVERDUE_DEBT~DEP-1');
@@ -141,14 +227,34 @@ describe('QT-08a Cờ đến hạn bảo dưỡng', () => {
   });
 
   it('hẹn ngày gửi ngày hẹn và lý do', async () => {
-    const calls = stubApi((r) => flagged(r) ?? h((x) => (x.path === '/vehicles/V-1/maintenance-deferral' ? { body: {} } : undefined))(r));
+    const calls = stubApi((r) => flagged(r) ?? h()(r));
     renderApp('/hop-thu/MAINTENANCE_FLAG~V-1');
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByLabelText('Quyết định'), 'LATER');
+    const scheduledStartAt = (screen.getByLabelText(/^Ngày bảo dưỡng/) as HTMLInputElement).value;
     await user.type(screen.getByLabelText(/^Lý do/), 'Xe còn đơn thuê tuần này');
     await user.click(screen.getByRole('button', { name: 'Lưu quyết định' }));
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/maintenance-deferral'))?.headers.get('If-Match')).toBe('"v1"'));
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/maintenance-deferral'))?.body).toMatchObject({ reason: 'Xe còn đơn thuê tuần này', deferUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }));
+    expect(await screen.findByText(/Đã hẹn bảo dưỡng ngày/)).toBeInTheDocument();
+    const command = calls.find((c) => c.method === 'POST' && c.path === '/maintenance-orders');
+    expect(command?.headers.has('If-Match')).toBe(false);
+    expect(command?.body).toEqual({ vehicleId: 'V-1', reason: 'Xe còn đơn thuê tuần này', scheduledStartAt });
+  });
+
+  it('hiện trùng lịch ở ngày hẹn, đổi ngày thì xóa lỗi', async () => {
+    stubApi((r) => r.method === 'POST' && r.path === '/maintenance-orders'
+      ? { status: 409, body: { status: 409, code: 'SCHEDULE_CONFLICT', errors: [{ field: 'scheduledStartAt', code: 'SCHEDULE_CONFLICT' }] } }
+      : flagged(r) ?? h()(r));
+    renderApp('/hop-thu/MAINTENANCE_FLAG~V-1');
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Quyết định'), 'LATER');
+    await user.type(screen.getByLabelText(/^Lý do/), 'Thay nhớt định kỳ');
+    await user.click(screen.getByRole('button', { name: 'Lưu quyết định' }));
+    expect(await screen.findByText(/Xe có lịch khác/)).toBeInTheDocument();
+    const date = screen.getByLabelText(/^Ngày bảo dưỡng/);
+    expect(date).toHaveAttribute('aria-invalid', 'true');
+    await user.clear(date);
+    expect(screen.queryByText(/Xe có lịch khác/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu quyết định' })).toBeDisabled();
   });
 });
 

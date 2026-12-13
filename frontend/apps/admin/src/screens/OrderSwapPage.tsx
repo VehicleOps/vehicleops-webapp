@@ -34,17 +34,24 @@ export function OrderSwapPage() {
   });
   const options = useQuery({ queryKey: ['rental-orders', id, 'swap-options'], queryFn: async () => (await internalApi.get<SwapOptions>(`/rental-orders/${id}/vehicle-swap-options`)).data });
 
+  const quote = useQuery({
+    queryKey: ['rental-orders', id, 'cancellation-quote', 'FACILITY'],
+    enabled: tab === 'CANCEL' && order.data?.order.rentalFeeDue !== undefined && !done,
+    queryFn: async () => (await internalApi.get<{ rentalRefund: number; refundAmount: number; cancellable: boolean }>(
+      '/rental-orders/' + id + '/cancellation-quote', { query: { cause: 'FACILITY' } },
+    )).data,
+  });
   const act = useMutation({
     mutationFn: () => {
       const common = { reason: reason.trim(), ...(message.trim() && { customerMessage: message.trim() }) };
       const ifMatch = order.data?.etag ? { ifMatch: order.data.etag } : {};
-      if (tab === 'CANCEL') return internalApi.post(`/rental-orders/${id}/cancel`, { ...ifMatch, body: common });
-      return internalApi.post(`/rental-orders/${id}/vehicle-swap`, { ...ifMatch, body: { ...common, ...(tab === 'SAME' ? (vehicleId && { vehicleId }) : { vehicleModelId: modelId }) } });
+      if (tab === 'CANCEL') return internalApi.post<OrderRow>(`/rental-orders/${id}/cancel`, { ...ifMatch, body: { cause: 'FACILITY', reason: reason.trim() } });
+      return internalApi.post<OrderRow>(`/rental-orders/${id}/vehicle-swap`, { ...ifMatch, body: { ...common, ...(tab === 'SAME' ? (vehicleId && { vehicleId }) : { vehicleModelId: modelId }) } });
     },
-    onSuccess: async () => {
+    onSuccess: async ({ data }) => {
       setConfirm(false);
       await queryClient.invalidateQueries({ queryKey: ['rental-orders'] });
-      setDone(tab === 'CANCEL' ? 'Đã hủy đơn, hoàn toàn bộ cọc cho khách.' : 'Đã đổi xe. Khách nhận thông báo.');
+      setDone(tab === 'CANCEL' ? 'Đã hủy đơn, hoàn toàn bộ cọc theo chính sách.' + (data.pendingRentalRefund ? ' Chờ hoàn tiền thuê tại quầy · ' + formatMoney(data.pendingRentalRefund) : '') : 'Đã đổi xe. Khách nhận thông báo.');
     },
   });
 
@@ -54,7 +61,8 @@ export function OrderSwapPage() {
   const errors = fieldErrorsOf(act.error);
   const noVehicle = act.error instanceof ApiError && act.error.status === 409 && act.error.code === 'NO_VEHICLE_AVAILABLE';
   const pickValid = tab === 'CANCEL' || (tab === 'SAME' ? true : modelId !== '');
-  const valid = reason.trim().length >= 5 && pickValid;
+  const canCancel = o.rentalFeeDue === undefined || (quote.data?.cancellable && !quote.isError && !quote.isFetching);
+  const valid = (tab !== 'CANCEL' || canCancel) && reason.trim().length >= 5 && reason.trim().length <= (tab === 'CANCEL' ? 300 : 500) && pickValid;
   const sameOpts = options.data?.sameModel ?? [];
   const otherOpts = options.data?.otherModels ?? [];
   const sig = (t: Tab, label: string) => <button type="button" className={`chip${tab === t ? ' chip--on' : ''}`} onClick={() => { setTab(t); act.reset(); }}>{label}</button>;
@@ -94,16 +102,17 @@ export function OrderSwapPage() {
               {otherOpts.length === 0 ? <p style={{ margin: 0 }}>Không có mẫu cùng loại còn xe trống.</p> : (
                 <ul className="plain-list">
                   {otherOpts.map((m) => (
-                    <li key={m.vehicleModelId}><label><input type="radio" name="mdl" checked={modelId === m.vehicleModelId} onChange={() => setModelId(m.vehicleModelId)} /> {m.name} · {formatMoney(m.dailyRate)}/ngày ({m.rateDifference === 0 ? 'không chênh giá' : `${m.rateDifference > 0 ? 'cao hơn' : 'thấp hơn'} ${formatMoney(Math.abs(m.rateDifference))}`})</label></li>
+                    <li key={m.vehicleModelId}><label><input type="radio" name="mdl" checked={modelId === m.vehicleModelId} onChange={() => setModelId(m.vehicleModelId)} /> {m.name} · {formatMoney(m.dailyRate)}/ngày ({m.rateDifference === 0 ? 'không chênh giá' : `${m.rateDifference > 0 ? 'nâng hạng miễn phí, giá niêm yết cao hơn' : 'thấp hơn'} ${formatMoney(Math.abs(m.rateDifference))}`})</label></li>
                   ))}
                 </ul>
               )}
             </section>
           ) : null}
+          {tab === 'CANCEL' ? <ErrorBanner error={quote.error} onRetry={() => void quote.refetch()} /> : null}
           {tab === 'CANCEL' ? <Banner tone="warning">Hủy đơn từ phía cơ sở: khách được hoàn toàn bộ tiền cọc. Không hoàn tác được.</Banner> : null}
           <section className="card stack" aria-label="Nội dung xử lý">
             <TextArea label="Lý do" required value={reason} onChange={(e) => setReason(e.target.value)} hint="Bắt buộc, ít nhất 5 ký tự" error={errors.reason} />
-            <TextArea label="Nội dung gửi khách" value={message} onChange={(e) => setMessage(e.target.value)} hint="Tùy chọn, sửa được trước khi gửi" />
+            {tab !== 'CANCEL' ? <TextArea label="Nội dung gửi khách" value={message} onChange={(e) => setMessage(e.target.value)} hint="Tùy chọn, sửa được trước khi gửi" /> : null}
           </section>
           {noVehicle ? <Banner tone="attention">Không còn xe trống thay thế trong khung giờ này. Hãy chọn mẫu khác hoặc hủy đơn.</Banner> : null}
           <ErrorBanner error={noVehicle || confirm || Object.keys(errors).length ? null : act.error} onReload={() => void order.refetch()} onRetry={() => act.mutate()} />
@@ -114,8 +123,12 @@ export function OrderSwapPage() {
         </>
       )}
       {confirm ? (
-        <ConfirmDialog title="Hủy đơn?" confirmLabel="Hủy đơn" kind="danger" pending={act.isPending} onConfirm={() => act.mutate()} onCancel={() => setConfirm(false)}>
+        <ConfirmDialog title="Hủy đơn?" confirmLabel="Hủy đơn" kind="danger" pending={act.isPending} onConfirm={() => { if (online && valid) act.mutate(); }} onCancel={() => setConfirm(false)}>
           Đơn {id} bị hủy và khách được hoàn toàn bộ cọc.
+          {quote.data ? <dl className="kv">
+            <dt>Hoàn cọc</dt><dd>{formatMoney(quote.data.refundAmount)}</dd>
+            <dt>Hoàn tiền thuê</dt><dd>{formatMoney(quote.data.rentalRefund)}</dd>
+          </dl> : null}
           <ErrorBanner error={act.error} onReload={() => void order.refetch()} />
         </ConfirmDialog>
       ) : null}

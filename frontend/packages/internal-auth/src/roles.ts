@@ -43,7 +43,7 @@ export function isInternalRole(value: string): value is InternalRole {
 
 export interface InternalUser {
   id: string;
-  role: string;
+  role: string | null;
   roles: string[];
   aud: string;
   displayName: string;

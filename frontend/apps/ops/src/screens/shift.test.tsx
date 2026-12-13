@@ -25,26 +25,72 @@ describe('TN-18 Lệnh bảo dưỡng', () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/start'))?.headers.get('If-Match')).toBe('"m1"'));
   });
 
-  it('đang sửa: đóng lệnh cần kết quả', async () => {
+  const ticket = { status: 201, body: { fileId: 'F-1', uploadUrl: 'http://store.test/x', method: 'PUT', headers: {} } };
+  const photo = () => new File(['x'], 'bien-ban.png', { type: 'image/png' });
+
+  it('đang sửa: đóng lệnh cần kết quả và số km', async () => {
     const calls = stubApi(base('IN_PROGRESS', (r) => (r.path.endsWith('/complete') ? { body: { maintenanceOrder: mo('COMPLETED'), vehicle: null } } : undefined)));
     renderApp('/bao-duong/BD-1');
     const user = userEvent.setup();
     const close = await screen.findByRole('button', { name: 'Đóng lệnh' });
     expect(close).toBeDisabled();
     await user.type(screen.getByLabelText(/Kết quả sửa chữa/), 'Đã thay nhớt');
+    const odo = screen.getByLabelText(/Số km sau bảo dưỡng/);
+    expect(odo).toBeRequired();
+    expect(close).toBeDisabled();
+    await user.type(odo, '15300');
     await user.click(close);
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/complete'))?.body).toEqual({ result: 'Đã thay nhớt' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/complete'))?.body).toEqual({ result: 'Đã thay nhớt', odo: 15300 }));
   });
 
-  it('gửi garage cần tên garage và ảnh biên bản', async () => {
-    stubApi(base('OPEN'));
+  it('gửi garage cần liên hệ, gửi kèm ảnh và hiện lỗi ngay trong hộp thoại', async () => {
+    const calls = stubApi(base('OPEN', (r) => {
+      if (r.path === '/uploads') return ticket;
+      if (r.path.endsWith('/send-to-garage')) return { status: 400, body: { status: 400, code: 'VALIDATION_ERROR', errors: [{ field: 'garageContact', code: 'INVALID_VALUE' }] } };
+      return undefined;
+    }));
     renderApp('/bao-duong/BD-1');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Gửi garage' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText(/Tên garage/), 'Garage Ba Tư');
-    expect(within(dialog).getByRole('button', { name: 'Gửi garage' })).toBeInTheDocument();
-    expect(within(dialog).getByText(/Ảnh biên bản giao xe/)).toBeInTheDocument();
+    const send = within(dialog).getByRole('button', { name: 'Gửi garage' });
+    const contact = within(dialog).getByLabelText(/Liên hệ garage/);
+    expect(contact).toBeRequired();
+    await user.upload(within(dialog).getByLabelText('Chọn ảnh: Ảnh biên bản giao xe'), photo());
+    await user.type(contact, '   ');
+    expect(send).toBeDisabled();
+    await user.type(contact, '0900000123  ');
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+    expect(await within(dialog).findByText('Giá trị chưa hợp lệ.')).toBeInTheDocument();
+    expect(contact).toHaveAttribute('aria-invalid', 'true');
+    const command = calls.find((c) => c.path.endsWith('/send-to-garage'));
+    expect(command?.body).toEqual({ garageName: 'Garage Ba Tư', garageContact: '0900000123', handoverPhotoFileIds: ['F-1'] });
+    expect(command?.headers.get('If-Match')).toBe('"m1"');
+  });
+
+  it('nhận xe từ garage: có ảnh và kết quả vẫn phải nhập số km', async () => {
+    const calls = stubApi(base('AT_GARAGE', (r) => {
+      if (r.path === '/uploads') return ticket;
+      if (r.path.endsWith('/complete')) return { body: mo('COMPLETED') };
+      return undefined;
+    }));
+    renderApp('/bao-duong/BD-1');
+    const user = userEvent.setup();
+    const close = await screen.findByRole('button', { name: 'Đóng lệnh' });
+    await user.type(screen.getByLabelText(/Kết quả sửa chữa/), 'Đã sửa xong');
+    await user.upload(screen.getByLabelText('Chọn ảnh: Ảnh biên bản nhận lại'), photo());
+    const odo = screen.getByLabelText(/Số km sau bảo dưỡng/);
+    expect(odo).toBeRequired();
+    expect(close).toBeDisabled();
+    await user.type(odo, '15000');
+    await waitFor(() => expect(close).toBeEnabled());
+    await user.clear(odo);
+    expect(close).toBeDisabled();
+    await user.type(odo, '15200');
+    await user.click(close);
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/complete'))?.body).toMatchObject({ odo: 15200, receiptPhotoFileIds: ['F-1'] }));
   });
 
   it('tại garage: nhận lại cần ảnh; đã đóng thì dẫn tới kiểm tra sẵn sàng', async () => {
@@ -53,11 +99,14 @@ describe('TN-18 Lệnh bảo dưỡng', () => {
     expect(await screen.findByRole('link', { name: 'Kiểm tra sẵn sàng' })).toHaveAttribute('href', '/xe/XE-01/san-sang');
   });
 
-  it('lệnh chưa phân công trả 422 thì liệt kê điều kiện', async () => {
-    stubApi(base('OPEN', (r) => (r.path.endsWith('/start') ? { status: 422, body: { status: 422, code: 'GUARD_FAILED', errors: [{ code: 'NOT_ASSIGNED', target: 'maintenanceOrder' }] } } : undefined)));
+  it.each([
+    ['NOT_ASSIGNED', 'Quản lý chưa phân công lệnh này cho bạn'],
+    ['CONSECUTIVE_DECISION_REQUIRED', 'Chờ quản lý quyết định tiếp tục sửa'],
+  ])('hiện điều kiện khi bắt đầu bị từ chối (%s)', async (code, message) => {
+    stubApi(base('OPEN', (r) => (r.path.endsWith('/start') ? { status: 422, body: { status: 422, code: 'GUARD_FAILED', errors: [{ code, target: 'maintenanceOrder' }] } } : undefined)));
     renderApp('/bao-duong/BD-1');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Bắt đầu' }));
-    expect(await screen.findByText('Quản lý chưa phân công lệnh này cho bạn')).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
   });
 });
 

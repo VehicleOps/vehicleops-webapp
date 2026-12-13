@@ -75,8 +75,8 @@ export function IncidentNewPage() {
 
   const saveOffline = useMutation({
     mutationFn: async () => {
-      const body = { type, description: description.trim(), photoFileIds: [...photos.fileIds, ...queuedPhotos.map((q) => q.ref)], ...(vehicleId && { vehicleId }), ...(orderId && { rentalOrderId: orderId }) };
-      await opsQueue.enqueue({ recordKey: `incident:${crypto.randomUUID()}`, method: 'POST', path: '/incidents', body });
+      const body = { id: crypto.randomUUID(), type, description: description.trim(), photoFileIds: [...photos.fileIds, ...queuedPhotos.map((q) => q.ref)], ...(vehicleId && { vehicleId }), ...(orderId && { rentalOrderId: orderId }) };
+      await opsQueue.enqueue({ recordKey: `incident:${body.id}`, method: 'POST', path: '/incidents', body });
     },
     onSuccess: () => setSavedOffline(true),
   });

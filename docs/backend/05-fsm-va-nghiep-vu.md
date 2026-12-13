@@ -12,7 +12,7 @@ Quy ước cột "Lỗi": `409` là `INVALID_TRANSITION` khi trạng thái ngu�
 | V02 | AVAILABLE → RESERVED | Tác vụ định thời: đến cửa sổ chuẩn bị của đơn CONFIRMED | Hệ thống | Đúng mẫu, không trùng lịch | Khóa xe cho đơn | — |
 | V03 | RESERVED → AVAILABLE | Trong R05, R06 hoặc đổi xe | Hệ thống, NVVH, ROM | — | Giải phóng | — |
 | V04 | RESERVED → IN_USE | Trong K04 của biên bản bàn giao | NVVH, khách | Biên bản bàn giao CONFIRMED; giấy tờ người thuê đạt; hợp đồng đã xác nhận; cọc HELD; tiền thuê đã thu đủ (D-42) (BR-S08, S28, L01–L04) | Bắt đầu tính thời gian thuê | 422 |
-| V05 | IN_USE → RETURNED_INSPECTING | `POST /rental-orders/{id}/return` | NVVH | — | Ghi ODO, năng lượng; one-way đổi chi nhánh quản lý (BR-S30) | 409 |
+| V05 | IN_USE, OUT_OF_SERVICE → RETURNED_INSPECTING | `POST /rental-orders/{id}/return` | NVVH | Đơn IN_PROGRESS hoặc OVERDUE. Với OUT_OF_SERVICE cần V06 của chính đơn và ROM đã xác nhận thu hồi | Ghi ODO, năng lượng và đổi chi nhánh khi trả khác nơi. Sau V06 lấy giờ thu hồi cho `actual_return_at` và phí trễ (D-47) | 409, 422 |
 | V06 | IN_USE → OUT_OF_SERVICE | `POST /vehicles/{id}/out-of-service` | NVVH, ROM | — | Liên kết hoặc tạo sự cố; đơn vẫn mở | 409 |
 | V07 | RETURNED_INSPECTING → CLEANING | `POST /vehicles/{id}/send-to-cleaning` | NVVH | Biên bản nhận lại COMPARED | Tạo việc vệ sinh | 422 `INSPECTION_NOT_COMPARED` |
 | V08 | RETURNED_INSPECTING → MAINTENANCE | `POST /vehicles/{id}/send-to-maintenance` | NVVH, ROM | Hư hỏng ảnh hưởng an toàn (nhập lý do) | M01 | 409 |
@@ -21,7 +21,7 @@ Quy ước cột "Lỗi": `409` là `INVALID_TRANSITION` khi trạng thái ngu�
 | V11 | AVAILABLE → MAINTENANCE | `POST /maintenance-orders` (định kỳ) | ROM | Không có đơn phân bổ trong khoảng bảo dưỡng | M01, hold bảo dưỡng | 409 `SCHEDULE_CONFLICT` |
 | V12 | MAINTENANCE → CLEANING | Trong M05, M06, M07 | NVVH, ROM | — | Kiểm tra lại | — |
 | V13 | AVAILABLE, RESERVED, CLEANING → OUT_OF_SERVICE | Tác vụ hằng ngày hoặc C6 không đạt | Hệ thống | Giấy tờ hết hạn | Đánh dấu đơn đã phân bổ cần đổi xe; báo ROM | — |
-| V14 | OUT_OF_SERVICE → CLEANING | `POST /vehicles/{id}/restore` | ROM | Giấy tờ hợp lệ theo D-29 hoặc xe được giải phóng | — | 422 |
+| V14 | OUT_OF_SERVICE → CLEANING | `POST /vehicles/{id}/restore` | ROM | Giấy tờ hợp lệ theo D-29, xe không còn đơn IN_PROGRESS hoặc OVERDUE. Áp dụng khi gia hạn giấy tờ hoặc tìm lại xe sau khi đóng đơn mất xe | — | 422 |
 | V15 | MAINTENANCE → RETIRED | Trong M08 | ROM | — | Thanh lý | — |
 | V16 | OUT_OF_SERVICE → RETIRED | `POST /vehicles/{id}/retire` | ROM | — | Thanh lý | 409 |
 

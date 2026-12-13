@@ -96,7 +96,7 @@ export function IncidentPage() {
     return <EmptyState icon={CircleCheck} title="Đã tiếp nhận khiếu nại" body="Quản lý sẽ xem xét và thông báo kết quả cho bạn." action={<Link to="/don" className="btn btn--primary btn--md">Về Đơn của tôi</Link>} />;
   }
 
-  const expired = incident.status === 'PROCESSED' && !incident.canDispute && !incident.dispute;
+  const expired = incident.status === 'PROCESSED' && incident.canDispute === false && !incident.dispute;
 
   return (
     <div className="stack page-narrow">
@@ -122,6 +122,8 @@ export function IncidentPage() {
             {incident.disputeDeadlineAt && incident.status === 'PROCESSED' ? (<><dt>Hạn khiếu nại</dt><dd>{formatDateTime(incident.disputeDeadlineAt)}</dd></>) : null}
           </dl>
         </section>
+      ) : incident.status === 'PROCESSED' ? (
+        <Banner tone="good">Sự cố đã được xử lý. Vui lòng xem thông báo kết quả.</Banner>
       ) : incident.status !== 'CLOSED' ? (
         <Banner tone="waiting">Cơ sở đang xử lý sự cố của bạn. Bạn sẽ nhận thông báo khi có kết quả.</Banner>
       ) : null}
@@ -148,7 +150,7 @@ export function IncidentPage() {
             <Button size="lg" loading={pending === 'dispute'} loadingLabel="Đang gửi..." onClick={() => void sendDispute()}>Gửi khiếu nại</Button>
           </BottomActionBar>
         </section>
-      ) : incident.status === 'PROCESSED' ? (
+      ) : incident.status === 'PROCESSED' && (incident.canAccept || incident.canDispute) ? (
         <BottomActionBar note={incident.canDispute ? 'Mỗi kết quả chỉ khiếu nại được một lần.' : undefined}>
           {incident.canDispute ? <Button kind="secondary" size="lg" onClick={() => setDisputing(true)}>Khiếu nại</Button> : null}
           {incident.canAccept ? <Button size="lg" onClick={() => setConfirmAccept(true)}>Chấp nhận</Button> : null}

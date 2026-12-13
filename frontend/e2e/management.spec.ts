@@ -50,9 +50,13 @@ test('IT Admin tạo tài khoản nội bộ và máy chủ cấp mã nhân viê
   const drawer = page.getByRole('dialog');
   await drawer.getByLabel('Họ tên').fill('Bùi Kiên');
   await drawer.getByLabel('Email').fill('bui.kien@vehicleops.local');
+  await drawer.getByLabel('Điện thoại').fill('0900000123');
   await drawer.getByLabel('Nhân viên vận hành').check();
   await drawer.getByLabel('Chi nhánh Quận 1').check();
   await drawer.getByRole('button', { name: 'Tạo tài khoản' }).click();
+  await expect(drawer.getByRole('button', { name: 'Gửi liên kết' })).toBeVisible();
+  await drawer.getByRole('button', { name: 'Quay lại' }).click();
+  await page.getByLabel('Lọc theo vai trò').selectOption('NVVH');
   await expect(page.getByText('Bùi Kiên').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/NV-\d{4}/).first()).toBeVisible();
   expect(errors).toEqual([]);

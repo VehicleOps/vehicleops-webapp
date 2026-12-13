@@ -59,6 +59,7 @@ export function CancelOrderDialog({ orderId, etag, onClose }: CancelOrderDialogP
   const held = q.depositPaid > 0;
 
   async function confirm() {
+    if (reason.trim() && reason.trim().length < 3) return;
     setError(null);
     setPending(true);
     try {
@@ -95,12 +96,13 @@ export function CancelOrderDialog({ orderId, etag, onClose }: CancelOrderDialogP
           <dl className="kv">
             <dt>Tiền cọc đã đặt</dt><dd>{formatMoney(q.depositPaid)}</dd>
             <dt>Số tiền được hoàn</dt><dd>{formatMoney(q.refundAmount)}</dd>
+            {q.rentalRefund ? <><dt>Hoàn tiền thuê</dt><dd>{formatMoney(q.rentalRefund)}</dd></> : null}
             <dt>Số tiền mất</dt><dd>{formatMoney(q.forfeitAmount)}</dd>
           </dl>
         ) : (
           <p style={{ margin: 0 }}>Đơn chưa đặt cọc nên không phát sinh khoản tiền nào.</p>
         )}
-        <TextArea label="Lý do (không bắt buộc)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <TextArea maxLength={300} error={reason.trim() && reason.trim().length < 3 ? "Nhập ít nhất 3 ký tự." : undefined} label="Lý do (không bắt buộc)" value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
     </ConfirmDialog>
   );

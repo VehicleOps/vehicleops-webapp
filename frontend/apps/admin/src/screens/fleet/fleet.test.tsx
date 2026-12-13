@@ -16,7 +16,50 @@ const base = (extra?: Handler): Handler => (r) => {
   return extra?.(r);
 };
 
+it('QT-21 chỉ gửi giá mẫu được sửa và lấy đủ các nhóm giá đang áp dụng', async () => {
+  const models = ['A', 'B'].map((id) => ({ id, brand: 'Hãng', modelName: id, modelYear: 2026 }));
+  const calls = stubApi(base((r) => {
+    if (r.path === '/vehicle-models') return { body: { items: models } };
+    if (r.path === '/price-lists' && r.method === 'GET') return { body: { items: models.map(({ id }) => ({
+      id, status: 'CURRENT', effectiveFrom: '2026-01-01', version: 1,
+      items: [{ vehicleModelId: id, dailyRate: 500000, hourlyRate: 100000, depositAmount: 1000000 }],
+    })) } };
+    if (r.path === '/price-lists') return { status: 201, body: {} };
+    return undefined;
+  }));
+  renderApp('/doi-xe/bang-gia');
+  const user = userEvent.setup();
+  await screen.findByText(/Hãng B/);
+  await user.click(screen.getByRole('button', { name: 'Đặt giá mới' }));
+  const scope = within(screen.getByRole('dialog'));
+  const rate = scope.getByLabelText(/Giá một giờ, Hãng B/);
+  await user.clear(rate);
+  expect(scope.getByRole('button', { name: 'Đặt giá mới' })).toBeDisabled();
+  await user.type(rate, '120000');
+  await user.click(scope.getByRole('button', { name: 'Đặt giá mới' }));
+  await waitFor(() => expect(calls.find((c) => c.path === '/price-lists' && c.method === 'POST')?.body)
+    .toMatchObject({ items: [{ vehicleModelId: 'B', dailyRate: 500000, hourlyRate: 120000, depositAmount: 1000000 }] }));
+});
+
 describe('QT-10 Phương tiện', () => {
+  it('hiển thị giấy tờ thật và gửi đăng ký xe không thời hạn', async () => {
+    const calls = stubApi(base((r) => {
+      if (r.path === '/vehicles/XE-01') return { body: veh({ vin: '12345678901234567', documents: [
+        { id: 'd1', docType: 'TECHNICAL_INSPECTION', docNumber: 'DK123', validUntil: future(100) },
+      ] }) };
+      if (r.path.endsWith('/documents')) return { status: 201, body: {} };
+      return undefined;
+    }));
+    renderApp('/doi-xe/phuong-tien/XE-01');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Đăng kiểm')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cập nhật giấy tờ' }));
+    await user.type(screen.getByLabelText(/Số giấy tờ/), 'A123');
+    await user.click(screen.getByRole('button', { name: 'Lưu giấy tờ' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/documents'))?.body).toEqual({ docType: 'REGISTRATION', docNumber: 'A123' }));
+    expect(calls.some((c) => c.path.endsWith('/timeline'))).toBe(false);
+  });
+
   it('bảng nhắc giấy tờ sắp hết hạn bằng badge cảnh báo và thêm xe gửi đủ trường', async () => {
     const calls = stubApi(base((r) => {
       if (r.path === '/vehicles' && r.method === 'GET') return { body: { items: [veh(), veh({ id: 'XE-02', plate: '59X-999.99', docsExpireAt: future(10) })], meta: { total: 2 } } };
@@ -120,7 +163,7 @@ describe('QT-20, QT-21 Mẫu xe và bảng giá', () => {
 });
 
 describe('QT-09 Lệnh bảo dưỡng', () => {
-  const mo = { id: 'LBD-1', vehicleId: 'XE-01', branchId: 'CN-Q1', reason: 'Thay nhớt', source: 'SCHEDULED', status: 'OPEN', version: 1, createdAt: '2026-12-06T08:00:00+07:00', consecutive: 1, assigneeId: null };
+  const mo = { id: 'LBD-1', scheduledStartAt: '2026-12-08T17:00:00.000Z', vehicleId: 'XE-01', branchId: 'CN-Q1', reason: 'Thay nhớt', source: 'SCHEDULED', status: 'OPEN', version: 1, createdAt: '2026-12-06T08:00:00+07:00', consecutive: 1, assigneeId: null };
   const h = (extra?: Handler): Handler => base((r) => {
     if (r.path === '/maintenance-orders' && r.method === 'GET') return { body: { items: [mo], meta: { total: 1 } } };
     if (r.path === '/maintenance-orders/LBD-1' && r.method === 'GET') return { body: mo, headers: { ETag: '"o1"' } };
@@ -150,6 +193,42 @@ describe('QT-09 Lệnh bảo dưỡng', () => {
     await user.type(within(dialog).getByLabelText(/Lý do hủy/), 'Lập nhầm');
     await user.click(within(dialog).getByRole('button', { name: 'Hủy lệnh' }));
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({ reason: 'Lập nhầm', retire: false }));
+  });
+
+  it.each([
+    [409, 'SCHEDULE_CONFLICT', 'Xe có lịch khác trong khoảng bảo dưỡng. Hãy chọn ngày khác.'],
+    [400, 'INVALID_VALUE', 'Chọn ngày từ hôm nay đến 30 ngày tới.'],
+  ] as const)('lập lệnh hiện lỗi %i ở ngày dự kiến', async (status, code, message) => {
+    stubApi(h((r) => r.path === '/maintenance-orders' && r.method === 'POST'
+      ? { status, body: { status, code: status === 409 ? code : 'VALIDATION_ERROR', errors: [{ code, field: 'scheduledStartAt' }] } } : undefined));
+    renderApp('/doi-xe/bao-duong');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Lập lệnh định kỳ' }));
+    await user.selectOptions(await screen.findByLabelText(/^Xe/), 'XE-01');
+    await user.type(screen.getByLabelText(/Nội dung bảo dưỡng/), 'Thay nhớt định kỳ');
+    const date = screen.getByLabelText('Ngày dự kiến');
+    await user.type(date, future(3));
+    await user.click(screen.getByRole('button', { name: 'Lập lệnh' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(date).toHaveAttribute('aria-invalid', 'true');
+    await user.clear(date);
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it('hiện đúng ngày Việt Nam và báo xe có lệnh đang mở khi hẹn', async () => {
+    const calls = stubApi(h((r) => r.path === '/maintenance-orders' && r.method === 'POST'
+      ? { status: 409, body: { status: 409, code: 'MAINTENANCE_ALREADY_OPEN' } } : undefined));
+    renderApp('/doi-xe/bao-duong');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Dự kiến 09/12/2026')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lập lệnh định kỳ' }));
+    await user.selectOptions(await screen.findByLabelText(/^Xe/), 'XE-01');
+    await user.type(screen.getByLabelText(/Nội dung bảo dưỡng/), 'Thay nhớt định kỳ');
+    const scheduledStartAt = future(4);
+    await user.type(screen.getByLabelText('Ngày dự kiến'), scheduledStartAt);
+    await user.click(screen.getByRole('button', { name: 'Lập lệnh' }));
+    expect(await screen.findByText('Xe đã có lệnh bảo dưỡng đang mở.')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/maintenance-orders')?.body).toEqual({ vehicleId: 'XE-01', reason: 'Thay nhớt định kỳ', scheduledStartAt });
   });
 
   it('lập lệnh định kỳ chọn xe sẵn sàng', async () => {

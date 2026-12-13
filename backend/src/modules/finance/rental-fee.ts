@@ -10,6 +10,11 @@ export function rentalFeeDue(order: { status: string; actual_pickup_at: Date | n
   return order.order_charges.some((c) => isRentalCharge(c, order.actual_pickup_at)) ? 0 : rentalFeeOf(order.price_snapshot);
 }
 
+// Khoản tiền thuê của đơn đã hủy mà khách chưa nhận lại tại quầy (D-45, ROM hủy khi khách vắng mặt).
+export const REFUND_PENDING = 'REFUND_PENDING';
+export const pendingRentalRefund = (charges: { charge_type: string; created_at: Date; status: string; amount: unknown }[], actualPickupAt: Date | null): number =>
+  charges.filter((c) => isRentalCharge(c, actualPickupAt) && c.status === REFUND_PENDING).reduce((sum, c) => sum + Number(c.amount), 0);
+
 // Khoản tiền thuê đã thu và chưa hoàn.
 export const paidRental = <T extends { charge_type: string; created_at: Date; status: string }>(charges: T[], actualPickupAt: Date | null): T | undefined =>
   charges.find((c) => isRentalCharge(c, actualPickupAt) && c.status === 'PAID');

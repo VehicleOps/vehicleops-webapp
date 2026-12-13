@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { formatDateTime, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
-import { Button, EmptyState, SkeletonList, StatusBadge } from '@vehicleops/ui';
+import { Banner, Button, EmptyState, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
+import { opsQueue, useQueuedCommands } from '../offline';
 import { useNow } from '../lib';
 import type { Incident, ListResponse } from '../types';
 
@@ -22,6 +23,7 @@ export function VerifyDeadline({ incident, now }: { incident: Pick<Incident, 'st
 /** TN-15 Danh sách sự cố của chi nhánh: xe, đơn, thời điểm ghi nhận, hạn xác minh, trạng thái. */
 export function IncidentListPage() {
   const now = useNow();
+  const duplicates = useQueuedCommands().filter((c) => c.path === '/incidents' && c.failure?.code === 'INCIDENT_ALREADY_EXISTS');
   const query = useQuery({
     queryKey: ['incidents', 'list'],
     queryFn: async () => (await internalApi.get<ListResponse<Incident>>('/incidents', { query: { pageSize: 100 } })).data.items,
@@ -32,6 +34,11 @@ export function IncidentListPage() {
         <h1 className="text-h1" style={{ margin: 0 }}>Sự cố</h1>
         <Link to="/su-co/moi" className="btn btn--primary btn--md">Ghi nhận sự cố</Link>
       </div>
+      {duplicates.map((c) => (
+        <Banner key={c.id} tone="attention" action={<Button kind="secondary" onClick={() => void opsQueue.discard(c.id)}>Bỏ bản chờ gửi</Button>}>
+          Mã sự cố đã được dùng. Hãy đối chiếu với <Link className="link" to={`/su-co/${c.recordKey.slice(9)}`}>sự cố trên máy chủ</Link> trước khi bỏ bản chờ gửi.
+        </Banner>
+      ))}
       {query.isPending ? <SkeletonList rows={3} /> : query.isError ? <ErrorBanner error={query.error} onRetry={() => void query.refetch()} /> : query.data.length === 0 ? (
         <EmptyState icon={TriangleAlert} title="Chưa có sự cố" body="Sự cố của chi nhánh sẽ hiện ở đây." action={<Link to="/su-co/moi" className="btn btn--secondary btn--md">Ghi nhận sự cố</Link>} />
       ) : (

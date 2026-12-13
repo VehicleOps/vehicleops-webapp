@@ -9,7 +9,7 @@ import { useOnlineNow } from '../lib';
 import type { ListResponse, Refund } from '../types';
 
 /** Khoản hoàn của đơn; khoản cọc thu tiền mặt được chi lại tại quầy và ghi vào Cash Float của ca. */
-export function RefundPanel({ orderId }: { orderId: string }) {
+export function RefundPanel({ orderId, pendingCashRefund }: { orderId: string; pendingCashRefund?: number }) {
   const queryClient = useQueryClient();
   const online = useOnlineNow();
   const [target, setTarget] = useState<Refund | null>(null);
@@ -22,11 +22,22 @@ export function RefundPanel({ orderId }: { orderId: string }) {
   const pay = useMutation({
     mutationFn: async (r: Refund) => {
       if (key.current?.id !== r.id) key.current = { id: r.id, value: newIdempotencyKey() };
+      if (pendingCashRefund !== undefined) {
+        return internalApi.post('/payments/cash', {
+          idempotencyKey: key.current.value,
+          body: { method: 'CASH', rentalOrderId: orderId, purpose: 'DEPOSIT_REFUND', amount: r.amount },
+        });
+      }
+      // Chỉ bản demo cho tất toán theo mã khoản hoàn.
       return internalApi.post<Refund>(`/refunds/${r.id}/complete`, { idempotencyKey: key.current.value, body: { method: 'CASH' } });
     },
     onSuccess: async (_res, r) => {
       setTarget(null); setPaid(r.amount);
       await queryClient.invalidateQueries({ queryKey: ['orders', orderId] });
+      await queryClient.invalidateQueries({ queryKey: ['work-queue'] });
+    },
+    onError: () => {
+      setTarget(null);
     },
   });
   if (!refunds.isSuccess || refunds.data.length === 0) return refunds.isError ? <ErrorBanner error={refunds.error} onRetry={() => void refunds.refetch()} /> : null;
@@ -38,7 +49,7 @@ export function RefundPanel({ orderId }: { orderId: string }) {
       <ul className="plain-list stack">
         {refunds.data.map((r) => {
           const st = refundStatusPresentation(r.status);
-          const cashDue = r.channel === 'CASH' && r.status === 'PENDING';
+          const cashDue = r.channel === 'CASH' && r.status === 'PENDING' && (pendingCashRefund === undefined || pendingCashRefund === r.amount);
           return (
             <li key={r.id} className="stack" style={{ gap: 4 }}>
               <div className="row row--between">
@@ -59,7 +70,7 @@ export function RefundPanel({ orderId }: { orderId: string }) {
       </ul>
       {target ? (
         <ConfirmDialog title="Chi tiền hoàn tại quầy?" confirmLabel={`Chi ${formatMoney(target.amount)}`} kind="danger" pending={pay.isPending}
-          onConfirm={() => pay.mutate(target)} onCancel={() => setTarget(null)}>
+          onConfirm={() => { if (online && !pay.isPending && (pendingCashRefund === undefined || pendingCashRefund === target.amount)) pay.mutate(target); }} onCancel={() => setTarget(null)}>
           <p style={{ margin: 0 }}>Giao {formatMoney(target.amount)} tiền mặt cho khách. Khoản chi được ghi vào Cash Float của ca hiện tại và không sửa được sau khi ghi.</p>
         </ConfirmDialog>
       ) : null}

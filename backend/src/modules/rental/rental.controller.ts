@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
-import { ApiAcceptedResponse, ApiBearerAuth, ApiHeader, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiAcceptedResponse, ApiBearerAuth, ApiExtraModels, ApiHeader, ApiOkResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Public, Roles, Scope } from '../../platform/access/decorators';
 import type { AccessScope } from '../../platform/access/scope';
@@ -9,11 +9,12 @@ import { etagOf } from '../../platform/occ';
 import { AvailabilityService } from './availability.service';
 import { ContractService } from './contract.service';
 import { OrderCommandsService } from './order-commands.service';
-import { AcceptContractDto, ContractView, CancellationQuoteQuery, CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView } from './orders.dto';
+import { AcceptContractDto, ContractView, CancellationQuoteQuery, CancellationQuoteView, CancelOrderDto, ListOrdersQuery, OrderPage, OrderView, RejectOrderDto, RentalHistoryView, SwapOptions, VehicleSwapDto } from './orders.dto';
 import { OrdersService } from './orders.service';
+import { ExtensionService } from './extension.service';
 import { QuoteService } from './quote.service';
 import { ReservationService } from './reservation.service';
-import { AvailabilityQuery, AvailabilityView, CreateOrderDto, QuoteDto, QuoteView, ReservationAccepted, ReservationView } from './rental.dto';
+import { AvailabilityQuery, AvailabilityView, CreateOrderDto, ExtendOrderDto, ExtensionQuoteView, QuoteDto, QuoteRequestDto, QuoteView, ReservationAccepted, ReservationView } from './rental.dto';
 
 @ApiTags('availability')
 @Controller('availability')
@@ -31,6 +32,7 @@ export class AvailabilityController {
 export class RentalOrdersController {
   constructor(
     private readonly quotes: QuoteService,
+    private readonly extensions: ExtensionService,
     private readonly reservations: ReservationService,
     private readonly orders: OrdersService,
     private readonly commands: OrderCommandsService,
@@ -86,6 +88,19 @@ export class RentalOrdersController {
     return this.withEtag(res, await this.orders.get(scope, id));
   }
 
+  @ApiConflict('INVALID_TRANSITION')
+  @Get(':id/vehicle-swap-options') @Roles('ROM') @ApiBearerAuth() @ApiOkResponse({ type: SwapOptions })
+  swapOptions(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope) {
+    return this.commands.swapOptions(scope, id);
+  }
+
+  @ApiConflict('INVALID_TRANSITION', 'NO_VEHICLE_AVAILABLE')
+  @Post(':id/vehicle-swap') @HttpCode(200) @Roles('ROM') @ApiBearerAuth() @ApiHeader({ name: 'If-Match', required: true }) @ApiOkResponse({ type: OrderView })
+  async swap(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VehicleSwapDto, @Headers('if-match') ifMatch: string | undefined, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<OrderView> {
+    await this.commands.swap(scope, id, ifMatch, dto);
+    return this.withEtag(res, await this.orders.get(scope, id));
+  }
+
   private withEtag(res: Response, view: OrderView): OrderView {
     res.setHeader('ETag', etagOf(view.version));
     return view;
@@ -99,9 +114,18 @@ export class RentalOrdersController {
     return accepted;
   }
 
-  @Post('quote') @HttpCode(200) @Roles('CUSTOMER', 'NVVH') @ApiBearerAuth() @ApiOkResponse({ type: QuoteView })
-  quote(@Body() dto: QuoteDto, @Scope() scope: AccessScope) {
-    return this.quotes.quote(scope, dto);
+  @Post('quote') @HttpCode(200) @Roles('CUSTOMER', 'NVVH') @ApiBearerAuth() @ApiExtraModels(QuoteView, ExtensionQuoteView)
+  @ApiOkResponse({ schema: { oneOf: [{ $ref: getSchemaPath(QuoteView) }, { $ref: getSchemaPath(ExtensionQuoteView) }] } })
+  quote(@Body() dto: QuoteRequestDto, @Scope() scope: AccessScope) {
+    return dto.rentalOrderId ? this.extensions.quote(scope, dto.rentalOrderId, dto.returnAt) : this.quotes.quote(scope, dto as QuoteDto);
+  }
+
+  @ApiConflict('INVALID_TRANSITION')
+  @Post(':id/extend') @HttpCode(202) @Roles('CUSTOMER', 'NVVH') @ApiBearerAuth() @Idempotent({ required: true }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiAcceptedResponse({ type: ReservationAccepted })
+  async extend(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ExtendOrderDto, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response): Promise<ReservationAccepted> {
+    const accepted = await this.extensions.submit(scope, id, dto.returnAt);
+    res.setHeader('Location', `/api/v1/reservation-requests/${accepted.requestId}`).setHeader('Retry-After', '1');
+    return accepted;
   }
 }
 

@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 const vehicle = (status: string, over: Record<string, unknown> = {}) => ({ id: 'V-1', modelName: 'Toyota Vios', plate: '51A-123.45', branchId: 'CN-Q1', status, odo: 15000, energyLevel: 60, docsExpireAt: '2099-01-01', version: 1, ...over });
 const checklist = (done: boolean) => ({ vehicleId: 'V-1', items: [{ code: 'INTERIOR_CLEANED', label: 'Vệ sinh nội thất', done }, { code: 'EXTERIOR_WASHED', label: 'Rửa ngoại thất', done }] });
 const incident = (status: string, over: Record<string, unknown> = {}) => ({
-  vehiclePlate: '51A-123.45', customerName: 'Lê Thảo', id: 'SC-1', rentalOrderId: 'DT-1', vehicleId: 'V-1', branchId: 'CN-Q1', type: 'DAMAGE', description: 'Trầy xước cản trước', photoFileIds: [], status, version: 1,
+  vehiclePlate: '51A-123.45', customerName: 'Lê Thảo', id: 'SC-1', rentalOrderId: 'DT-1', vehicleId: 'V-1', branchId: 'CN-Q1', type: 'DAMAGE', description: 'Trầy xước cản trước', photoFileIds: [], status, allowedActions: status === 'RECORDED' ? ['verify'] : [], version: 1,
   createdAt: '2026-12-06T08:00:00+07:00', source: 'CUSTOMER', reportedBy: 'KH-1', verifyDeadlineAt: '2099-01-01T00:00:00+07:00', verification: null, proposal: null, decision: null, processedAt: null, ...over,
 });
 const emptyQueue = { date: '2026-12-06', branchIds: ['CN-Q1'], pickups: [], returns: [], overdue: [], readinessChecks: [], incidentsToVerify: [], maintenanceOrders: [], incidentActions: [] };
@@ -35,6 +35,21 @@ describe('TN-14 Kiểm tra sẵn sàng', () => {
     renderApp('/xe/V-1/san-sang');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Gửi vệ sinh' }));
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/send-to-cleaning'))?.headers.get('If-Match')).toBe('"v1"'));
+  });
+
+  it('nhập mức đo và gửi đủ sáu điều kiện theo API', async () => {
+    const calls = stubApi(readinessHandler('CLEANING', (r) => (r.path.endsWith('/readiness-checks') ? { body: { result: 'PASSED' } } : undefined), preview({ C2: null })));
+    renderApp('/xe/V-1/san-sang');
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText('Đã kiểm tra vệ sinh và an toàn cơ bản'));
+    await user.click(screen.getByLabelText(/Phụ kiện đủ/));
+    const submit = screen.getByRole('button', { name: 'Xác nhận sẵn sàng' });
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText(/Mức nhiên liệu hoặc pin/), '50');
+    await user.click(submit);
+    expect(await screen.findByText(/Xe đã sẵn sàng/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path.endsWith('/cleaning-checklist'))).toBe(false);
+    expect(calls.find((c) => c.path.endsWith('/readiness-checks') && c.method === 'POST')?.body).toEqual({ confirmed: true, energyLevel: 50, checks: { C1: true, C2: true, C3: true, C4: true, C5: true, C6: true } });
   });
 
   it('chuyển bảo dưỡng bắt buộc lý do', async () => {
@@ -166,6 +181,13 @@ describe('TN-17 Xác minh, xử lý sự cố', () => {
     expect(screen.getByText('Khẩn nhất')).toBeInTheDocument();
   });
 
+  it('không hiện xác minh nếu máy chủ không cấp quyền', async () => {
+    stubApi((r) => r.path === '/incidents/SC-1' ? { body: incident('RECORDED', { allowedActions: [], vehicleId: null }) } : undefined);
+    renderApp('/su-co/SC-1');
+    expect(await screen.findByText('Trầy xước cản trước')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đủ căn cứ' })).not.toBeInTheDocument();
+  });
+
   it('PROCESSED có việc được giao: hoàn tất phương án', async () => {
     const decision = { action: 'Sửa cản trước', severity: 'MEDIUM', priority: 'URGENT', deductionAmount: 1500000, adjusted: false, rejectedAiProposal: false, reason: null, customerMessage: 'Đã xử lý', decidedBy: 'NV-9', decidedAt: '2026-12-06T09:00:00+07:00' };
     const calls = stubApi((r) => {
@@ -180,7 +202,7 @@ describe('TN-17 Xác minh, xử lý sự cố', () => {
     const user = userEvent.setup();
     expect(await screen.findByText('Phương án đã duyệt')).toBeInTheDocument();
     expect(screen.getByText(/1\.500\.000/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Ghi chú thực hiện'), 'Đã sơn lại');
+    await user.type(await screen.findByLabelText('Ghi chú thực hiện'), 'Đã sơn lại');
     await user.click(screen.getByRole('button', { name: 'Hoàn tất phương án' }));
     await waitFor(() => expect(calls.find((c) => c.path === '/assignments/PC-1/complete')?.body).toEqual({ note: 'Đã sơn lại' }));
   });

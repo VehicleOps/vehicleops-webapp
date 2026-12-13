@@ -59,12 +59,13 @@ Mọi endpoint đều có lý do tồn tại ở cột Nguồn hoặc cột Ứn
 
 `hourlyRate` bắt buộc khi tạo bảng giá, kể cả giá đầu tiên trong `POST /vehicle-models` (D-32).
 | GET, POST, PATCH | `/vehicles`, `/vehicles/{id}` | QT, TN (đọc) | PL | OK | 2 |
+| POST | `/vehicles/{id}/recover` | QT (ROM) | D-47 | `If-Match`, xác nhận thời điểm thu hồi sau V06, trả tham chiếu xe và ETag mới | 5 |
 | POST | `/vehicles/{id}/activate` (V01), `/restore` (V14), `/retire` (V16), `/out-of-service` (V06) | QT, TN (V06) | PL | OK | 2 (V06 ở 5) |
 | GET, POST | `/vehicles/{id}/documents` | QT | PL | OK | 2 |
 | GET | `/vehicles/{id}/timeline` | TN, QT | PL | OK | 7 |
 | PATCH | `/vehicles/{id}/readings` | TN | PL | OK | 5 |
 | GET | `/vehicles/schedule` | QT | PL | OK | 7 |
-| — | ~~`/vehicles/{id}/maintenance-deferral`~~ | QT | M, 19.16 | Bỏ (C-82): hẹn ngày là `POST /maintenance-orders` có `scheduledStartAt` (lệnh `OPEN` kèm giữ lịch bảo dưỡng) | 6 |
+| — | ~~`/vehicles/{id}/maintenance-deferral`~~ | QT | M, 19.16 | Bỏ (C-82). Hẹn ngày là `POST /maintenance-orders { …, scheduledStartAt }`: lệnh `OPEN` kèm lịch giữ bảo dưỡng; xem `00` mục 5.10 | 6 |
 
 ### 2.3. Đơn thuê
 

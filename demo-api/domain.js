@@ -129,8 +129,7 @@ module.exports = (H) => {
     const m = db().models[v.modelId]; const km = SERVICE_INTERVAL_KM[m && m.type] || 5000;
     const since = v.odo - (v.lastServiceOdo ?? v.odo);
     const open = db().maintenance.some((x) => x.vehicleId === v.id && ['OPEN', 'IN_PROGRESS', 'AT_GARAGE'].includes(x.status));
-    const deferred = v.maintenanceDeferredUntil && new Date(v.maintenanceDeferredUntil).getTime() > H.now().getTime();
-    return { due: since >= km && !open && !deferred && !['RETIRED', 'OUT_OF_SERVICE', 'MAINTENANCE'].includes(v.status), intervalKm: km, kmSinceService: since };
+    return { due: since >= km && !open && !['RETIRED', 'OUT_OF_SERVICE', 'MAINTENANCE'].includes(v.status), intervalKm: km, kmSinceService: since };
   }
   function writeOffDebt(o, userId, reason) {
     const d = dep(o);
@@ -222,6 +221,15 @@ module.exports = (H) => {
   }
 
   // ------------------------------------------------------------ lenh bao duong (M01 tro di)
+  function holdMaintenance(mo, from) {
+    const to = from + 86400e3;
+    mo.scheduledStartAt = new Date(from).toISOString();
+    mo.scheduledEndAt = new Date(to).toISOString();
+    db().holds.push({ vehicleId: mo.vehicleId, maintenanceOrderId: mo.id, from, to, active: true });
+  }
+  function releaseMaintenance(mo) {
+    for (const h of db().holds) if (h.maintenanceOrderId === mo.id) h.active = false;
+  }
   function createMaintenance({ vehicle, reason, source, createdBy, linkedIncidentId = null }) {
     const prev = db().maintenance.filter((m) => m.vehicleId === vehicle.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const consecutive = (prev.length && prev[0].status !== 'CANCELLED' ? (prev[0].consecutive || 1) : 0) + 1;
@@ -296,6 +304,12 @@ module.exports = (H) => {
   function schedule() {
     const out = [];
     const t = H.now().getTime(); const p = db().policy;
+    for (const mo of db().maintenance) {
+      const v = db().vehicles[mo.vehicleId];
+      if (mo.status === 'OPEN' && Date.parse(mo.scheduledStartAt) <= t && v?.status === 'AVAILABLE') {
+        setVehicle(v, 'MAINTENANCE', 'V11', 'SYSTEM');
+      }
+    }
     for (const o of Object.values(db().orders)) {
       // R06: qua gio nhan cong thoi gian cho W ma khach khong den
       if (o.status === 'CONFIRMED' && t > new Date(o.pickupAt).getTime() + p.W.value * 60e3) {
@@ -334,5 +348,5 @@ module.exports = (H) => {
 
   return { HOLDBACK_RATE, HOLDBACK_DAYS, TYPE_RULES, userById, iso, dep, sum, setVehicle, setOrder, setDeposit, requestRefund, holdsOf, releaseHolds,
     staffOfBranch, notifyBranch, notifyRom, addDeduction, finishOrder, settleDeposit, deductNow, payDebt, writeOffDebt, settleCancelledOrder, pendingIncidents,
-    createIncident, proposalFor, INCIDENT_TYPE_LABELS, maintenanceDue, incidentView, canSeeIncident, createMaintenance, diffOf, completeReturn, timelineFor, schedule };
+    createIncident, proposalFor, INCIDENT_TYPE_LABELS, maintenanceDue, incidentView, canSeeIncident, createMaintenance, holdMaintenance, releaseMaintenance, diffOf, completeReturn, timelineFor, schedule };
 };

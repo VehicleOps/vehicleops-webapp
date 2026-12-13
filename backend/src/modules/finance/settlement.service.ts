@@ -3,6 +3,8 @@ import type { RentalOrder } from '@prisma/client';
 import { AuditService } from '../../platform/audit';
 import { Clock } from '../../platform/clock';
 import { Database, type Tx } from '../../platform/database';
+import { problems } from '../../platform/problem';
+import { remainingDebt } from './pending-refund';
 
 const DAY_MS = 86400_000;
 
@@ -54,6 +56,70 @@ export class SettlementService {
       await this.notify(tx, order, 'CASH_REFUND_DUE', `Bạn được hoàn ${money(refundDue)} tiền cọc, nhận tại quầy ${branch.name}.`);
     }
     return { id: deposit.id, status, debtAmount: debt, holdbackAmount: holdback, refundAmount: refundDue };
+  }
+
+  // Sau I04: D08 rồi D06 hoặc D07 khi đang giữ dự phòng, D13 khi còn nợ. Đơn và cọc đã khóa.
+  async applyIncident(tx: Tx, orderId: string, amount: number, incidentPending: boolean): Promise<void> {
+    const order = await tx.rentalOrder.findUniqueOrThrow({ where: { id: orderId } });
+    const deposit = await tx.deposit.findUniqueOrThrow({ where: { rental_order_id: orderId } });
+    const record = (version: number, toState: string, payload: Record<string, unknown>) => this.audit.record({
+      action: 'INCIDENT_DEDUCTION', entityType: 'Deposit', entityId: deposit.id, entityVersion: version, fromState: deposit.status, toState, branchId: order.return_branch_id, payload,
+    });
+    if (deposit.status === 'DEBT') {
+      if (amount === 0) return;
+      const updated = await tx.deposit.update({ where: { id: deposit.id }, data: { debt_amount: { increment: amount }, version: { increment: 1 } } });
+      await record(updated.version, 'DEBT', { transition: 'D13', charges: amount, debt: Number(updated.debt_amount) });
+      await this.notify(tx, order, 'DEPOSIT_DEDUCTED', `Công nợ tăng thêm ${money(amount)}.`);
+      return;
+    }
+    const current = Number(deposit.holdback_amount);
+    const taken = Math.min(amount, current);
+    const debt = amount - taken;
+    const rest = current - taken;
+    const snapshot = await tx.priceSnapshot.findUniqueOrThrow({ where: { rental_order_id: orderId } });
+    const rate = (snapshot.policy_values as unknown as SettlementTerms).HOLDBACK_RATE;
+    // D-43: còn sự cố khác thì giữ hết; không còn thì giữ tối đa tỷ lệ tính trên cọc gốc.
+    const holdback = debt > 0 ? 0 : incidentPending ? rest : Math.min(rest, Math.round((Number(deposit.held_amount) * rate) / 100));
+    const status = debt > 0 ? 'DEBT' : 'HOLDBACK';
+    const updated = await tx.deposit.update({
+      where: { id: deposit.id },
+      data: { status, deducted_amount: Number(deposit.deducted_amount) + taken, holdback_amount: holdback, debt_amount: debt, version: { increment: 1 } },
+    });
+    await record(updated.version, status, { transition: debt > 0 ? 'D07' : 'D06', via: 'D08', charges: amount, holdback, debt });
+    if (amount > 0) await this.notify(tx, order, 'DEPOSIT_DEDUCTED', `Đã khấu trừ ${money(taken)} từ tiền cọc.${debt > 0 ? ` Bạn còn nợ ${money(debt)}.` : ''}`);
+    const released = rest - holdback;
+    if (released > 0) await this.notify(tx, order, 'CASH_REFUND_DUE', `Bạn được hoàn thêm ${money(released)} tiền cọc, nhận tại quầy.`);
+  }
+
+  // I06: trả lại phần khấu trừ được giảm; không còn sự cố mở thì D06 chỉ giữ tỷ lệ dự phòng. Đơn và cọc đã khóa.
+  async applyDispute(tx: Tx, orderId: string, reduction: number, incidentPending: boolean): Promise<void> {
+    const order = await tx.rentalOrder.findUniqueOrThrow({ where: { id: orderId } });
+    const deposit = await tx.deposit.findUnique({ where: { rental_order_id: orderId }, include: { payments: true } });
+    if (!deposit || !['HOLDBACK', 'DEBT', 'REFUNDED', 'CLEARED'].includes(deposit.status)) {
+      if (reduction > 0) throw problems.guardFailed('Cọc đã đóng, chưa hoàn được tại đây', [{ code: 'DEPOSIT_NOT_AVAILABLE', target: 'deposit' }]);
+      return;
+    }
+    let holdback = Number(deposit.holdback_amount);
+    let debt = Number(deposit.debt_amount);
+    let deducted = Number(deposit.deducted_amount);
+    // Công nợ chưa trả được giảm trước, phần còn lại trả từ số đã khấu trừ.
+    const cut = deposit.status === 'DEBT' ? Math.min(reduction, remainingDebt(deposit, deposit.payments)) : 0;
+    const back = reduction - cut;
+    if (back > deducted) throw problems.guardFailed('Phần giảm gồm cả công nợ khách đã trả, chưa hoàn được tại đây', [{ code: 'DEBT_ALREADY_PAID', target: 'newAmount' }]);
+    debt -= cut;
+    deducted -= back;
+    let released = 0;
+    if (deposit.status === 'HOLDBACK') {
+      const snapshot = await tx.priceSnapshot.findUniqueOrThrow({ where: { rental_order_id: orderId } });
+      const rate = (snapshot.policy_values as unknown as SettlementTerms).HOLDBACK_RATE;
+      const total = holdback + back;
+      holdback = incidentPending ? total : Math.min(total, Math.round((Number(deposit.held_amount) * rate) / 100));
+      released = total - holdback;
+    } else if (deposit.status !== 'DEBT') released = back;
+    if (reduction === 0 && released === 0) return;
+    const updated = await tx.deposit.update({ where: { id: deposit.id }, data: { holdback_amount: holdback, debt_amount: debt, deducted_amount: deducted, version: { increment: 1 } } });
+    await this.audit.record({ action: 'DISPUTE_ADJUSTMENT', entityType: 'Deposit', entityId: deposit.id, entityVersion: updated.version, branchId: order.return_branch_id, payload: { reduction, debtCut: cut, holdback, debt } });
+    if (released > 0) await this.notify(tx, order, 'CASH_REFUND_DUE', `Bạn được hoàn thêm ${money(released)} tiền cọc, nhận tại quầy.`);
   }
 
   // D09: hết thời gian giữ. Gọi trong giao dịch đã khóa đơn và cọc.

@@ -34,7 +34,7 @@ export class AvailabilityService {
   constructor(private readonly db: Database, private readonly clock: Clock, private readonly models: ModelsService, private readonly parameters: ParametersService) {}
 
   // Mẫu còn xe tại từng chi nhánh đang hoạt động. Khả dụng dựa vào lịch giữ (đã gồm đệm) cộng đệm của chính
-  // lượt đang hỏi, không dựa vào trạng thái hiện tại của xe (BR-S01, S02); giấy tờ còn hạn đến ngày trả (C6).
+  // lượt đang hỏi, xe bảo dưỡng chưa có ngày kết thúc thì loại xe cho tới khi sửa xong. Giấy tờ phải còn hạn đến ngày trả (C6).
   private async freeModels(period: Period): Promise<{ branchId: string; modelId: string }[]> {
     const buffer = await this.parameters.current('BUFFER_MINUTES');
     const endWithBuffer = new Date(period.end.getTime() + buffer * 60_000);
@@ -42,7 +42,7 @@ export class AvailabilityService {
       SELECT DISTINCT v.managing_branch_id AS "branchId", v.model_id AS "modelId"
         FROM vehicle v
         JOIN branch b ON b.id = v.managing_branch_id AND b.is_active
-       WHERE v.status NOT IN ('OUT_OF_SERVICE', 'RETIRED')
+       WHERE v.status NOT IN ('MAINTENANCE', 'OUT_OF_SERVICE', 'RETIRED')
          AND NOT EXISTS (SELECT 1 FROM vehicle_schedule_hold h
                           WHERE h.vehicle_id = v.id AND h.is_active
                             AND tstzrange(h.start_at, h.end_at) && tstzrange(${period.start}, ${endWithBuffer}))

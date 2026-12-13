@@ -231,8 +231,8 @@ body {
 .plain-list { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
 
 /* Ngăn kéo phải (QT-06b, ...) và khung AI */
-.scrim--end { place-items: stretch end; padding: 0; }
-.drawer { width: 100%; max-width: 480px; height: 100%; display: flex; flex-direction: column; background: var(--color-surface); outline: none; }
+.scrim--end { grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: stretch end; padding: 0; }
+.drawer { min-height: 0; width: 100%; max-width: 480px; height: 100%; display: flex; flex-direction: column; background: var(--color-surface); outline: none; }
 .drawer__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--color-border); }
 .drawer__close { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--color-muted); cursor: pointer; }
 .drawer__body { flex: 1; overflow-y: auto; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
