@@ -27,8 +27,9 @@ const CUSTOMERS = [
   { token: 'kh1', name: 'Lê Thảo', phone: '0900000001' },
   { token: 'kh2', name: 'Ngô Tuấn', phone: '0900000002' },
 ];
+const VEHICLE_REPLACEMENT_CLAUSE = 'Khi cơ sở không thể giao xe đã phân, khách có thể đồng ý nhận xe khác cùng loại có giá ngày không thấp hơn giá đã chốt. Giá thuê và tiền cọc giữ nguyên. Khách xác nhận bằng cách ký biên bản bàn giao ghi mẫu xe và biển số thực tế. Nếu khách từ chối, cơ sở hủy đơn và hoàn đủ tiền cọc, tiền thuê đã thu.';
 const POLICIES = [
-  { type: 'RENTAL_TERMS', title: 'Điều khoản thuê xe', content: 'Điều khoản thuê xe, phiên bản mẫu cho môi trường phát triển.' },
+  { type: 'RENTAL_TERMS', title: 'Điều khoản thuê xe', content: VEHICLE_REPLACEMENT_CLAUSE },
   { type: 'SERVICE_PROCESSING', title: 'Xử lý dữ liệu để cung cấp dịch vụ thuê xe', content: 'Chúng tôi xử lý dữ liệu của bạn để cung cấp dịch vụ thuê xe.' },
   { type: 'IDENTITY_DOCUMENTS', title: 'Lưu giấy tờ định danh và giấy phép lái xe', content: 'Ảnh giấy tờ được lưu tối đa theo thời hạn quy định.' },
   { type: 'MARKETING', title: 'Nhận thông tin ưu đãi', content: 'Bạn đồng ý nhận thông tin ưu đãi từ VehicleOps.' },
@@ -69,7 +70,10 @@ export async function seedDemo(prisma: PrismaClient): Promise<void> {
     await tx.$executeRaw`SELECT set_config('app.staff_id', ${director}, true)`;
     const policyIds = new Map<string, string>();
     for (const p of POLICIES) {
-      const policy = await tx.policy.create({ data: { title: p.title, policy_type: p.type } });
+      const policy = await tx.policy.create({ data: {
+        ...(p.type === 'RENTAL_TERMS' && { id: '8cb39b98-910a-4aeb-9de1-1cabcd93d266' }),
+        title: p.title, policy_type: p.type,
+      } });
       policyIds.set(p.type, policy.id);
       await tx.policyVersion.create({
         data: { policy_id: policy.id, content: p.content, status: 'published', effective_from: new Date('2026-10-01T00:00:00+07:00'), author_staff_id: director },

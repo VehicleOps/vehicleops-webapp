@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateIf } from 'class-validator';
 import { ENERGY_SOURCES, VEHICLE_TYPES, VehicleModelView } from '../fleet/models.dto';
 
 export class AvailabilityQuery {
@@ -69,9 +69,38 @@ export class ReservationAccepted {
   @ApiProperty() status!: string;
 }
 
+// Báo giá đơn mới, hoặc báo giá gia hạn khi có `rentalOrderId`.
+export class QuoteRequestDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() rentalOrderId?: string;
+  @ApiPropertyOptional() @ValidateIf((o: QuoteRequestDto) => !o.rentalOrderId) @IsUUID() vehicleModelId?: string;
+  @ApiPropertyOptional() @ValidateIf((o: QuoteRequestDto) => !o.rentalOrderId) @IsUUID() pickupBranchId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() returnBranchId?: string;
+  @ApiPropertyOptional() @ValidateIf((o: QuoteRequestDto) => !o.rentalOrderId) @IsString() @MaxLength(40) pickupAt?: string;
+  @ApiProperty({ description: 'ISO 8601 có múi giờ' }) @IsString() @MaxLength(40) returnAt!: string;
+}
+
+export class ExtendOrderDto {
+  @ApiProperty({ description: 'Giờ trả mới, ISO 8601 có múi giờ' }) @IsString() @MaxLength(40) returnAt!: string;
+}
+
+export class ExtensionQuoteView {
+  @ApiProperty() rentalOrderId!: string;
+  @ApiProperty() currentReturnAt!: string;
+  @ApiProperty() newReturnAt!: string;
+  @ApiProperty() extraDays!: number;
+  @ApiProperty() extraHours!: number;
+  @ApiProperty() dailyRate!: number;
+  @ApiProperty() hourlyRate!: number;
+  @ApiProperty() extensionAmount!: number;
+  @ApiProperty() newRentalAmount!: number;
+}
+
 export class ReservationView extends ReservationAccepted {
+  @ApiPropertyOptional() newReturnAt?: string;
+  @ApiPropertyOptional() extensionAmount?: number;
+  @ApiPropertyOptional({ type: String, nullable: true }) maxReturnAt?: string | null;
   @ApiPropertyOptional() rentalOrderId?: string;
   @ApiPropertyOptional() orderStatus?: string;
-  @ApiPropertyOptional({ enum: ['NO_VEHICLE_AVAILABLE', 'SCHEDULE_CONFLICT', 'INVALID_TRANSITION', 'SYSTEM_ERROR'] }) reason?: string;
+  @ApiPropertyOptional({ enum: ['NO_VEHICLE_AVAILABLE', 'SCHEDULE_CONFLICT', 'INVALID_TRANSITION', 'SYSTEM_ERROR', 'ORDER_NOT_EXTENDABLE', 'VEHICLE_DOCUMENT_EXPIRES'] }) reason?: string;
   @ApiPropertyOptional({ type: [ModelSuggestion] }) suggestions?: ModelSuggestion[];
 }

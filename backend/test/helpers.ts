@@ -16,6 +16,7 @@ export async function startApp(extra: Parameters<typeof createTestApp>[0] = []):
     DATABASE_URL_MIGRATE: process.env.TEST_DATABASE_URL_MIGRATE,
     JWT_SIGNING_KEY: 'test-signing-key-test-signing-key-123456',
     IDENTITY_DOC_KEY: Buffer.alloc(32, 7).toString('base64'),
+    TERMS_SUBSTITUTION_VERSIONS: '8cb39b98-910a-4aeb-9de1-1cabcd93d266:1',
     JWT_ISSUER: 'vehicleops',
     COOKIE_SECURE: 'false',
     S3_ENDPOINT: 'http://storage.test',

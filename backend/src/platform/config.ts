@@ -12,6 +12,7 @@ export interface AppConfig {
   smtpUrl: string | null;
   refreshTtlHours: { customer: number; internal: number };
   runWorker: boolean;
+  termsSubstitutionVersions: { policy_id: string; version_no: number }[];
   storage: { endpoint: string; region: string; accessKey: string; secretKey: string; buckets: { general: string; identity: string } };
 }
 
@@ -42,6 +43,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (corsOrigins.includes('*')) errors.push('CORS_ORIGINS không được chứa *');
   if (corsOrigins.length === 0) errors.push('CORS_ORIGINS là bắt buộc');
   const smtpUrl = env.SMTP_URL?.trim() || null;
+  // GD-03 có điều khoản thay thế phương tiện (D-48), dạng "policyId:versionNo,...". Mỗi môi trường có mã chính sách riêng;
+  // để trống thì chỉ cho đổi cùng mẫu.
+  const termsSubstitutionVersions = (env.TERMS_SUBSTITUTION_VERSIONS ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((pair) => {
+    const [policyId = '', version = ''] = pair.split(':');
+    const versionNo = Number(version);
+    if (!/^[0-9a-f-]{36}$/i.test(policyId) || !Number.isInteger(versionNo) || versionNo < 1) errors.push(`TERMS_SUBSTITUTION_VERSIONS sai dạng: ${pair}`);
+    return { policy_id: policyId.toLowerCase(), version_no: versionNo };
+  });
   if (nodeEnv === 'production' && !smtpUrl) errors.push('SMTP_URL là bắt buộc ở production');
   if (nodeEnv === 'production' && env.ENABLE_TEST_SUPPORT) errors.push('ENABLE_TEST_SUPPORT không được bật ở production');
 
@@ -62,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       internal: hours('REFRESH_TTL_INTERNAL_HOURS', 12),
     },
     runWorker: env.RUN_WORKER !== 'false',
+    termsSubstitutionVersions,
     storage: {
       endpoint: need('S3_ENDPOINT'),
       region: env.S3_REGION?.trim() || 'us-east-1',

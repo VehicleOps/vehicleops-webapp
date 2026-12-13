@@ -33,6 +33,55 @@ async function returnedAndSigned(nvvh: string, orderId: string) {
 }
 
 describe('nhận lại xe (R09, R10, R11, V05)', () => {
+  it.each([false, true])('V05 sau V06 tính phí đến lúc ROM thu hồi, quá hạn %s', async (overdue) => {
+    const { orderId, vehicleId, nvvh } = await deliveredOrder();
+    const path = `/vehicles/${vehicleId}`;
+    const version = (await api(nvvh).get(path)).body.version as number;
+    expect((await api(nvvh).post(path + '/out-of-service', version, { reason: 'Xe bị tạm giữ' })).status).toBe(200);
+    expect((await receive(nvvh, orderId)).body.errors[0].code).toBe('RECOVERY_REQUIRED');
+    expect((await api(nvvh).post(path + '/recover', version + 1)).status).toBe(403);
+    if (overdue) {
+      await afterDue(orderId, 110);
+      expect(await returns().markOverdue()).toBe(1);
+    }
+    const rom = await bearer(t, 'rom1');
+    expect((await api(rom).post(path + '/restore', version + 1)).status).toBe(422);
+    expect((await api(rom).post(path + '/recover', version)).status).toBe(412);
+    expect((await api(rom).post(path + '/recover', version + 1)).status).toBe(200);
+    expect((await api(rom).post(path + '/recover', version + 2)).status).toBe(409);
+    expect((await api(rom).post(path + '/retire', version + 2)).status).toBe(409);
+    const staff = await afterDue(orderId, 260);
+    expect(await returns().markOverdue()).toBe(0);
+    expect((await receive(staff, orderId)).body).toMatchObject({ status: 'RETURNED', lateFee: overdue ? 240000 : 0 });
+    expect(await ownerQuery(`SELECT payload->>'transition' AS transition FROM audit_event
+      WHERE entity_type = 'RentalOrder' AND entity_id = $1 AND action = 'RETURN'`, [orderId]))
+      .toEqual([{ transition: overdue ? 'R11' : 'R10' }]);
+    expect(await ownerQuery(`SELECT actual_return_at = (a.payload->>'recoveredAt')::timestamptz AS matched
+      FROM rental_order o JOIN audit_event a ON a.entity_id = o.vehicle_id::text WHERE o.id = $1 AND a.action = 'RECOVER'`, [orderId])).toEqual([{ matched: true }]);
+    // Khoảng đệm tính từ lúc nhận xe thực tế, không cắt lịch giữ về trước lúc xe về chi nhánh.
+    expect(await ownerQuery(`SELECT h.end_at >= o.return_at AS kept FROM vehicle_schedule_hold h JOIN rental_order o ON o.id = h.rental_order_id WHERE o.id = $1`, [orderId])).toEqual([{ kept: true }]);
+    const back = await recordedInspection(staff, orderId, 'RETURN');
+    const done = await sign(staff, back.id, back.version);
+    expect(done.body).toMatchObject({ inspection: { status: 'COMPARED' }, rentalOrder: { status: 'OPERATIONALLY_CLOSED' }, deposit: { refundAmount: 0 } });
+  });
+
+  it('TC-VEH-017: ROM vẫn có thể thanh lý xe mất chưa thu hồi sau V06', async () => {
+    const { vehicleId, nvvh, rom } = await deliveredOrder();
+    const path = `/vehicles/${vehicleId}`;
+    const version = (await api(nvvh).get(path)).body.version as number;
+    expect((await api(nvvh).post(path + '/out-of-service', version, { reason: 'Xe bị mất' })).status).toBe(200);
+    expect((await api(rom).post(path + '/retire', version + 1)).body.status).toBe('RETIRED');
+  });
+
+  it('V05 và thu hồi bị chặn nếu thiếu V06 của đơn', async () => {
+    const { orderId, vehicleId, nvvh, rom } = await deliveredOrder();
+    await ownerQuery("UPDATE vehicle SET status = 'OUT_OF_SERVICE' WHERE id = $1", [vehicleId]);
+    const path = `/vehicles/${vehicleId}`;
+    const version = (await api(rom).get(path)).body.version as number;
+    expect((await api(rom).post(path + '/recover', version)).status).toBe(422);
+    expect((await receive(nvvh, orderId)).body.errors[0].code).toBe('V06_REQUIRED');
+  });
+
   it('trả trễ: quá hạn sau ân hạn, phí theo đơn giá đã chốt, xe sang kiểm tra', async () => {
     const { orderId, vehicleId } = await deliveredOrder();
     await afterDue(orderId, 20);

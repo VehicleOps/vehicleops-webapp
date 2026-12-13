@@ -25,11 +25,11 @@ export class ShiftList {
   @ApiProperty() meta!: { total: number };
 }
 
-export const CASH_PURPOSES = ['DEPOSIT', 'RENTAL', 'CHARGE', 'DEBT', 'DEPOSIT_REFUND'] as const;
+export const CASH_PURPOSES = ['DEPOSIT', 'RENTAL', 'CHARGE', 'DEBT', 'DEPOSIT_REFUND', 'RENTAL_REFUND'] as const;
 
 export class CashPaymentDto {
   @ApiProperty() @IsUUID() rentalOrderId!: string;
-  // DEPOSIT thu cọc, RENTAL thu tiền thuê, CHARGE trả một khoản phí, DEBT trả công nợ, DEPOSIT_REFUND chi hoàn.
+  // DEPOSIT thu cọc, RENTAL thu tiền thuê, CHARGE trả một khoản phí, DEBT trả công nợ, DEPOSIT_REFUND chi hoàn cọc, RENTAL_REFUND chi tiền thuê chờ hoàn (D-45).
   @ApiProperty({ enum: CASH_PURPOSES }) @IsIn(CASH_PURPOSES) purpose!: (typeof CASH_PURPOSES)[number];
   @ApiPropertyOptional({ description: 'Bắt buộc khi purpose là CHARGE' }) @ValidateIf((o: CashPaymentDto) => o.purpose === 'CHARGE') @IsUUID() orderChargeId?: string;
   @ApiProperty() @IsInt() @Min(1) amount!: number;
@@ -78,6 +78,7 @@ export class DepositDetailView {
   @ApiProperty({ description: 'Tiền thuê còn phải thu trước khi giao xe' }) rentalFeeDue!: number;
   @ApiProperty({ description: 'Đang giữ cọc dự phòng và còn sự cố chờ xử lý' }) awaitingIncident!: boolean;
   @ApiProperty({ description: 'Tiền mặt còn chờ khách nhận tại quầy' }) pendingCashRefund!: number;
+  @ApiProperty({ description: 'Tiền thuê của đơn đã hủy còn chờ khách nhận tại quầy (D-45)' }) pendingRentalRefund!: number;
   @ApiProperty({ type: [PaymentView] }) payments!: PaymentView[];
 }
 

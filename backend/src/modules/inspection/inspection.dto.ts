@@ -64,6 +64,7 @@ export class DiffView {
 }
 
 export class InspectionView {
+  @ApiProperty({ nullable: true, type: String }) handoverVehicle!: string | null;
   @ApiProperty() id!: string;
   @ApiProperty() rentalOrderId!: string;
   @ApiProperty({ enum: INSPECTION_TYPES }) type!: string;

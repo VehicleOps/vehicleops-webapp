@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { etagOf } from '../../platform/occ';
 import { ApiBearerAuth, ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
@@ -7,7 +7,7 @@ import type { AccessScope } from '../../platform/access/scope';
 import { ApiConflict } from '../../platform/api-conflict';
 import { Idempotent } from '../../platform/idempotency';
 import { CashPaymentDto, CashPaymentView, CreateShiftDto, DepositDetailView, RefundList, ShiftList, ShiftView } from './finance.dto';
-import { DepositListQuery, DepositPage, DepositRecord } from './deposits.dto';
+import { DepositListQuery, DepositPage, DepositRecord, RemindDebtDto } from './deposits.dto';
 import { DepositsService } from './deposits.service';
 import { PaymentsService } from './payments.service';
 import { ShiftsService } from './shifts.service';
@@ -38,7 +38,7 @@ export class PaymentsController {
   @ApiConflict('INVALID_TRANSITION')
   @Post('payments/cash') @Roles('NVVH') @Idempotent({ required: true }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiCreatedResponse({ type: CashPaymentView })
   cash(@Body() dto: CashPaymentDto, @Scope() scope: AccessScope) {
-    const handlers = { DEPOSIT: 'collectDeposit', RENTAL: 'collectRental', CHARGE: 'collectCharge', DEBT: 'collectDebt', DEPOSIT_REFUND: 'payRefund' } as const;
+    const handlers = { DEPOSIT: 'collectDeposit', RENTAL: 'collectRental', CHARGE: 'collectCharge', DEBT: 'collectDebt', DEPOSIT_REFUND: 'payRefund', RENTAL_REFUND: 'payRentalRefund' } as const;
     return this.payments[handlers[dto.purpose]](scope, dto);
   }
 
@@ -68,6 +68,13 @@ export class DepositsController {
   @Get(':id') @ApiOkResponse({ type: DepositRecord, headers: { ETag: { schema: { type: 'string' } } } })
   async get(@Param('id', ParseUUIDPipe) id: string, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response) {
     const view = await this.deposits.get(scope, id);
+    res.setHeader('ETag', etagOf(view.version));
+    return view;
+  }
+
+  @Post(':id/reminders') @Roles('ROM') @ApiHeader({ name: 'If-Match', required: true }) @ApiConflict('INVALID_TRANSITION') @ApiCreatedResponse({ type: DepositRecord })
+  async remind(@Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch: string | undefined, @Body() dto: RemindDebtDto, @Scope() scope: AccessScope, @Res({ passthrough: true }) res: Response) {
+    const view = await this.deposits.remind(scope, id, ifMatch, dto.note);
     res.setHeader('ETag', etagOf(view.version));
     return view;
   }

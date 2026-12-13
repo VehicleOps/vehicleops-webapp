@@ -7,15 +7,12 @@ import { problems } from '../../platform/problem';
 import { QUEUES, QueueService } from '../../platform/queue';
 import { ConsentsService } from '../identity/consents.service';
 import { AvailabilityService } from './availability.service';
+import { ExtensionService } from './extension.service';
 import { QuoteService } from './quote.service';
+import { RESERVATION_JOB, type ReservationJob } from './reservation.job';
 import type { CreateOrderDto, ReservationAccepted, ReservationView } from './rental.dto';
 
-export interface ReservationJob {
-  requestId: string;
-}
-
-// Tác vụ giữ lịch giữ lâu hơn thư để còn tra được khi có sự cố; thử lại nhanh vì yêu cầu sau cùng mẫu đang chờ.
-export const RESERVATION_JOB = { retryLimit: 3, retryDelay: 1, retryBackoff: false, retentionSeconds: 86_400, deleteAfterSeconds: 86_400 } as const;
+export { RESERVATION_JOB, type ReservationJob };
 
 @Injectable()
 export class ReservationService {
@@ -26,6 +23,7 @@ export class ReservationService {
     private readonly quotes: QuoteService,
     private readonly consents: ConsentsService,
     private readonly availability: AvailabilityService,
+    private readonly extensions: ExtensionService,
   ) {}
 
   async submit(scope: AccessScope, dto: CreateOrderDto): Promise<ReservationAccepted> {
@@ -91,8 +89,15 @@ export class ReservationService {
       : undefined;
     const order = request.rental_order ?? request.target_order;
     const orderId = request.rental_order_id ?? request.target_order_id;
+    const extending = request.kind === 'EXTEND';
+    const done = extending && request.status === 'SUCCEEDED'
+      ? await this.db.client.rentalExtension.findFirst({ where: { rental_order_id: request.target_order_id!, new_return_at: request.return_at }, select: { extension_amount: true } })
+      : null;
+    const maxReturnAt = extending && request.reject_reason === 'SCHEDULE_CONFLICT' ? await this.extensions.maxReturnAt(request.target_order_id!) : undefined;
     return {
       requestId: request.id, status: request.status,
+      ...(done && { newReturnAt: request.return_at.toISOString(), extensionAmount: Number(done.extension_amount) }),
+      ...(maxReturnAt !== undefined && { maxReturnAt: maxReturnAt?.toISOString() ?? null }),
       ...(orderId && order && { rentalOrderId: orderId, orderStatus: order.status }),
       ...(request.reject_reason && { reason: request.reject_reason }),
       ...(suggestions && { suggestions }),

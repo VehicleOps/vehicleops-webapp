@@ -8,6 +8,7 @@ import { InspectionModule } from '../inspection/inspection.module';
 import { PolicyModule } from '../policy/policy.module';
 import { AvailabilityService } from './availability.service';
 import { ContractService } from './contract.service';
+import { ExtensionService } from './extension.service';
 import { OrderCommandsService } from './order-commands.service';
 import { OrdersService } from './orders.service';
 import { QuoteService } from './quote.service';
@@ -21,5 +22,5 @@ import { ReservationProcessor } from './reservation.processor';
 import { ReservationService } from './reservation.service';
 import { RiskService } from './risk.service';
 
-@Module({ imports: [FilesModule, FinanceModule, FleetModule, IdentityModule, IncidentModule, InspectionModule, PolicyModule], controllers: [AvailabilityController, RentalOrdersController, ReservationRequestsController, CustomersController, CustomerAccountsController, HandoverReadinessController, HandoverController, ReturnController, WriteOffController], providers: [ReturnService, HandoverService, SignatureUploadedGuard, RenterService, AvailabilityService, QuoteService, ReservationService, ReservationProcessor, RiskService, OrdersService, OrderCommandsService, ContractService] })
+@Module({ imports: [FilesModule, FinanceModule, FleetModule, IdentityModule, IncidentModule, InspectionModule, PolicyModule], controllers: [AvailabilityController, RentalOrdersController, ReservationRequestsController, CustomersController, CustomerAccountsController, HandoverReadinessController, HandoverController, ReturnController, WriteOffController], providers: [ReturnService, HandoverService, SignatureUploadedGuard, RenterService, AvailabilityService, QuoteService, ReservationService, ReservationProcessor, RiskService, ExtensionService, OrdersService, OrderCommandsService, ContractService] })
 export class RentalModule {}

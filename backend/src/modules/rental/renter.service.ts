@@ -91,6 +91,7 @@ export class RenterService {
       if (dto.rentalOrderId) await this.db.lock('rental_order', [dto.rentalOrderId]);
       const order = dto.rentalOrderId ? await this.orderFor(scope, customerId, dto.rentalOrderId) : null;
       if (dto.dateOfBirth) await this.customers.fillBirthDate(tx, customerId, dto.dateOfBirth);
+      await this.files.lockDocumentFiles(tx, objectKeys);
       // Lược đồ giữ một tệp mỗi dòng giấy tờ nên mặt sau là một dòng riêng cùng số.
       const rows: { id: string; docNumberMasked: string }[] = [];
       for (const objectKey of objectKeys) {

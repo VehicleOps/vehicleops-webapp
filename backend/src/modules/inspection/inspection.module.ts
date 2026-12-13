@@ -84,5 +84,5 @@ export class InspectionsController {
   }
 }
 
-@Module({ imports: [FilesModule, IncidentModule, MaintenanceModule, PolicyModule], controllers: [InspectionsController, ReadinessController], providers: [InspectionService, ReadinessService], exports: [InspectionService] })
+@Module({ imports: [FilesModule, IncidentModule, MaintenanceModule, PolicyModule], controllers: [InspectionsController, ReadinessController], providers: [InspectionService, ReadinessService], exports: [InspectionService, ReadinessService] })
 export class InspectionModule {}

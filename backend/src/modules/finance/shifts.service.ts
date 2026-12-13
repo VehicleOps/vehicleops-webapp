@@ -69,14 +69,6 @@ export class ShiftsService {
     return { shiftId: shift.id, cashFloatId: await this.floatOf(tx, shift.id) };
   }
 
-  // ROM không đứng quầy: chi từ két của ca đang mở gần nhất tại chi nhánh, ghi nhận theo người của ca.
-  async anyOpen(tx: Tx, branchId: string): Promise<{ cashFloatId: string; staffId: string }> {
-    const now = this.clock.now();
-    const shift = await tx.shift.findFirst({ where: { branch_id: branchId, started_at: { lte: now }, OR: [{ ended_at: null }, { ended_at: { gt: now } }] }, orderBy: { started_at: 'desc' } });
-    if (!shift) throw problems.guardFailed('Chi nhánh chưa có ca đang mở', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
-    return { cashFloatId: await this.floatOf(tx, shift.id), staffId: shift.staff_id };
-  }
-
   private async floatOf(tx: Tx, shiftId: string): Promise<string> {
     return (await tx.cashFloat.upsert({ where: { shift_id: shiftId }, create: { shift_id: shiftId, opening_balance: 0 }, update: {} })).id;
   }

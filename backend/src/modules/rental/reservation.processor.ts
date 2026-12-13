@@ -5,6 +5,7 @@ import { Clock } from '../../platform/clock';
 import { Database, type Tx } from '../../platform/database';
 import { QUEUES, QueueService } from '../../platform/queue';
 import { ParametersService } from '../policy/parameters.service';
+import { ExtensionService } from './extension.service';
 import { rentalCharge } from './pricing';
 import { RiskService } from './risk.service';
 import type { ReservationJob } from './reservation.service';
@@ -25,6 +26,7 @@ export class ReservationProcessor implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly parameters: ParametersService,
     private readonly risk: RiskService,
+    private readonly extensions: ExtensionService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -54,6 +56,15 @@ export class ReservationProcessor implements OnModuleInit {
     const pending = await this.db.client.reservationRequest.findUnique({ where: { id: requestId } });
     if (pending?.status !== 'QUEUED') return;
     if (pending.kind === 'APPROVE') return this.approve(requestId);
+    if (pending.kind === 'EXTEND') {
+      return this.db.run(async (tx) => {
+        const request = await this.claim(tx, requestId);
+        if (!request) return;
+        const refused = await this.extensions.apply(tx, request);
+        if (refused) return this.reject(requestId, refused);
+        await this.succeed(tx, requestId, {});
+      });
+    }
     // Tính rủi ro trước khi mở giao dịch giữ lịch (docs/backend/06 mục 7).
     const score = await this.risk.score(pending.customer_id);
     const needsApproval = score !== null && score > (await this.parameters.current('THETA'));
@@ -144,7 +155,7 @@ export class ReservationProcessor implements OnModuleInit {
     const [vehicle] = await tx.$queryRaw<{ id: string }[]>`
       SELECT v.id FROM vehicle v
        WHERE v.model_id = ${request.model_id}::uuid AND v.managing_branch_id = ${request.pickup_branch_id}::uuid
-         AND v.status NOT IN ('OUT_OF_SERVICE', 'RETIRED')
+         AND v.status NOT IN ('MAINTENANCE', 'OUT_OF_SERVICE', 'RETIRED')
          AND NOT EXISTS (SELECT 1 FROM vehicle_schedule_hold h
                           WHERE h.vehicle_id = v.id AND h.is_active
                             AND tstzrange(h.start_at, h.end_at) && tstzrange(${request.pickup_at}, ${endWithBuffer}))

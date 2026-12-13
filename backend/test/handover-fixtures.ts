@@ -23,7 +23,7 @@ export function inspectionApi(app: () => Started) {
   });
 
   // body null: xin URL nhưng không tải lên.
-  async function upload(auth: string, purpose: 'INSPECTION_PHOTO' | 'SIGNATURE' | 'IDENTITY_DOCUMENT' = 'INSPECTION_PHOTO', body: Buffer | null = JPEG) {
+  async function upload(auth: string, purpose: 'INSPECTION_PHOTO' | 'SIGNATURE' | 'IDENTITY_DOCUMENT' | 'INCIDENT_PHOTO' = 'INSPECTION_PHOTO', body: Buffer | null = JPEG) {
     const res = await api(auth).post('/uploads', undefined, { purpose, contentType: 'image/jpeg', sizeBytes: JPEG.length });
     const fileId = res.body.fileId as string;
     if (body) {
