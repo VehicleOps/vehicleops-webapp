@@ -32,7 +32,8 @@ export interface Branch {
   id: string;
   name: string;
   address: string;
-  openHours: string;
+  /** D-30 (ERD-23): back-end không lưu giờ mở cửa; giao diện dùng BRANCH_OPEN_HOURS khi thiếu. */
+  openHours?: string;
   status: string;
 }
 

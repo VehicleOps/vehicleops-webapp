@@ -48,6 +48,9 @@ describe('I01, TC-INC-001', () => {
     expect((await api(rom).get('/files/' + file)).status).toBe(200);
     const list = await api(nvvh).get('/incidents?status=RECORDED&branchId=' + q1);
     expect(list.body.items).toMatchObject([{ id, branchId: q1, vehicleId, source: 'CUSTOMER', severity: 'UNASSESSED' }]);
+    // Lọc nhiều trạng thái phân tách bằng dấu phẩy như các danh sách khác (QT-17 dùng RECORDED,PROCESSED).
+    expect((await api(nvvh).get('/incidents?status=RECORDED,PROCESSED&branchId=' + q1)).body.items.map((i: { id: string }) => i.id)).toEqual([id]);
+    expect((await api(nvvh).get('/incidents?status=PROCESSED&branchId=' + q1)).body.items).toEqual([]);
     expect(await ownerQuery(`SELECT a.payload->>'transition' AS transition, i.reported_by_customer_id = a.actor_account_id AS owner
       FROM incident i JOIN audit_event a ON a.entity_id = i.id::text WHERE i.id = $1`, [id])).toEqual([{ transition: 'I01', owner: true }]);
   });

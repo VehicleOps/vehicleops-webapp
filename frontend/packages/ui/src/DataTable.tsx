@@ -19,6 +19,7 @@ export interface DataTableProps<T> {
  */
 export function DataTable<T>({ caption, columns, rows, rowKey, onRowClick, actions }: DataTableProps<T>) {
   return (
+    <div className="data-table-scroll">
     <table className="data-table">
       <caption className="sr-only">{caption}</caption>
       <thead>
@@ -38,10 +39,11 @@ export function DataTable<T>({ caption, columns, rows, rowKey, onRowClick, actio
                 ) : c.render(row)}
               </td>
             ))}
-            {actions ? <td className="data-table__actions" onClick={(e) => e.stopPropagation()}>{actions(row)}</td> : null}
+            {actions ? <td className="data-table__actions" onClick={(e) => e.stopPropagation()}><div className="data-table__action-group">{actions(row)}</div></td> : null}
           </tr>
         ))}
       </tbody>
     </table>
+    </div>
   );
 }

@@ -14,8 +14,9 @@ export function formatKpi(key: KpiKey, v: number | null): string {
 
 /** Thẻ số liệu kèm so sánh kỳ trước; viền màu theo quy tắc tô sáng. Màu không phải kênh duy nhất: có mũi tên và chữ. */
 export function KpiCard({ metric, kpi, comparable }: { metric: KpiKey; kpi: Kpi; comparable: boolean }) {
-  const tone = comparable ? kpiTone(metric, kpi) : 'neutral';
   const change = kpi.changePercent;
+  // Chưa có kỳ trước thì không có cơ sở để gọi là có lợi hay bất lợi: giữ màu trung tính.
+  const tone = comparable && change !== null ? kpiTone(metric, kpi) : 'neutral';
   const Arrow = change === null || change === 0 ? ArrowRight : change > 0 ? ArrowUp : ArrowDown;
   return (
     <article className={`kpi-card kpi-card--${tone}`} aria-label={KPI_META[metric].label}>

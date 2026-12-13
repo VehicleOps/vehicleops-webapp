@@ -182,3 +182,12 @@ describe('Toàn văn điều khoản (KH-03, KH-08)', () => {
     expect(await screen.findByText(/Chưa tải được văn bản điều khoản/)).toBeInTheDocument();
   });
 });
+
+describe('KH-00 Chi nhánh khi back-end không trả giờ mở cửa (D-30)', () => {
+  it('dùng giờ mở cửa chung của ứng dụng, không làm hỏng trang chủ', async () => {
+    const noHours = { items: BRANCHES.items.map(({ openHours: _drop, ...b }) => b) };
+    stubApi(({ url }) => (url.pathname.endsWith('/branches') ? { body: noHours } : url.pathname.endsWith('/auth/refresh') ? { status: 401, body: {} } : undefined));
+    renderApp('/');
+    expect(await screen.findAllByText('Giờ mở cửa: 07:00 đến 21:00', {}, { timeout: 3000 })).toHaveLength(2);
+  });
+});

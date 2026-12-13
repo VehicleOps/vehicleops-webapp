@@ -159,7 +159,7 @@ function InternalTab({ onNotice }: { onNotice: (s: string) => void }) {
       {rows.length > 0 ? (
         <DataTable caption="Tài khoản nội bộ" rows={rows} rowKey={(a) => a.id}
           columns={[
-            { key: 'code', header: 'Mã nhân viên', render: (a) => a.staffCode },
+            { key: 'code', header: 'Mã nhân viên', render: (a) => <span className="data-table__nowrap">{a.staffCode}</span> },
             { key: 'name', header: 'Họ tên', render: (a) => a.fullName },
             { key: 'email', header: 'Email', render: (a) => a.email ?? '—' },
             { key: 'roles', header: 'Vai trò', render: (a) => roleText(a.roles) },

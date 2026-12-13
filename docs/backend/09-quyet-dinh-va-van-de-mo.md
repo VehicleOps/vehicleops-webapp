@@ -1,13 +1,13 @@
 # 09. Quyết định kiến trúc, giả định, câu hỏi mở và rủi ro
 
-Trạng thái: DRAFT. Mục "Cần nhóm quyết định" chỉ gồm những điểm ảnh hưởng thật tới kiến trúc, nghiệp vụ, bảo mật hoặc hợp đồng API.
+Trạng thái: DRAFT. D-55 đến D-61 và các mục chốt ngày 13/12/2026 (ADR-02, D-35, Q-09) do Claude chốt theo ủy quyền của nhóm, theo thông lệ hệ thống tương tự; lý do ở `DACN/quyet-dinh-13-12-2026.md`. Nhóm đọc lại khi commit. Mục "Cần nhóm quyết định" chỉ gồm những điểm ảnh hưởng thật tới kiến trúc, nghiệp vụ, bảo mật hoặc hợp đồng API.
 
 ## 1. Quyết định kiến trúc (ADR)
 
 | Mã | Quyết định | Lý do | Phương án bị loại | Trạng thái |
 |---|---|---|---|---|
 | ADR-01 | Modular Monolith NestJS, một tiến trình (HTTP, SSE, worker, định thời); dịch vụ `ml` Python tách riêng | `[REPORT]`; quy mô siêu nhỏ, nhỏ; SSE trong bộ nhớ | Microservices; tách worker ngay từ đầu | Theo báo cáo |
-| ADR-02 | Mỗi FSM là bảng hằng trong mã + một hàm `applyTransition`; service ghi CSDL | `[REPORT]` Thuật toán FSM; sinh test từ bảng; tính `allowedActions` | Workflow engine; lưu FSM trong CSDL | Đề xuất |
+| ADR-02 | Mỗi FSM là bảng hằng trong mã + một hàm `applyTransition`; service ghi CSDL | `[REPORT]` Thuật toán FSM; sinh test từ bảng; tính `allowedActions` | Workflow engine; lưu FSM trong CSDL | Giữ (13/12/2026). **Chưa hiện thực**: mã hiện kiểm trạng thái trực tiếp trong từng service, không có `*.fsm.ts`. Làm cho RentalOrder và Vehicle ở CV-10 của Giai đoạn 2; các kiểm tra hiện có giữ đến lúc đó |
 | ADR-03 | Lệnh ghi: `SELECT ... FOR UPDATE` theo thứ tự khóa toàn cục, so `version` với `If-Match`, cập nhật tăng `version`; `READ COMMITTED` | Loại cửa sổ giữa guard và ghi khi chạm nhiều bảng; không cần vòng thử lại `SERIALIZABLE` | Chỉ `UPDATE ... WHERE version` (thiếu cho lệnh nhiều bảng); `SERIALIZABLE` | Đề xuất |
 | ADR-04 | Giữ lịch: hàng đợi pg-boss `key_strict_fifo` theo mẫu xe + exclusion constraint | `[REPORT]` BR-S35, NFR-06 | Khóa Redis; chỉ dựa vào exclusion và thử lại | Theo báo cáo |
 | ADR-05 | Bảng `domain_event` ghi trong giao dịch làm nguồn SSE và `Last-Event-ID`; phát trong bộ nhớ sau cam kết | Không lệch dữ liệu và sự kiện khi tiến trình lỗi; nối lại được | Outbox relay riêng; WebSocket | Đề xuất |
@@ -43,7 +43,7 @@ Trạng thái: DRAFT. Mục "Cần nhóm quyết định" chỉ gồm những đ
 | D-32 | `hourlyRate` bắt buộc khi tạo bảng giá; bỏ mặc định 1/8 giá ngày ở máy chủ | WI-13 |
 | D-33 | `reservation_request` thêm `kind`, `created_by_account_id`, `target_order_id` (đơn đầu vào của duyệt, gia hạn; `rental_order_id` chỉ là đơn kết quả của tạo); `stored_file` thêm `id` (là `fileId`), `purpose`, `status` (`PENDING_UPLOAD`, `ATTACHED`), `checksum` cho phép rỗng khi chưa tải. Chi tiết [12](12-dong-bo-erd-12-12.md) S-9, bản gửi nhóm [13-gui-nhom](13-gui-nhom/README.md) | WI-14 đến WI-18, WI-22 |
 | D-34 | `ONE_WAY_FEE`: VNĐ, miền 0 đến 2.000.000, mặc định 0, khách đọc được; lấy giá trị lúc tạo đơn, ghi `price_snapshot.one_way_fee`. `[PROPOSED]`: nhóm xác nhận miền và thêm vào `tab:thamso` | WI-18 |
-| D-35 | Thang Bonus-Malus (phần trăm): khởi điểm 20; duyệt các lượt thuê đã xong theo thứ tự `actual_return_at`, lượt có sự cố quy trách nhiệm +20 cho mỗi sự cố, lượt không sự cố −5; giới hạn 0 đến 100 **sau mỗi lượt** (hạng sàn, điểm sạch không để dành được). Chưa có lượt thuê xong và chưa có sự cố thì "chưa đủ dữ liệu" (không chờ duyệt, giao diện hiện rõ). Sự cố quy trách nhiệm = sự cố `CLOSED` có khoản phí `INCIDENT` số tiền > 0 trên đơn của khách, **kể cả vi phạm giao thông** (D-36); sự cố tính vào lượt thuê của đơn đó, không theo ngày đóng sự cố. `[PROPOSED]` các con số 20, +20, −5: báo cáo không nêu, nhóm xác nhận | WI-14 |
+| D-35 | Thang Bonus-Malus (phần trăm): khởi điểm 20; duyệt các lượt thuê đã xong theo thứ tự `actual_return_at`, lượt có sự cố quy trách nhiệm +20 cho mỗi sự cố, lượt không sự cố −5; giới hạn 0 đến 100 **sau mỗi lượt** (hạng sàn, điểm sạch không để dành được). Chưa có lượt thuê xong và chưa có sự cố thì "chưa đủ dữ liệu" (không chờ duyệt, giao diện hiện rõ). Sự cố quy trách nhiệm = sự cố `CLOSED` có khoản phí `INCIDENT` số tiền > 0 trên đơn của khách, **kể cả vi phạm giao thông** (D-36); sự cố tính vào lượt thuê của đơn đó, không theo ngày đóng sự cố. Các con số 20, +20, −5 chốt ngày 13/12/2026 làm giá trị ban đầu; hiệu chỉnh khi có dữ liệu (CV-09) | WI-14 |
 | D-36 | Vi phạm giao thông là sự cố (`incident_type = TRAFFIC_VIOLATION`, UC-21): tính vào Bonus-Malus như sự cố khác. Thời gian giữ cọc dự phòng (`HOLDBACK_RATE`, `HOLDBACK_DAYS`) là để chờ kết quả phạt: tiền phạt ROM đã duyệt trừ vào khoản đang giữ (D08 HOLDBACK → SETTLING); vượt khoản giữ thì ghi công nợ (D07, D13). Chưa hoàn phần giữ khi còn vi phạm `RECORDED`, `VERIFIED`, `PROPOSAL` của đơn (guard D09, D14, D15). Người dùng chốt 12/12/2026 | WI-14, WI-26, WI-20 |
 | D-37 | ROM hủy đơn (QT-14) bắt buộc chọn nguyên nhân: `FACILITY` (từ phía cơ sở) thì hoàn toàn bộ cọc, không xét mốc H (BR-L08); `CUSTOMER_REQUEST` thì theo BR-P02 như khách tự hủy. Không có mặc định. Khách và NVVH luôn theo BR-P02; NVVH gặp lỗi phía cơ sở thì đổi xe hoặc báo ROM. `cause` lưu ở `payload` của `audit_event`, không thêm cột. Đã cập nhật báo cáo (R05, BR-P02, UC-07 luồng 1a, bảng API) và Figma QT-14c ngày 12/12/2026 | WI-18 |
 | D-38 | Kho đối tượng dev và test dùng image `cgr.dev/chainguard/minio` (ghim digest) vì `minio/minio` không còn phát hành công khai; vẫn là MinIO, giao thức S3. Ở dev chạy `user: root` để ghi được volume. Production: bucket do hạ tầng cấp, bật mã hóa phía máy chủ. `[PROPOSED]` | WI-22 |
@@ -65,6 +65,14 @@ Trạng thái: DRAFT. Mục "Cần nhóm quyết định" chỉ gồm những đ
 | D-54 | Cờ đến hạn bảo dưỡng theo km: (a) mốc km chỉ đặt lại khi lệnh hoàn tất là lệnh định kỳ, nhận biết bằng `incident_id` và `readiness_check_id` cùng trống (lệnh từ V08, V10 không đặt lại vì sửa hư hỏng không thay bảo dưỡng định kỳ); (b) xe chưa có lệnh định kỳ nào lấy mốc là số km lúc đưa vào khai thác (lưu vết V01, không có thì `vehicle.odometer` lúc tạo xe), không tính từ 0; (c) "Bảo dưỡng ngay" chỉ áp dụng cho xe `AVAILABLE` (V11); xe `RESERVED` thì back-end từ chối, giao diện tắt nút và hướng dẫn hẹn ngày sau lượt thuê hoặc đổi xe cho đơn trước. `[PROPOSED]` | Người dùng chốt 13/12/2026; BR-S23, V11, D-11 |
 | Q-01 | Tiền thuê: ngày đủ 24 giờ × `daily_rate`; giờ lẻ (làm tròn lên) ≤ M thì × `hourly_rate`, không vượt `daily_rate`; > M thì tính thêm một ngày | WI-18 |
 | Q-02 | Phí trễ: cùng công thức với phần trễ sau ân hạn G phút, đơn giá theo Price Snapshot, không có hệ số phạt | WI-18 |
+| D-55 | Biên bản (BR-S08, K02): sáu nhóm do NVVH lập `ODO`, `NHIEN_LIEU`, `NGOAI_THAT`, `AN_TOAN`, `NOI_THAT`, `PHU_KIEN` (giấy tờ xe và phụ kiện); xác nhận của khách là chữ ký ở K04; ảnh tối thiểu theo TN-12: ODO 1, ngoại thất 4, mỗi mục hư hỏng 1. Báo cáo sửa theo mã (BR-S08, K02, UC-14, TC-INS-002) | Báo cáo cũ ghi nhóm 6 là xác nhận của khách, mỗi nhóm có ảnh |
+| D-56 | C3 không đạt (FR-02, TC-VEH-020): vẫn trả 422 `READINESS_CHECK_FAILED`, xe ở `CLEANING`; trong giao dịch riêng ghi lưu vết `READINESS_ACCESSORY_MISSING` và thông báo `VEHICLE_ACCESSORY_MISSING` cho quản lý chi nhánh. Không đổi hợp đồng API | TC-VEH-020 |
+| D-57 | Nhắc trước hạn giấy tờ (BR-S07, FR-03): `remindExpiring()` chạy cùng tác vụ quét hạn; bản còn hạn xa nhất của mỗi loại hết hạn trong `N` ngày thì báo quản lý chi nhánh (`VEHICLE_DOCUMENT_EXPIRING`, `ref_id` là mã bản giấy tờ), mỗi bản một lần | FR-03 |
+| D-58 | NFR-03: bật mã hóa phía máy chủ cho kho ảnh ở môi trường triển khai (CV-12); dev và test giữ nguyên | `06` mục 4 |
+| D-59 | `GET /incidents?status=` nhận nhiều trạng thái cách nhau dấu phẩy như các danh sách khác (QT-17 gọi `RECORDED,PROCESSED`). Không đổi snapshot OpenAPI vì tham số vẫn là chuỗi | F-40 |
+| D-60 | QT-17 gửi `{ targetType, targetId, staffId }` theo C-77; bỏ ô hạn hoàn thành và ghi chú trên màn vì API không nhận | F-40 |
+| D-61 | Duyệt snapshot OpenAPI (D-06) theo luồng: N duyệt mô-đun do V viết và ngược lại, ở tuần 1 Giai đoạn 2 (CV-01) | ADR-06 |
+| Q-09 | Doanh thu của QT-18 gồm tiền thuê đã chốt của đơn đã giao, phí gia hạn và phí trễ, theo ngày tạo đơn; không tính tiền cọc và tiền đền bù. Tỷ lệ sử dụng và ngưỡng bất thường giữ như mã hiện tại | FR-20 |
 | Q-04 | Hoàn tiền tự động qua API hoàn tiền của VNPay (toàn phần hoặc một phần); `FAILED` thì báo ROM, ROM hoàn bằng chuyển khoản và ghi mã chứng từ; cọc tiền mặt hoàn tại quầy | WI-20 |
 
 ## 3. Cần nhóm quyết định
@@ -89,7 +97,6 @@ Các xung đột phát sinh khi làm theo ERD (ERD-07, 08, 10, 13, 14, 15, 16, 1
 | Q-06 | ROM duyệt đơn chờ duyệt có được chọn mẫu xe thay thế (FR-29)? Thân lệnh `approve` có `vehicleModelId`? | Kiểm mã QT-02; nếu có thì nhận trường tùy chọn | Phụ lục API |
 | Q-07 | Như D-09 | — | — |
 | Q-08 | Khách rút đồng ý `AI_PERSONALIZATION` thì có tính điểm rủi ro không (BR-L11 nêu đánh giá rủi ro trong mục đích xin đồng ý)? | Không dùng cho gợi ý; điểm rủi ro theo Bonus-Malus từ lịch sử nội bộ vẫn tính | BR-L11, FR-16 |
-| Q-09 | Công thức chi tiết từng KPI của QT-18 (doanh thu ghi nhận lúc nào, tỷ lệ sử dụng theo giờ hay ngày, ngưỡng bất thường) | Theo FR-20 và mock | FR-20 |
 | Q-10 | Kết quả phạt nguội đến **sau** khi đã hết thời gian giữ cọc và đã hoàn phần giữ (D09): thu thế nào? Cọc đã đóng nên không trừ được, cũng không quay lại DEBT | Vẫn ghi sự cố và khoản phí (tính vào Bonus-Malus); ROM liên hệ khách thu ngoài hệ thống, ghi chú vào sự cố; không mở lại cọc | 05 Deposit FSM, UC-21 |
 
 ## 5. Giả định đang dùng

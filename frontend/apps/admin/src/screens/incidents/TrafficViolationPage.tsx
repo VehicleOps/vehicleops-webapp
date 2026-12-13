@@ -19,11 +19,17 @@ export function TrafficViolationPage() {
   const [plate, setPlate] = useState('');
   const [violatedAt, setViolatedAt] = useState('');
   const [amount, setAmount] = useState('');
+  const [location, setLocation] = useState('');
+  const [violationCode, setViolationCode] = useState('');
+  const [dueAt, setDueAt] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [fine, setFine] = useState<string | null>(null);
   const reconcile = useMutation({
     mutationFn: async () => (await internalApi.post<Reconciliation>('/traffic-violations/reconciliations', {
-      body: { plate: plate.trim().toUpperCase(), violatedAt: new Date(violatedAt).toISOString(), ...(amount && { amount: Number(amount) }) },
+      body: {
+        plate: plate.trim().toUpperCase(), violatedAt: new Date(violatedAt).toISOString(), location: location.trim(), violationCode: violationCode.trim(),
+        dueAt: new Date(dueAt).toISOString(), ...(amount && { amount: Number(amount) }),
+      },
     })).data,
     onSuccess: (r) => { setNotice(null); setFine(r.amount ? String(r.amount) : amount); },
   });
@@ -49,9 +55,12 @@ export function TrafficViolationPage() {
         <ErrorBanner error={Object.keys(errors).length ? null : reconcile.error} onRetry={() => reconcile.reset()} />
         <TextInput label="Biển số" required value={plate} onChange={(e) => setPlate(e.target.value)} error={errors.plate} hint="Ví dụ 51A-123.45" />
         <TextInput label="Thời điểm vi phạm" required type="datetime-local" value={violatedAt} onChange={(e) => setViolatedAt(e.target.value)} error={errors.violatedAt} />
+        <TextInput label="Địa điểm vi phạm" required value={location} onChange={(e) => setLocation(e.target.value)} error={errors.location} />
+        <TextInput label="Mã lỗi vi phạm" required value={violationCode} onChange={(e) => setViolationCode(e.target.value)} error={errors.violationCode} hint="Theo thông báo phạt nguội" />
+        <TextInput label="Hạn xử lý" required type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} error={errors.dueAt} hint="Ghi trên thông báo phạt" />
         <TextInput label="Mức phạt (đ)" type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} error={errors.amount} />
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <Button disabled={!plate.trim() || !violatedAt} loading={reconcile.isPending} loadingLabel="Đang đối chiếu..." onClick={() => reconcile.mutate()}>Đối chiếu</Button>
+          <Button disabled={!plate.trim() || !violatedAt || !location.trim() || !violationCode.trim() || !dueAt} loading={reconcile.isPending} loadingLabel="Đang đối chiếu..." onClick={() => reconcile.mutate()}>Đối chiếu</Button>
         </div>
       </section>
 

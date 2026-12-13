@@ -123,7 +123,7 @@ export function ParamsPage({ group }: { group: 'BUSINESS' | 'AI' }) {
                   {p.valueType === 'BOOLEAN' ? (
                     <Checkbox disabled={save.isPending} label={lb.name} checked={Number(draftOf(p)) === 1} onChange={(e) => edit(p, e.target.checked ? '1' : '0')} />
                   ) : (
-                    <TextInput label={`Giá trị: ${lb.name}`} type="number" disabled={save.isPending} step="any" value={draftOf(p)} error={err}
+                    <TextInput label="Giá trị" aria-label={`Giá trị: ${lb.name}`} type="number" disabled={save.isPending} step="any" value={draftOf(p)} error={err}
                       hint={unitLabel(p.unit) || undefined}
                       onChange={(e) => edit(p, e.target.value)} />
                   )}

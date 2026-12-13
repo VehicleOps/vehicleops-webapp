@@ -41,7 +41,7 @@ describe('QT-17 Phân công', () => {
     await user.selectOptions(await screen.findByLabelText(/Người thực hiện/), 'NV-6');
     await user.click(screen.getByRole('button', { name: 'Phân công' }));
     expect(await screen.findByText(/Đã phân công xác minh sự cố cho Hồ Nam/)).toBeInTheDocument();
-    expect(calls.find((c) => c.method === 'POST' && c.path === '/assignments')?.body).toEqual({ kind: 'INCIDENT_VERIFICATION', incidentId: 'SC-1', assigneeId: 'NV-6' });
+    expect(calls.find((c) => c.method === 'POST' && c.path === '/assignments')?.body).toEqual({ targetType: 'INCIDENT', targetId: 'SC-1', staffId: 'NV-6' });
   });
 });
 
@@ -49,6 +49,9 @@ describe('QT-16 Vi phạm giao thông', () => {
   const fill = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.type(await screen.findByLabelText(/Biển số/), '51a-123.45');
     await user.type(screen.getByLabelText(/Thời điểm vi phạm/), '2026-12-05T10:00');
+    await user.type(screen.getByLabelText(/Địa điểm vi phạm/), 'Nguyễn Huệ, Quận 1');
+    await user.type(screen.getByLabelText(/Mã lỗi vi phạm/), 'VUOT_DEN_DO');
+    await user.type(screen.getByLabelText(/Hạn xử lý/), '2026-12-20T17:00');
     await user.click(screen.getByRole('button', { name: 'Đối chiếu' }));
   };
   it('khớp đơn: sửa nội dung thông báo, xác nhận tạo sự cố và không nói đã khấu trừ', async () => {
@@ -65,6 +68,7 @@ describe('QT-16 Vi phạm giao thông', () => {
     await user.click(screen.getByRole('button', { name: 'Xác nhận và thông báo' }));
     expect(await screen.findByText(/Sự cố SC-9 đã được tạo/)).toBeInTheDocument();
     expect(screen.queryByText(/đã khấu trừ/)).not.toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/traffic-violations/reconciliations')?.body).toMatchObject({ plate: '51A-123.45', location: 'Nguyễn Huệ, Quận 1', violationCode: 'VUOT_DEN_DO' });
     expect(calls.find((c) => c.path.endsWith('/confirm'))?.body).toEqual({ amount: 300000, notice: 'Vui lòng xác nhận khoản phạt.' });
   });
   it('ngoài thời gian thuê và biển số không khớp hiện thông báo riêng', async () => {
@@ -97,6 +101,17 @@ describe('QT-18, QT-19 Báo cáo', () => {
     expect(screen.getByRole('article', { name: 'Doanh thu' })).not.toHaveClass('kpi-card--good');
     expect(screen.getByRole('img', { name: /Doanh thu theo ngày/ })).toBeInTheDocument();
     expect(calls.some((c) => c.path === '/reports/operations' && c.url.searchParams.get('compareTo') === 'previous')).toBe(true);
+  });
+  it('chưa có kỳ trước thì không tô có lợi hay bất lợi', async () => {
+    stubApi(({ path }) => (path === '/reports/operations' ? { body: { from: '', to: '', branchIds: ['CN-Q1'], empty: false,
+      kpis: { revenue: kpi(4_800_000, 0, null), orders: kpi(3, 0, null), utilizationRate: kpi(0.07, null, null), averageRentalHours: kpi(40, null, null), incidents: kpi(0, null, null), overdueOrders: kpi(0, null, null), cancelledOrders: kpi(0, null, null) },
+      series: [{ date: '2026-12-01', revenue: 4_800_000, orders: 3, incidents: 0 }] } } : undefined));
+    renderApp('/bao-cao/van-hanh');
+    const revenue = await screen.findByRole('article', { name: 'Doanh thu' });
+    expect(revenue).not.toHaveClass('kpi-card--good');
+    expect(screen.getByRole('article', { name: 'Số đơn' })).not.toHaveClass('kpi-card--good');
+    expect(within(revenue).getByText('Chưa có kỳ trước để so sánh')).toBeInTheDocument();
+    expect(screen.queryByText(/có lợi|bất lợi/)).not.toBeInTheDocument();
   });
   it('không có dữ liệu hiện trạng thái rỗng', async () => {
     stubApi(({ path }) => (path === '/reports/operations' ? { body: { from: '', to: '', branchIds: [], empty: true, kpis: {}, series: [] } } : undefined));

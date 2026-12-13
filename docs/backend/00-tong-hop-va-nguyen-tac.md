@@ -133,6 +133,7 @@ Không dùng: Redis, Kafka, microservices, Kubernetes, event sourcing, CQRS đ�
 | ERD-08 | Theo ERD: mỗi chi nhánh đang hoạt động có đúng một ROM; `/branches` trả `manager`, thêm `PUT /branches/{id}/manager` (C-75); báo cáo đã sửa |
 | Khác | Biên bản: chỉ người lập ghi được các nhóm thông tin |
 | D-07, D-20 đến D-26 | Chốt ngày 12/12/2026 sau khi tham khảo Auth0, Okta, IETF OAuth WG, MDN Web Locks, OWASP, ICO; chi tiết ở `09` mục 2: kiểm phiên không cache; `consentDocuments[]`; login 200 `accessToken: null` khi chưa có vai trò; refresh nghiêm + Web Locks ở `api-client`; ROM xem chi nhánh mình phụ trách; SMTP qua biến môi trường; đổi mật khẩu sai 5 lần thu hồi phiên; không có 409 idempotency |
+| Q-09 | Chốt ngày 13/12/2026 (`09`, mục Q-09): doanh thu KPI QT-18 là tiền thuê đã chốt của đơn đã giao cộng phí gia hạn và phí trễ, theo ngày tạo đơn; không tính cọc và tiền đền bù |
 
 ### 4.2. Còn mở (không chặn Phase 1 đến 3)
 
@@ -146,7 +147,6 @@ Không dùng: Redis, Kafka, microservices, Kubernetes, event sourcing, CQRS đ�
 | Q-05 | AC-13 "người trả xe" | Trả cả `customerName`, `returnedByName` | — |
 | Q-06 | ROM duyệt đơn có chọn mẫu xe thay thế | Kiểm QT-02 | P3 |
 | Q-08 | Rút đồng ý `AI_PERSONALIZATION` và điểm rủi ro | Bonus-Malus vẫn tính | WI-34 |
-| Q-09 | Công thức KPI QT-18 | Theo FR-20 và mock | WI-33 |
 | ERD-06 đến ERD-21 | Đã chỉnh API và báo cáo theo ERD (C-74 đến C-82, `04` mục 7, `10` mục 8). Còn: ERD-17 (`version`), ERD-14 (ODO), ERD-19, 21 (lỗi SQL, nhóm xem lại) | Chờ nhóm | 8 CONDITIONAL |
 | R-09 | Lịch sử thống nhất thiếu 19.15, 19.17, 19.19, 19.23, 19.26 | Hỏi agent front-end | — |
 

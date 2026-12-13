@@ -52,6 +52,15 @@ describe('quay vòng xe (V07 đến V10, D-44)', () => {
     const low = await check(nvvh, vehicleId, 30, { C2: false });
     expect(low.body.errors).toEqual([{ code: 'READINESS_CHECK_FAILED', target: 'C2' }]);
     expect((await vehicle(nvvh, vehicleId)).status).toBe('CLEANING');
+    expect(await ownerQuery(`SELECT count(*)::int AS n FROM notification WHERE notif_type = 'VEHICLE_ACCESSORY_MISSING' AND ref_id = $1`, [vehicleId])).toEqual([{ n: 0 }]);
+
+    // TC-VEH-020: thiếu phụ kiện bị từ chối, xe vẫn vệ sinh, quản lý chi nhánh được báo và có lưu vết.
+    const accessory = await check(nvvh, vehicleId, 80, { C3: false });
+    expect(accessory.body.errors).toEqual([{ code: 'READINESS_CHECK_FAILED', target: 'C3' }]);
+    expect((await vehicle(nvvh, vehicleId)).status).toBe('CLEANING');
+    expect(await ownerQuery(`SELECT count(*)::int AS n FROM notification WHERE notif_type = 'VEHICLE_ACCESSORY_MISSING' AND ref_id = $1`, [vehicleId])).not.toEqual([{ n: 0 }]);
+    expect(await ownerQuery(`SELECT count(*)::int AS n FROM audit_event WHERE action = 'READINESS_ACCESSORY_MISSING' AND entity_id = $1`, [vehicleId])).toEqual([{ n: 1 }]);
+    expect(await ownerQuery('SELECT count(*)::int AS n FROM readiness_check WHERE vehicle_id = $1', [vehicleId])).toEqual([{ n: 0 }]);
 
     const done = await check(nvvh, vehicleId, 80);
     expect(done.body).toMatchObject({ result: 'PASSED', failed: [], vehicle: { status: 'AVAILABLE' } });
@@ -215,5 +224,26 @@ describe('chỉ số và hạn giấy tờ', () => {
     expect((await vehicle(await bearer(t, 'rom1'), vehicleId)).status).toBe('OUT_OF_SERVICE');
     expect(await ownerQuery(`SELECT 1 FROM notification WHERE ref_id = $1 AND ref_type = 'RentalOrder' AND notif_type = 'VEHICLE_SWAP_REQUIRED'`, [orderId])).toHaveLength(1);
     expect(await ownerQuery(`SELECT 1 FROM notification WHERE ref_id = $1 AND notif_type = 'VEHICLE_DOCUMENTS_EXPIRED'`, [vehicleId])).toHaveLength(1);
+  });
+
+  it('BR-S07: nhắc quản lý trước N ngày, mỗi bản giấy tờ một lần; gia hạn thì thôi nhắc', async () => {
+    const { vehicleId } = await soonOrder();
+    const service = t.app.get(ReadinessService);
+    const reminders = () => ownerQuery(`SELECT n.ref_id FROM notification n JOIN vehicle_document d ON d.id::text = n.ref_id WHERE d.vehicle_id = $1 AND n.notif_type = 'VEHICLE_DOCUMENT_EXPIRING'`, [vehicleId]);
+    await ownerQuery(`UPDATE vehicle_document SET valid_until = current_date + 400 WHERE vehicle_id = $1`, [vehicleId]);
+    await service.remindExpiring();
+    expect(await reminders()).toHaveLength(0);
+    // N mặc định 30 ngày: bảo hiểm còn 10 ngày thì nhắc, chạy lại không nhắc thêm.
+    await ownerQuery(`UPDATE vehicle_document SET valid_until = current_date + 10 WHERE vehicle_id = $1 AND doc_type = 'LIABILITY_INSURANCE'`, [vehicleId]);
+    await service.remindExpiring();
+    const first = await reminders();
+    expect(first.length).toBeGreaterThan(0);
+    await service.remindExpiring();
+    expect(await reminders()).toEqual(first);
+    // Có bản mới còn hạn xa thì bản cũ không còn được xét.
+    await ownerQuery(`INSERT INTO vehicle_document (vehicle_id, doc_type, doc_number, issued_at, valid_until) VALUES ($1, 'LIABILITY_INSURANCE', 'BH-MOI', current_date, current_date + 365)`, [vehicleId]);
+    await ownerQuery(`UPDATE vehicle_document SET valid_until = current_date + 5 WHERE vehicle_id = $1 AND doc_type = 'LIABILITY_INSURANCE' AND doc_number <> 'BH-MOI'`, [vehicleId]);
+    await service.remindExpiring();
+    expect(await reminders()).toEqual(first);
   });
 });

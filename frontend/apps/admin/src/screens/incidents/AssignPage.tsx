@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { incidentTypeLabel } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
-import { Banner, Button, Select, TextArea, TextInput } from '@vehicleops/ui';
+import { Banner, Button, Select } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../../ErrorBanner';
 import type { AssignableUser, Incident, ListResponse } from '../../types';
 
@@ -18,8 +18,6 @@ export function AssignPage() {
   const [params] = useSearchParams();
   const [incidentId, setIncidentId] = useState(params.get('incident') ?? '');
   const [assigneeId, setAssigneeId] = useState('');
-  const [dueAt, setDueAt] = useState('');
-  const [note, setNote] = useState('');
   const incidents = useQuery({
     queryKey: ['incidents', 'assignable'],
     queryFn: async () => (await internalApi.get<ListResponse<Incident>>('/incidents', { query: { status: 'RECORDED,PROCESSED', pageSize: 100 } })).data.items,
@@ -32,25 +30,26 @@ export function AssignPage() {
     queryFn: async () => (await internalApi.get<{ items: AssignableUser[] }>('/assignable-users', { query: { role: 'NVVH', branchId: incident!.branchId } })).data.items,
   });
   const assign = useMutation({
-    mutationFn: () => internalApi.post('/assignments', { body: { kind: kind!.kind, incidentId, assigneeId, ...(dueAt && { dueAt }), ...(note.trim() && { note: note.trim() }) } }),
+    mutationFn: () => internalApi.post('/assignments', { body: { targetType: 'INCIDENT', targetId: incidentId, staffId: assigneeId } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['incidents'] }),
   });
   const errors = fieldErrorsOf(assign.error);
+  // Hợp đồng API C-77: POST /assignments nhận { targetType, targetId, staffId }; loại việc suy từ trạng thái sự cố.
   const who = staff.data?.find((s) => s.id === assigneeId)?.name;
 
   if (assign.isSuccess) {
     return (
       <div className="stack">
         <Banner tone="good">Đã phân công {kind?.label.toLowerCase()} cho {who ?? 'nhân viên'}. Người được giao nhận thông báo và thấy việc ở mục Việc hôm nay.</Banner>
-        <div><Button kind="secondary" onClick={() => { assign.reset(); setIncidentId(''); setAssigneeId(''); setNote(''); setDueAt(''); }}>Phân công việc khác</Button></div>
+        <div><Button kind="secondary" onClick={() => { assign.reset(); setIncidentId(''); setAssigneeId(''); }}>Phân công việc khác</Button></div>
       </div>
     );
   }
   return (
     <div className="stack" style={{ maxWidth: 560 }}>
       <ErrorBanner error={Object.keys(errors).length ? null : assign.error} onReload={() => void incidents.refetch()} />
-      {errors.assigneeId ? <Banner tone="attention">Người này không thuộc chi nhánh của sự cố hoặc không trong ca. Chọn người khác.</Banner> : null}
-      <Select label="Sự cố" required value={incidentId} onChange={(e) => { setIncidentId(e.target.value); setAssigneeId(''); }} error={errors.incidentId}>
+      {errors.staffId ? <Banner tone="attention">Người này không thuộc chi nhánh của sự cố hoặc không trong ca. Chọn người khác.</Banner> : null}
+      <Select label="Sự cố" required value={incidentId} onChange={(e) => { setIncidentId(e.target.value); setAssigneeId(''); }} error={errors.targetId}>
         <option value="">Chọn sự cố</option>
         {incidents.data?.map((i) => <option key={i.id} value={i.id}>{i.id} · {incidentTypeLabel(i.type)}{i.vehiclePlate ? ` · ${i.vehiclePlate}` : ''}</option>)}
       </Select>
@@ -60,8 +59,6 @@ export function AssignPage() {
         <option value="">Chọn nhân viên</option>
         {staff.data?.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.staffCode})</option>)}
       </Select>
-      <TextInput label="Hạn hoàn thành" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
-      <TextArea label="Ghi chú" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <Button disabled={!kind || !assigneeId} loading={assign.isPending} loadingLabel="Đang phân công..." onClick={() => assign.mutate()}>Phân công</Button>
       </div>

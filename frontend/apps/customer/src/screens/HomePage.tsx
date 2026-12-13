@@ -12,6 +12,9 @@ import { readBooking, validateTimes, writeBooking, whenHint } from '../booking';
 import { useBranches, usePolicyParameters, useVehicleModels } from '../queries';
 import { ModelCard } from './ModelCard';
 
+/** D-30: giờ mở cửa dùng chung cho mọi chi nhánh, là cấu hình của ứng dụng khách. */
+const BRANCH_OPEN_HOURS: string = import.meta.env.VITE_BRANCH_OPEN_HOURS ?? '07:00-21:00';
+
 const STEPS = [
   { title: 'Tìm xe', body: 'Chọn chi nhánh, thời gian nhận trả và loại xe để xem mẫu xe còn trống.' },
   { title: 'Đặt xe', body: 'Xem báo giá và gửi yêu cầu giữ chỗ.' },
@@ -136,7 +139,7 @@ export function HomePage() {
               <div key={b.id} className="card stack">
                 <p className="text-title row" style={{ margin: 0 }}><MapPin size={20} aria-hidden="true" />{b.name}</p>
                 <p className="text-muted" style={{ margin: 0 }}>{b.address}</p>
-                <p className="text-small text-muted" style={{ margin: 0 }}>Giờ mở cửa: {b.openHours.replace('-', ' đến ')}</p>
+                <p className="text-small text-muted" style={{ margin: 0 }}>Giờ mở cửa: {(b.openHours ?? BRANCH_OPEN_HOURS).replace('-', ' đến ')}</p>
               </div>
             ))}
           </div>

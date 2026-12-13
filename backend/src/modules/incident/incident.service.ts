@@ -258,7 +258,7 @@ export class IncidentService {
     if (query.branchId && (customer || !canAccessBranch(scope, query.branchId))) throw problems.forbidden('Chi nhánh ngoài phạm vi');
     const where: Prisma.IncidentWhereInput = {
       ...(customer ? { rental_order: { customer_id: scope.customerId! } } : { branch_id: query.branchId ?? branchFilter(scope) }),
-      ...(query.rentalOrderId && { rental_order_id: query.rentalOrderId }), ...(query.status && { status: query.status }),
+      ...(query.rentalOrderId && { rental_order_id: query.rentalOrderId }), ...(query.status && { status: { in: query.status.split(',').map((x) => x.trim()).filter(Boolean) } }),
     };
     const { page, pageSize, take, skip } = pageWindow(query);
     const [rows, total] = await Promise.all([

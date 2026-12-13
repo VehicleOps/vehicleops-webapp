@@ -37,7 +37,7 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (!this.config.runWorker) return;
-    this.sweeper = setInterval(() => void this.suspendExpired().catch((e: Error) => this.logger.error(`Hạn giấy tờ: ${e.message}`)), DOCUMENT_SWEEP_MS);
+    this.sweeper = setInterval(() => void this.suspendExpired().then(() => this.remindExpiring()).catch((e: Error) => this.logger.error(`Hạn giấy tờ: ${e.message}`)), DOCUMENT_SWEEP_MS);
   }
 
   onModuleDestroy(): void {
@@ -171,9 +171,9 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  // V09, V10, V13. C2, C3 không đạt thì xe ở lại CLEANING và không ghi gì.
+  // V09, V10, V13. C2, C3 không đạt thì xe ở lại CLEANING; thiếu phụ kiện (C3) thì báo quản lý chi nhánh (FR-02, TC-VEH-020).
   async confirm(scope: AccessScope, id: string, ifMatch: string | undefined, dto: ConfirmReadinessDto): Promise<ReadinessResult> {
-    return this.db.run(async (tx) => {
+    const outcome = await this.db.run(async (tx): Promise<ReadinessResult | { rejected: (typeof CONDITIONS)[number][]; vehicle: Vehicle }> => {
       const vehicle = await this.locked(scope, id, ifMatch);
       this.assertStatus(vehicle, 'readiness-checks', 'CLEANING');
       const facts = await this.facts(vehicle);
@@ -184,9 +184,7 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
       const checks = { C1: dto.checks.C1, C3: dto.checks.C3, ...computed };
       const failed = CONDITIONS.filter((c) => !checks[c]);
       const needsMaintenance = !checks.C1 || !checks.C4 || !checks.C5;
-      if (failed.length > 0 && checks.C6 && !needsMaintenance) {
-        throw problems.guardFailed('Điều kiện sẵn sàng chưa thỏa', failed.map((target) => ({ code: 'READINESS_CHECK_FAILED', target })));
-      }
+      if (failed.length > 0 && checks.C6 && !needsMaintenance) return { rejected: failed, vehicle };
       const order = await tx.rentalOrder.findFirst({ where: { vehicle_id: id, actual_return_at: { not: null } }, orderBy: { actual_return_at: 'desc' }, select: { id: true } });
       const record = await tx.readinessCheck.create({
         data: {
@@ -207,6 +205,21 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
         maintenanceOrderId = (await this.maintenance.open(tx, { vehicleId: id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason: `Kiểm tra sẵn sàng không đạt: ${failed.join(', ')}`, readinessCheckId: record.id }));
       }
       return { result, checks, failed, vehicle: { id, status: moved.status, etag: etagOf(moved.version) }, ...(maintenanceOrderId && { maintenanceOrderId }) };
+    });
+    if (!('rejected' in outcome)) return outcome;
+    // Lệnh bị từ chối không đổi trạng thái xe, nhưng việc thiếu phụ kiện vẫn được ghi lưu vết và báo quản lý trong một giao dịch riêng.
+    if (outcome.rejected.includes('C3')) await this.reportMissingAccessories(outcome.vehicle);
+    throw problems.guardFailed('Điều kiện sẵn sàng chưa thỏa', outcome.rejected.map((target) => ({ code: 'READINESS_CHECK_FAILED', target })));
+  }
+
+  private async reportMissingAccessories(vehicle: Vehicle): Promise<void> {
+    await this.db.run(async (tx) => {
+      await this.audit.record({ action: 'READINESS_ACCESSORY_MISSING', entityType: 'Vehicle', entityId: vehicle.id, branchId: vehicle.managing_branch_id, payload: { condition: 'C3' } });
+      const managers = await tx.roleAssignment.findMany({ where: { branch_id: vehicle.managing_branch_id, revoked_at: null, role: { name: 'BRANCH_MANAGER' } }, select: { staff_id: true } });
+      await tx.notification.createMany({ data: managers.map((m) => ({
+        recipient_account_id: m.staff_id, notif_type: 'VEHICLE_ACCESSORY_MISSING', channel: 'IN_APP' as const, ref_type: 'Vehicle', ref_id: vehicle.id, sent_at: this.clock.now(),
+        content: `Xe ${vehicle.plate_number} thiếu phụ kiện khi kiểm tra sẵn sàng; xe giữ ở trạng thái vệ sinh.`,
+      })) });
     });
   }
 
@@ -230,6 +243,30 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
     if (docs!.ok) return false;
     await this.suspendForDocuments(tx, vehicle);
     return true;
+  }
+
+  // BR-S07, FR-03: nhắc quản lý chi nhánh trước N ngày khi bản giấy tờ còn hiệu lực xa nhất của một loại sắp hết hạn.
+  // Mỗi bản giấy tờ chỉ nhắc một lần; gia hạn (thêm bản mới) thì bản cũ không còn được xét.
+  async remindExpiring(): Promise<number> {
+    const days = await this.parameters.current('N');
+    const due = await this.db.client.$queryRaw<{ id: string; vehicle_id: string; branch: string; plate: string; doc_type: string; valid_until: Date }[]>`
+      SELECT d.id::text, d.vehicle_id::text, v.managing_branch_id::text AS branch, v.plate_number AS plate, d.doc_type, d.valid_until
+        FROM (SELECT DISTINCT ON (vehicle_id, doc_type) * FROM vehicle_document
+               WHERE valid_until IS NOT NULL AND (issued_at IS NULL OR issued_at <= current_date)
+               ORDER BY vehicle_id, doc_type, valid_until DESC) d
+        JOIN vehicle v ON v.id = d.vehicle_id
+       WHERE v.status <> 'RETIRED'
+         AND d.valid_until BETWEEN current_date AND current_date + ${days}::int
+         AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.notif_type = 'VEHICLE_DOCUMENT_EXPIRING' AND n.ref_id = d.id::text)`;
+    const label: Record<string, string> = { REGISTRATION: 'đăng ký xe', TECHNICAL_INSPECTION: 'đăng kiểm', LIABILITY_INSURANCE: 'bảo hiểm TNDS' };
+    for (const doc of due) {
+      const managers = await this.db.client.roleAssignment.findMany({ where: { branch_id: doc.branch, revoked_at: null, role: { name: 'BRANCH_MANAGER' } }, select: { staff_id: true } });
+      await this.db.client.notification.createMany({ data: managers.map((m) => ({
+        recipient_account_id: m.staff_id, notif_type: 'VEHICLE_DOCUMENT_EXPIRING', channel: 'IN_APP' as const, ref_type: 'VehicleDocument', ref_id: doc.id, sent_at: this.clock.now(),
+        content: `Giấy tờ ${label[doc.doc_type] ?? doc.doc_type} của xe ${doc.plate} hết hạn ngày ${vnDateOf(doc.valid_until).split('-').reverse().join('/')}; cần gia hạn để xe không bị ngưng khai thác.`,
+      })) });
+    }
+    return due.length;
   }
 
   // V13 theo hạn giấy tờ; báo quản lý chi nhánh.

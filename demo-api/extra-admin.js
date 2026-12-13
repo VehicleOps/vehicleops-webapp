@@ -524,6 +524,9 @@ module.exports = (H) => {
       const b = await body(); const errs = [];
       if (typeof b.plate !== 'string' || !b.plate.trim()) errs.push({ field: 'plate', code: 'REQUIRED' });
       if (!b.violatedAt || isNaN(Date.parse(b.violatedAt))) errs.push({ field: 'violatedAt', code: b.violatedAt ? 'INVALID_DATE' : 'REQUIRED' });
+      for (const k of ['location', 'violationCode']) if (typeof b[k] !== 'string' || !b[k].trim()) errs.push({ field: k, code: 'REQUIRED' });
+      if (!b.dueAt || isNaN(Date.parse(b.dueAt))) errs.push({ field: 'dueAt', code: b.dueAt ? 'INVALID_VALUE' : 'REQUIRED' });
+      else if (b.violatedAt && Date.parse(b.dueAt) <= Date.parse(b.violatedAt)) errs.push({ field: 'dueAt', code: 'INVALID_VALUE' });
       if (b.amount !== undefined && (!Number.isInteger(b.amount) || b.amount <= 0)) errs.push({ field: 'amount', code: 'INVALID_VALUE' });
       if (errs.length) return invalid(res, errs), true;
       const v = Object.values(db().vehicles).find((x) => x.plate === b.plate.trim());
@@ -557,13 +560,15 @@ module.exports = (H) => {
     // ================================================================ phan cong, du bao nhu cau (ca lam viec nam o server.js)
     if (m === 'POST' && path === '/assignments') {
       if (romOnly(res, u, 'phân công')) return true;
-      const b = await body(); const errs = []; const a = b.assigneeId ? dom.userById(b.assigneeId) : null;
-      if (!['INCIDENT_ACTION', 'INCIDENT_VERIFICATION'].includes(b.kind)) errs.push({ field: 'kind', code: 'INVALID_VALUE' });
-      const inc = db().incidents.find((x) => x.id === b.incidentId); if (!inc) errs.push({ field: 'incidentId', code: b.incidentId ? 'UNKNOWN' : 'REQUIRED' });
-      if (!a || !H.hasRole(a, 'NVVH') || (inc && !a.branches.includes(inc.branchId))) errs.push({ field: 'assigneeId', code: a ? 'NOT_ELIGIBLE' : 'REQUIRED' });
+      // C-77, khớp back-end: { targetType, targetId, staffId }; loại việc suy từ trạng thái sự cố.
+      const b = await body(); const errs = []; const a = b.staffId ? dom.userById(b.staffId) : null;
+      if (b.targetType !== 'INCIDENT') errs.push({ field: 'targetType', code: 'INVALID_VALUE' });
+      const inc = db().incidents.find((x) => x.id === b.targetId); if (!inc) errs.push({ field: 'targetId', code: b.targetId ? 'UNKNOWN' : 'REQUIRED' });
+      if (!a || !H.hasRole(a, 'NVVH') || (inc && !a.branches.includes(inc.branchId))) errs.push({ field: 'staffId', code: a ? 'NOT_ELIGIBLE' : 'REQUIRED' });
       if (errs.length) return invalid(res, errs), true;
       if (!inBranch(u, inc.branchId)) return problem(res, 403, 'FORBIDDEN', 'Sự cố ngoài phạm vi'), true;
-      const s = { id: nid('PC'), kind: b.kind, incidentId: inc.id, branchId: inc.branchId, assigneeId: a.id, status: 'OPEN', dueAt: b.dueAt || null, note: b.note || null, createdBy: u.id, createdAt: now().toISOString() };
+      const kind = inc.status === 'RECORDED' ? 'INCIDENT_VERIFICATION' : 'INCIDENT_ACTION';
+      const s = { id: nid('PC'), kind, incidentId: inc.id, branchId: inc.branchId, assigneeId: a.id, status: 'OPEN', dueAt: null, note: null, createdBy: u.id, createdAt: now().toISOString() };
       db().assignments.push(s); H.notify(a.id, `Bạn được phân công việc cho sự cố ${inc.id}`, `/su-co/${inc.id}`);
       return send(res, 201, s), true;
     }

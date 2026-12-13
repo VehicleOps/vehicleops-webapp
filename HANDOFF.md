@@ -1,6 +1,17 @@
 # HANDOFF: VehicleOps back-end
 
-Trạng thái tại 13/12/2026, mã nền ở commit `0f80fd6` (nhánh `main`, đã đẩy lên `origin/main`). Đọc [AGENTS.md](AGENTS.md) trước, rồi tệp này.
+Trạng thái tại 13/12/2026, mã nền ở commit `4b17ea6`, cộng các sửa đổi **chưa commit** ở mục ngay dưới. Đọc [AGENTS.md](AGENTS.md) trước, rồi tệp này.
+
+## Rà soát và sửa sau khi chạy với back-end thật (13/12/2026, sau 4b17ea6, chưa commit)
+
+Người dùng ủy quyền chốt các điểm còn mở theo thông lệ hệ thống tương tự. Quyết định: `09` ADR-02, D-35, D-55 đến D-61, Q-09; lý do ở `DACN/quyet-dinh-13-12-2026.md`.
+
+- Chạy back-end thật (Docker Compose dev, `seed:dev`) với ứng dụng khách và Quản trị bằng kịch bản Playwright. Xác nhận và sửa: trang chủ khách trắng vì thiếu `openHours` (dùng `VITE_BRANCH_OPEN_HOURS`, D-30); QT-16 thiếu `location`, `violationCode`, `dueAt`; QT-17 sai thân lệnh và `GET /incidents?status=A,B` không trả gì (D-59, D-60). Sau sửa ba màn chạy được. Mock và `14` (F-40, F-41, F-45) cập nhật theo.
+- Back-end thêm D-56 (thiếu phụ kiện báo quản lý) và D-57 (nhắc trước N ngày hết hạn giấy tờ). Không đổi lược đồ, không đổi snapshot OpenAPI.
+- Giao diện sửa bốn lỗi ghi nhận ngày 11/12: màu liên kết `.link` đưa vào `packages/ui`; ô tham số chỉ ghi "Giá trị" (tên ở `aria-label`); `DataTable` cuộn ngang, nút thao tác xuống dòng; thẻ KPI không tô màu khi chưa có kỳ trước.
+- Kiểm (một lần, Linux, PostgreSQL 16): back-end `pnpm test` 307/307 trong 28 tệp, typecheck, lint đạt; front-end typecheck, lint, build đạt, unit 350 đạt 4 bỏ qua, E2E với mock 123/123, PWA 5/5, `demo-api` `demo.js --auto` chạy hết. Chưa chạy trên Windows.
+- Còn lại: bộ máy FSM khai báo (ADR-02) chưa có; chưa kiểm đầu cuối trọn luồng với back-end thật; snapshot OpenAPI chờ duyệt chéo (D-61).
+- Tệp đổi: `backend/src/modules/incident/incident.service.ts`, `backend/src/modules/inspection/readiness.service.ts`, `backend/test/incident.test.ts`, `backend/test/readiness.test.ts`, `demo-api/extra-admin.js`, `demo-api/README.md`, `docs/backend/09`, `docs/backend/14`, `CLAUDE.md` (số màn Figma), các màn `AssignPage`, `TrafficViolationPage`, `HomePage`, `ParamsPage`, `AccountsPage`, gói `reports/KpiCard`, `ui/DataTable`, `ui/styles.css` và test liên quan.
 
 ## Sửa D-49 và thêm D-54 (13/12/2026, sau 7005f17)
 
