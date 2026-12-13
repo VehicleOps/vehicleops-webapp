@@ -6,6 +6,8 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch } from '../../platform/occ';
 import { problems } from '../../platform/problem';
 import type { Tier } from '../ai/rp01';
+import { vehicleRecovery } from '../fleet/vehicle-recovery';
+import { closeLostRental } from '../rental/return-operations';
 import { SettlementService } from '../finance/settlement.service';
 import type { DecideIncidentDto, IncidentView } from './incident.dto';
 import { IncidentService } from './incident.service';
@@ -41,6 +43,7 @@ export class IncidentDecisionService {
       const output = proposal.output as unknown as { baseline: Tier; ai: Tier | null };
       const base = output.ai ?? output.baseline;
       const decided = {
+        ...(dto.unrecoverable && { unrecoverable: true }),
         severity: dto.severity ?? base.severity, priority: dto.priority ?? base.priority,
         action: dto.action?.trim() ?? base.suggestedAction, blocksOperation: dto.blocksOperation ?? base.blocksOperation,
         deductionAmount: dto.deductionAmount ?? 0,
@@ -48,6 +51,15 @@ export class IncidentDecisionService {
       const amount = decided.deductionAmount;
       const order = orderId ? await tx.rentalOrder.findUniqueOrThrow({ where: { id: orderId } }) : null;
       const deposit = depositId ? await tx.deposit.findUniqueOrThrow({ where: { id: depositId } }) : null;
+      if (dto.unrecoverable) {
+        const vehicle = await tx.vehicle.findUniqueOrThrow({ where: { id: row.vehicle_id } });
+        const suspension = order && await vehicleRecovery(tx, vehicle.id, order.id);
+        if (row.incident_type !== 'VEHICLE_LOST' || !order || order.vehicle_id !== vehicle.id ||
+            !['IN_PROGRESS', 'OVERDUE'].includes(order.status) || deposit?.status !== 'HELD' ||
+            !['OUT_OF_SERVICE', 'RETIRED'].includes(vehicle.status) || suspension?.incidentId?.toLowerCase() !== row.id || suspension.recoveredAt) {
+          throw problems.guardFailed('Cần đúng sự cố mất xe đã ngưng khai thác trên lượt thuê hiện tại và chưa thu hồi', [{ code: 'NOT_ELIGIBLE', target: 'unrecoverable' }]);
+        }
+      }
       if (amount > 0) {
         if (!order) throw problems.guardFailed('Sự cố không gắn đơn thuê nên không khấu trừ được', [{ code: 'NO_RENTAL_ORDER', target: 'deductionAmount' }]);
         if (!deposit || !['HELD', 'HOLDBACK', 'DEBT'].includes(deposit.status)) {
@@ -70,6 +82,12 @@ export class IncidentDecisionService {
         await tx.incidentAssignment.createMany({ skipDuplicates: true, data: { incident_id: id, staff_id: row.verified_by_staff_id, status: 'ASSIGNED', assigned_at: now } });
       }
       if (order) await this.money(tx, order.id, id, amount, deposit);
+      if (order && dto.unrecoverable) {
+        const lost = await tx.vehicle.update({ where: { id: row.vehicle_id }, data: { version: { increment: 1 } } });
+        await this.audit.record({ action: 'CONFIRM_LOSS', entityType: 'Vehicle', entityId: lost.id, entityVersion: lost.version,
+          branchId: row.branch_id, fromState: lost.status, toState: lost.status, payload: { incidentId: row.id, rentalOrderId: order.id } });
+        await closeLostRental(tx, order, id, now, this.audit, this.settlement, await this.incidents.hasOpen(order.id));
+      }
       if (order) {
         const content = dto.customerMessage?.trim()
           || `Sự cố đã được xử lý${amount ? `, khoản khấu trừ ${amount.toLocaleString('vi-VN')} đ` : ''}.`;
@@ -91,6 +109,9 @@ export class IncidentDecisionService {
 
   private check(dto: DecideIncidentDto): void {
     const errors: { field: string; code: string }[] = [];
+    if (dto.unrecoverable && (dto.decision !== 'ADJUST' || dto.blocksOperation !== true)) {
+      errors.push({ field: 'unrecoverable', code: 'NOT_ALLOWED' });
+    }
     if (dto.decision === 'APPROVE') {
       // Phê duyệt là giữ nguyên đề xuất; không lặng lẽ bỏ qua số tiền hay phương án gửi kèm.
       for (const field of ['severity', 'priority', 'action', 'blocksOperation', 'deductionAmount', 'reason'] as const) {

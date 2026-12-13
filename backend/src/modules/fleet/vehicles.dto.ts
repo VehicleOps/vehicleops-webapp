@@ -24,6 +24,8 @@ export class VehicleView {
   @ApiProperty() modelName!: string;
   @ApiProperty() branchId!: string;
   @ApiProperty({ description: 'Trạng thái FSM; giao diện hiển thị nhãn tiếng Việt' }) status!: string;
+  @ApiProperty() unrecoverable!: boolean;
+  @ApiProperty() maintenanceDue!: boolean;
   @ApiProperty() odo!: number;
   @ApiProperty() commissionedAt!: string;
   @ApiProperty({ nullable: true, type: String }) retiredAt!: string | null;

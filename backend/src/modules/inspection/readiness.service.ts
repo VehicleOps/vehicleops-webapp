@@ -1,3 +1,4 @@
+import { periodicDue } from '../maintenance/periodic';
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { Vehicle } from '@prisma/client';
 import { type AccessScope, canAccessBranch } from '../../platform/access/scope';
@@ -76,6 +77,7 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
     // Sự cố đã quyết định nhưng phương án chặn khai thác: chặn đến khi lệnh bảo dưỡng của sự cố hoàn tất.
     const unrepaired = await this.maintenance.unrepairedIncidents(vehicle.id);
     const blocking = [...incidents.map((i) => i.id), ...unrepaired];
+    const maintenanceDue = (await periodicDue(this.db.client, { ids: [vehicle.id] })).length > 0;
     const flagged = await this.maintenance.openOrders(vehicle.id);
     // C6: giấy tờ còn hiệu lực đến hết lượt thuê kế tiếp đã giữ lịch, không có thì đến hôm nay.
     const next = await this.db.client.vehicleScheduleHold.findFirst({
@@ -85,13 +87,13 @@ export class ReadinessService implements OnModuleInit, OnModuleDestroy {
     });
     const until = vnDateOf(next?.rental_order?.return_at ?? this.clock.now());
     const [docs] = await this.db.client.$queryRaw<{ ok: boolean }[]>`SELECT fn_vehicle_docs_valid(${vehicle.id}::uuid, ${until}::date) AS ok`;
-    return { C4: blocking.length === 0, C5: flagged.length === 0, C6: docs!.ok, openIncidentIds: blocking, flaggedMaintenanceIds: flagged };
+    return { C4: blocking.length === 0, maintenanceDue, C5: !maintenanceDue && flagged.length === 0, C6: docs!.ok, openIncidentIds: blocking, flaggedMaintenanceIds: flagged };
   }
 
   async preview(scope: AccessScope, id: string): Promise<ReadinessPreview> {
     const vehicle = await this.scoped(scope, id);
-    const { openIncidentIds, flaggedMaintenanceIds, ...checks } = await this.facts(vehicle);
-    return { vehicleId: id, status: vehicle.status, C2: null, ...checks, detail: { energyMin: await this.parameters.current('ENERGY_MIN'), openIncidentIds, flaggedMaintenanceIds } };
+    const { openIncidentIds, flaggedMaintenanceIds, maintenanceDue, ...checks } = await this.facts(vehicle);
+    return { vehicleId: id, status: vehicle.status, C2: null, ...checks, detail: { energyMin: await this.parameters.current('ENERGY_MIN'), openIncidentIds, flaggedMaintenanceIds, maintenanceDue } };
   }
 
   private async lockActiveRental(tx: Tx, scope: AccessScope, id: string, ifMatch: string | undefined) {

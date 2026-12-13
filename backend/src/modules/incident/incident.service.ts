@@ -247,7 +247,7 @@ export class IncidentService {
       if (event) {
         const { decision, severity, priority, action, blocksOperation, deductionAmount, reason } = event.payload;
         // Khiếu nại có thể đã giảm khoản khấu trừ.
-        view.decision = { decision, severity, priority, action, blocksOperation, deductionAmount: row.order_charges[0] ? Number(row.order_charges[0].amount) : deductionAmount, reason, decidedBy: row.approved_by_staff_id, decidedByName: staff.full_name, decidedAt: row.approved_at.toISOString() };
+        view.decision = { ...(event.payload.unrecoverable && { unrecoverable: true }), decision, severity, priority, action, blocksOperation, deductionAmount: row.order_charges[0] ? Number(row.order_charges[0].amount) : deductionAmount, reason, decidedBy: row.approved_by_staff_id, decidedByName: staff.full_name, decidedAt: row.approved_at.toISOString() };
       }
     }
     return view;

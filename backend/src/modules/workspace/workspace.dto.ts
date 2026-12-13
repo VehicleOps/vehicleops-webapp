@@ -40,7 +40,7 @@ export class InboxItem {
   @ApiProperty() entityId!: string;
   @ApiProperty() branchId!: string;
   @ApiProperty() typeLabel!: string;
-  @ApiPropertyOptional({ enum: ['CONSECUTIVE'] }) flagKind?: 'CONSECUTIVE';
+  @ApiPropertyOptional({ enum: ['CONSECUTIVE', 'DUE'] }) flagKind?: 'CONSECUTIVE' | 'DUE';
   @ApiProperty() summary!: string;
   @ApiProperty() priority!: string;
   @ApiProperty() sentAt!: string;

@@ -69,7 +69,7 @@ export interface UploadTicket { fileId: string; uploadUrl: string; method: strin
 export interface Vehicle { id: string; modelName: string; plate: string; branchId: string; status: string; odo: number; energyLevel: number; docsExpireAt: string | null; version: number }
 export interface CleaningItem { code: string; label: string; done: boolean }
 export interface CleaningChecklist { vehicleId: string; items: CleaningItem[] }
-export interface ReadinessPreview { vehicleId: string; status: string; C2: boolean | null; C4: boolean; C5: boolean; C6: boolean; detail: { energyLevel: number; energyMin: number; openIncidentIds: string[]; flaggedMaintenanceIds: string[]; docsExpireAt: string | null } }
+export interface ReadinessPreview { vehicleId: string; status: string; C2: boolean | null; C4: boolean; C5: boolean; C6: boolean; detail: { energyLevel: number; energyMin: number; openIncidentIds: string[]; maintenanceDue?: boolean; flaggedMaintenanceIds: string[]; docsExpireAt: string | null } }
 export interface ReadinessResult { result: 'PASSED' | 'FAILED_DOCUMENTS' | 'FAILED_MAINTENANCE'; failed?: string[]; maintenanceOrderId?: string; vehicle: { id: string; status: string } }
 export interface Proposal { incidentId: string; generatedBy: string; aiAvailable: boolean; severity: string; priority: string; suggestedAction: string; blocksOperation?: boolean; rationale: string }
 export interface Decision { adjusted?: boolean; action: string; severity: string; priority: string; deductionAmount: number; blocksOperation?: boolean; reason: string | null; customerMessage?: string; decidedBy: string; decidedAt: string }

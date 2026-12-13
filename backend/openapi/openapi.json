@@ -15785,6 +15785,12 @@
             "type": "string",
             "description": "Trạng thái FSM; giao diện hiển thị nhãn tiếng Việt"
           },
+          "unrecoverable": {
+            "type": "boolean"
+          },
+          "maintenanceDue": {
+            "type": "boolean"
+          },
           "odo": {
             "type": "number"
           },
@@ -15822,6 +15828,8 @@
           "modelName",
           "branchId",
           "status",
+          "unrecoverable",
+          "maintenanceDue",
           "odo",
           "commissionedAt",
           "retiredAt",
@@ -16999,6 +17007,9 @@
           "blocksOperation": {
             "type": "boolean"
           },
+          "unrecoverable": {
+            "type": "boolean"
+          },
           "deductionAmount": {
             "type": "number"
           },
@@ -17258,6 +17269,9 @@
             "type": "string",
             "maxLength": 500,
             "description": "Hướng xử lý"
+          },
+          "unrecoverable": {
+            "type": "boolean"
           },
           "blocksOperation": {
             "type": "boolean"
@@ -18027,6 +18041,9 @@
               "type": "string"
             }
           },
+          "maintenanceDue": {
+            "type": "boolean"
+          },
           "flaggedMaintenanceIds": {
             "type": "array",
             "items": {
@@ -18037,6 +18054,7 @@
         "required": [
           "energyMin",
           "openIncidentIds",
+          "maintenanceDue",
           "flaggedMaintenanceIds"
         ]
       },
@@ -19685,7 +19703,8 @@
           "flagKind": {
             "type": "string",
             "enum": [
-              "CONSECUTIVE"
+              "CONSECUTIVE",
+              "DUE"
             ]
           },
           "summary": {

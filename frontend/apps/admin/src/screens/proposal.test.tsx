@@ -52,6 +52,21 @@ describe('QT-06 Xét duyệt đề xuất xử lý sự cố', () => {
     expect(await screen.findByRole('img', { name: 'Ảnh bằng chứng 1' })).toHaveAttribute('src', 'https://files.example/photo.png');
   });
 
+  it('quản lý chủ động chốt mất xe trong điều chỉnh và luôn chặn khai thác', async () => {
+    const calls = stubApi(handler(incident({ type: 'VEHICLE_LOST' }), proposal(), (r) =>
+      r.path.endsWith('/decision') ? { body: incident({ status: 'PROCESSED' }) } : undefined));
+    renderApp('/su-co/SC-1/xet-duyet');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Điều chỉnh' }));
+    const lost = screen.getByRole('checkbox', { name: /Xác nhận xe mất/ });
+    expect(lost).not.toBeChecked();
+    await user.click(lost);
+    expect(screen.getByRole('checkbox', { name: 'Chặn khai thác xe' })).toBeDisabled();
+    await user.type(screen.getByLabelText(/Lý do điều chỉnh/), 'Đã xác minh');
+    await user.click(screen.getByRole('button', { name: 'Chốt mất xe và quyết toán' }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/decision'))?.body).toMatchObject({ decision: 'ADJUST', unrecoverable: true, blocksOperation: true }));
+  });
+
   it('xét duyệt trực tiếp theo API thật, không có tiền đề xuất và hiển thị lỗi cọc', async () => {
     const realTier = { severity: 'MEDIUM', priority: 'URGENT', suggestedAction: 'Sửa trước khi khai thác', blocksOperation: true };
     const calls = stubApi(handler(incident(), proposal({ ...realTier, suggestedDeductionAmount: undefined, baseline: realTier, ai: null }), (r) =>

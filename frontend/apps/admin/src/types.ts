@@ -42,7 +42,7 @@ export interface Incident {
   verification: { findings: string; by: string; at: string } | null;
   disputes?: { id: string; reason: string; photoFileIds: string[]; status: string; createdAt: string; resolvedByName?: string; resolvedAt?: string }[];
   severity?: string; priority?: string;
-  decision?: { decision?: 'APPROVE' | 'ADJUST' | 'REJECT'; blocksOperation?: boolean; action: string; severity: string; priority: string; deductionAmount: number; reason: string | null; customerMessage?: string; decidedAt: string; decidedBy?: string; decidedByName?: string } | null;
+  decision?: { unrecoverable?: boolean; decision?: 'APPROVE' | 'ADJUST' | 'REJECT'; blocksOperation?: boolean; action: string; severity: string; priority: string; deductionAmount: number; reason: string | null; customerMessage?: string; decidedAt: string; decidedBy?: string; decidedByName?: string } | null;
 }
 export interface ProposalTier { severity: string; priority: string; suggestedAction: string; blocksOperation?: boolean; suggestedDeductionAmount?: number; rationale?: string }
 /** Hai tầng: `baseline` là mức nền theo luật, `ai` là đề xuất RP-01 (null khi AI tắt hoặc không phản hồi); các trường cấp trên là phương án có hiệu lực. */
@@ -57,7 +57,7 @@ export interface FleetDocument { id: string; docType: 'REGISTRATION' | 'TECHNICA
 export interface Vehicle {
   vin?: string; color?: string | null; etag?: string;
   id: string; plate: string; modelId?: string; modelName: string; status: string; statusReason?: string | null; branchId: string; odo: number; energyLevel?: number;
-  docsExpireAt?: string | null; documents?: (VehicleDocument | FleetDocument)[]; maintenanceDue?: boolean; version?: number;
+  docsExpireAt?: string | null; documents?: (VehicleDocument | FleetDocument)[]; maintenanceDue?: boolean; unrecoverable?: boolean; version?: number;
 }
 export interface FleetSpecification {
   id: string; brand: string; modelName: string; modelYear: number;

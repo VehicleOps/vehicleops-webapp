@@ -30,6 +30,7 @@ export class OutOfServiceDto extends MaintenanceReasonDto {
 export class ReadinessDetail {
   @ApiProperty() energyMin!: number;
   @ApiProperty({ type: [String] }) openIncidentIds!: string[];
+  @ApiProperty() maintenanceDue!: boolean;
   @ApiProperty({ type: [String] }) flaggedMaintenanceIds!: string[];
 }
 

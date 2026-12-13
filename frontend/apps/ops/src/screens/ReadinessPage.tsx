@@ -148,7 +148,7 @@ export function ReadinessPage() {
                 <StatusBadge tone={pv ? (blockers.length ? 'waiting' : 'good') : 'neutral'} label={pv ? (blockers.length ? 'Chờ quản lý' : 'Đạt') : 'Đang kiểm tra'} /> Không còn sự cố mở
                 {blockers.map((b) => <Link key={b} to={`/su-co/${b}`} className="link"> {b}</Link>)}
               </li>
-              <li><StatusBadge tone={pv ? (pv.C5 ? 'good' : 'waiting') : 'neutral'} label={pv ? (pv.C5 ? 'Đạt' : 'Chờ quản lý') : 'Đang kiểm tra'} /> Không có cờ bảo dưỡng chưa quyết định</li>
+              <li><StatusBadge tone={pv ? (pv.C5 ? 'good' : 'waiting') : 'neutral'} label={pv ? (pv.C5 ? 'Đạt' : 'Chờ quản lý') : 'Đang kiểm tra'} /> {pv?.detail.maintenanceDue ? 'Đến hạn bảo dưỡng theo số km, chờ quản lý quyết định' : 'Không có cờ bảo dưỡng chưa quyết định'}</li>
               <li><StatusBadge tone={pv ? (pv.C6 ? 'good' : 'attention') : 'neutral'} label={pv ? (pv.C6 ? 'Đạt' : 'Chưa đạt') : 'Đang kiểm tra'} /> Đăng kiểm và bảo hiểm còn hiệu lực</li>
             </ul>
           </section>

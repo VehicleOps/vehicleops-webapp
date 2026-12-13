@@ -8,6 +8,7 @@ import { assertIfMatch, etagOf } from '../../platform/occ';
 import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
 import { isVnDate, vnDateOf } from '../../platform/vn-date';
+import { periodicDue } from '../maintenance/periodic';
 import { vehicleRecovery } from './vehicle-recovery';
 import { DOCUMENT_TYPES, EXPIRING_TYPES, type AddDocumentDto, type CreateVehicleDto, type ListVehiclesQuery, type ReadingsDto, type UpdateVehicleDto, type VehicleDocumentView, type VehicleView } from './vehicles.dto';
 
@@ -33,12 +34,24 @@ export class VehiclesService {
     return { id: d.id, docType: d.doc_type, docNumber: d.doc_number, issuedAt: dateOnly(d.issued_at), validUntil: dateOnly(d.valid_until) };
   }
 
-  private view(v: Row): VehicleView {
+  private async lostVehicles(tx: Tx, rows: Row[]) {
+    const ids = rows.filter((v) => v.status === 'OUT_OF_SERVICE' || v.status === 'RETIRED').map((v) => v.id);
+    const events = ids.length ? await tx.auditEvent.findMany({
+      where: { entity_type: 'Vehicle', action: 'CONFIRM_LOSS', entity_id: { in: ids } }, select: { entity_id: true },
+    }) : [];
+    return new Set(events.map((e) => e.entity_id));
+  }
+
+  private view(v: Row, maintenanceDue: boolean, unrecoverable: boolean): VehicleView {
     return {
       id: v.id, plate: v.plate_number, vin: v.vin, color: v.color, modelId: v.model_id, modelName: `${v.model.brand} ${v.model.model_name}`, branchId: v.managing_branch_id,
-      status: v.status, odo: v.odometer, commissionedAt: v.commissioned_at.toISOString(), retiredAt: v.retired_at?.toISOString() ?? null,
+      maintenanceDue, unrecoverable, status: v.status, odo: v.odometer, commissionedAt: v.commissioned_at.toISOString(), retiredAt: v.retired_at?.toISOString() ?? null,
       docsExpireAt: dateOnly(nearestExpiry(v.documents)), documents: v.documents.map((d) => this.docView(d)), version: v.version, etag: etagOf(v.version),
     };
+  }
+
+  private async detailView(v: Row): Promise<VehicleView> {
+    return this.view(v, (await periodicDue(this.db.client, { ids: [v.id] })).length > 0, (await this.lostVehicles(this.db.client, [v])).has(v.id));
   }
 
   private load(id: string, tx: Tx = this.db.client) {
@@ -67,11 +80,13 @@ export class VehiclesService {
       this.db.client.vehicle.count({ where }),
       this.db.client.vehicle.findMany({ where, include: INCLUDE, orderBy: { plate_number: 'asc' }, skip, take }),
     ]);
-    return { items: rows.map((r) => this.view(r)), meta: { total, page, pageSize } };
+    const due = new Set((await periodicDue(this.db.client, { ids: rows.map((r) => r.id) })).map((v) => v.id));
+    const lost = await this.lostVehicles(this.db.client, rows);
+    return { items: rows.map((r) => this.view(r, due.has(r.id), lost.has(r.id))), meta: { total, page, pageSize } };
   }
 
   async get(scope: AccessScope, id: string): Promise<VehicleView> {
-    return this.view(await this.loadScoped(id, scope));
+    return this.detailView(await this.loadScoped(id, scope));
   }
 
   async create(scope: AccessScope, dto: CreateVehicleDto): Promise<VehicleView> {
@@ -90,7 +105,7 @@ export class VehiclesService {
         data: { vin: dto.vin.toUpperCase(), plate_number: plate, color: dto.color?.trim() ?? null, status: 'OUT_OF_SERVICE', odometer: dto.odo ?? 0, commissioned_at: this.clock.now(), managing_branch_id: dto.branchId, model_id: dto.modelId },
       });
       await this.audit.record({ action: 'CREATE', entityType: 'Vehicle', entityId: created.id, entityVersion: 1, toState: 'OUT_OF_SERVICE', branchId: dto.branchId });
-      return this.view((await this.load(created.id, tx))!);
+      return this.detailView((await this.load(created.id, tx))!);
     });
   }
 
@@ -109,7 +124,7 @@ export class VehiclesService {
         data: { ...(plate && { plate_number: plate }), ...(vin && { vin }), ...(dto.color !== undefined && { color: dto.color.trim() || null }), version: { increment: 1 } },
       });
       await this.audit.record({ action: 'UPDATE', entityType: 'Vehicle', entityId: id, entityVersion: updated.version, branchId: cur.managing_branch_id });
-      return this.view((await this.load(id, tx))!);
+      return this.detailView((await this.load(id, tx))!);
     });
   }
 
@@ -141,7 +156,7 @@ export class VehiclesService {
       if (dto.odo !== undefined && dto.odo < v.odometer) throw problems.validation([{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }]);
       const updated = await tx.vehicle.update({ where: { id }, data: { ...(dto.odo !== undefined && { odometer: dto.odo }), version: { increment: 1 } } });
       await this.audit.record({ action: 'READINGS', entityType: 'Vehicle', entityId: id, entityVersion: updated.version, branchId: v.managing_branch_id, payload: { odometer: updated.odometer, ...(dto.energyLevel !== undefined && { energyLevel: dto.energyLevel }) } });
-      return this.view(await this.loadScoped(id, scope, tx));
+      return this.detailView(await this.loadScoped(id, scope, tx));
     });
   }
 
@@ -171,6 +186,7 @@ export class VehiclesService {
         const active = await tx.rentalOrder.findFirst({
           where: { vehicle_id: v.id, status: { in: ['IN_PROGRESS', 'OVERDUE'] } }, select: { id: true },
         });
+        if (code === 'V14' && (await this.lostVehicles(tx, [v])).has(v.id)) throw problems.conflict('INVALID_TRANSITION', 'Xe đã xác nhận mất, chỉ có thể thanh lý');
         if (active && code === 'V14') {
           throw problems.guardFailed('Phải nhận lại xe của đơn đang mở', [{ code: 'ACTIVE_RENTAL', target: 'vehicle' }]);
         }
@@ -180,7 +196,7 @@ export class VehiclesService {
       }
       const updated = await tx.vehicle.update({ where: { id }, data: { status: to, version: { increment: 1 }, ...extra } });
       await this.audit.record({ action, entityType: 'Vehicle', entityId: id, entityVersion: updated.version, fromState: v.status, toState: to, branchId: v.managing_branch_id, payload: { transition: code } });
-      return this.view((await this.load(id, tx))!);
+      return this.detailView((await this.load(id, tx))!);
     });
   }
 

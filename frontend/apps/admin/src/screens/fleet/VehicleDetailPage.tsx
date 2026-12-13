@@ -67,7 +67,7 @@ export function VehicleDetailPage() {
         <h1 className="text-h1" style={{ margin: 0 }}>{v.plate} · {v.modelName}</h1>
         <StatusBadge {...status} />
       </div>
-      {outOfService ? <Banner tone="attention">{notActivated ? 'Xe chưa được đưa vào khai thác.' : `Xe đang ngưng khai thác${v.statusReason ? `: ${v.statusReason}` : ''}.`}</Banner> : null}
+      {outOfService ? <Banner tone="attention">{v.unrecoverable ? 'Xe mất không thu hồi được. Chỉ có thể thanh lý.' : notActivated ? 'Xe chưa được đưa vào khai thác.' : `Xe đang ngưng khai thác${v.statusReason ? `: ${v.statusReason}` : ''}.`}</Banner> : null}
       {conflict ? <Banner tone="attention">Xe còn đơn đã giữ chỗ nên chưa thể thanh lý.</Banner> : null}
       {act.error instanceof ApiError && act.error.code === 'INVALID_TRANSITION' && <Banner tone="attention">
         {act.variables === 'retire' ? 'Chưa thể thanh lý. Kiểm tra trạng thái xe và đơn thuê còn hiệu lực.' : 'Kiểm tra lại trạng thái xe. Chỉ đưa vào khai thác lần đầu với xe mới, khôi phục với xe từng khai thác.'}
@@ -108,8 +108,8 @@ export function VehicleDetailPage() {
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <Button kind="secondary" disabled={v.status === 'IN_USE' || v.status === 'RETIRED'} onClick={() => setEditing(query.data)}>Sửa thông tin</Button>
         {outOfService && <Button kind="danger" onClick={() => setDialog({ etag: query.data.etag })}>Thanh lý</Button>}
-        {outOfService && v.vin && <Button disabled={act.isPending} onClick={() => act.mutate('activate')}>Đưa vào khai thác lần đầu</Button>}
-        {outOfService ? <Button loading={act.isPending} loadingLabel="Đang xử lý..." onClick={() => act.mutate(notActivated ? 'activate' : 'restore')}>{notActivated ? 'Đưa vào khai thác' : 'Khôi phục'}</Button> : null}
+        {outOfService && !v.unrecoverable && v.vin && <Button disabled={act.isPending} onClick={() => act.mutate('activate')}>Đưa vào khai thác lần đầu</Button>}
+        {outOfService && !v.unrecoverable ? <Button loading={act.isPending} loadingLabel="Đang xử lý..." onClick={() => act.mutate(notActivated ? 'activate' : 'restore')}>{notActivated ? 'Đưa vào khai thác' : 'Khôi phục'}</Button> : null}
       </div>
 
       {dialog ? (

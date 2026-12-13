@@ -62,6 +62,10 @@ describe('lệnh bảo dưỡng (M01 đến M06)', () => {
     expect(done.body).toMatchObject({ status: 'COMPLETED', actualCost: 350000, odo: 500, vehicleStatus: 'CLEANING', allowedActions: [] });
     expect(await ownerQuery('SELECT direction FROM garage_handover ORDER BY direction')).toEqual([{ direction: 'HANDOVER' }, { direction: 'RECEIVE' }]);
     expect(await ownerQuery('SELECT odometer FROM vehicle WHERE id=$1', [vehicleId])).toEqual([{ odometer: 500 }]);
+    await ownerQuery('UPDATE vehicle SET odometer=5499 WHERE id=$1', [vehicleId]);
+    expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(false);
+    await ownerQuery('UPDATE vehicle SET odometer=5500 WHERE id=$1', [vehicleId]);
+    expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(true);
     expect(await ownerQuery(`SELECT payload->>'transition' AS code FROM audit_event WHERE entity_type='MaintenanceOrder' AND payload ? 'transition' ORDER BY entity_version`))
       .toEqual([{ code: 'M01' }, { code: 'M03' }, { code: 'M06' }]);
   });

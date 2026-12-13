@@ -9,20 +9,15 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch, etagOf } from '../../platform/occ';
 import { problems } from '../../platform/problem';
 import { remainingDebt } from '../finance/pending-refund';
-import { SettlementService, type SettledDeposit, type SettlementTerms } from '../finance/settlement.service';
+import { SettlementService, type SettledDeposit } from '../finance/settlement.service';
 import { IncidentService } from '../incident/incident.service';
 import { InspectionService } from '../inspection/inspection.service';
+import { closeOperations, policyOf } from './return-operations';
 import { lateCharge } from './pricing';
 import type { ManagerDecision, ManagerDecisionResult, ReturnVehicleDto } from './return.dto';
 
 const OVERDUE_SWEEP_MS = 60_000;
 const DEPOSIT_SWEEP_MS = 60_000;
-
-export interface ReturnPolicy extends SettlementTerms {
-  G: number;
-  M: number;
-  BUFFER_MINUTES: number;
-}
 
 @Injectable()
 export class ReturnService implements OnModuleInit, OnModuleDestroy {
@@ -49,11 +44,6 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
     this.sweepers.forEach(clearInterval);
   }
 
-  private async policyOf(tx: Tx, orderId: string) {
-    const snapshot = await tx.priceSnapshot.findUniqueOrThrow({ where: { rental_order_id: orderId } });
-    return { policy: snapshot.policy_values as unknown as ReturnPolicy, rates: { dailyRate: Number(snapshot.daily_rate), hourlyRate: Number(snapshot.hourly_rate) } };
-  }
-
   // R10, R11 kèm V05 và phí trễ (BR-P03). Trả xe tại chi nhánh khác chuyển quyền quản lý xe (BR-S30).
   async receive(scope: AccessScope, orderId: string, ifMatch: string | undefined, dto: ReturnVehicleDto): Promise<void> {
     await this.db.run(async (tx) => {
@@ -78,7 +68,7 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
       const pickup = await tx.inspection.findFirst({ where: { rental_order_id: orderId, inspection_type: 'PICKUP', void_reason: null }, select: { odometer: true } });
       if (dto.odo < Math.max(vehicle.odometer, pickup?.odometer ?? 0)) throw problems.validation([{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }]);
 
-      const { policy, rates } = await this.policyOf(tx, orderId);
+      const { policy, rates } = await policyOf(tx, orderId);
       const late = lateCharge(order.return_at, returnedAt, policy.G, rates, policy.M);
       // Đơn đổi trước: trigger đổi chi nhánh của xe chỉ cho phép khi đơn one-way đã ghi giờ trả.
       const returned = await tx.rentalOrder.update({ where: { id: orderId }, data: { status: 'RETURNED', actual_return_at: returnedAt, version: { increment: 1 } } });
@@ -95,10 +85,7 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
 
   // R12 và quyết toán cọc (D05 đến D07), trong giao dịch xác nhận biên bản nhận lại.
   async close(tx: Tx, order: RentalOrder): Promise<{ order: RentalOrder; deposit: SettledDeposit }> {
-    const closed = await tx.rentalOrder.update({ where: { id: order.id }, data: { status: 'OPERATIONALLY_CLOSED', version: { increment: 1 } } });
-    await this.audit.record({ action: 'CLOSE_OPERATIONS', entityType: 'RentalOrder', entityId: order.id, entityVersion: closed.version, fromState: order.status, toState: closed.status, branchId: order.return_branch_id, actorId: null, payload: { transition: 'R12' } });
-    const { policy } = await this.policyOf(tx, order.id);
-    return { order: closed, deposit: await this.settlement.settle(tx, closed, policy, await this.incidents.hasOpen(order.id)) };
+    return closeOperations(tx, order, this.audit, this.settlement, await this.incidents.hasOpen(order.id));
   }
 
   // K07 hoặc K03 của ROM với biên bản nhận lại mà khách không đồng ý.
@@ -131,7 +118,7 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
       await this.db.run(async (tx) => {
         await this.db.lock('rental_order', [id]);
         const order = await tx.rentalOrder.findUniqueOrThrow({ where: { id } });
-        const { policy } = await this.policyOf(tx, id);
+        const { policy } = await policyOf(tx, id);
         if (order.status !== 'IN_PROGRESS' || now.getTime() - order.return_at.getTime() <= policy.G * 60_000) return;
         if (order.vehicle_id && (await vehicleRecovery(tx, order.vehicle_id, id))?.recoveredAt) return;
         const updated = await tx.rentalOrder.update({ where: { id }, data: { status: 'OVERDUE', version: { increment: 1 } } });

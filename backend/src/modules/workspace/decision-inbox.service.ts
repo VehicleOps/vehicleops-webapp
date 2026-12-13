@@ -1,3 +1,4 @@
+import { periodicDue } from '../maintenance/periodic';
 import { Injectable } from '@nestjs/common';
 import { type AccessScope, branchFilter, canAccessBranch } from '../../platform/access/scope';
 import { Clock } from '../../platform/clock';
@@ -41,12 +42,13 @@ export class DecisionInboxService {
       ({ type, entityType, entityId, branchId, typeLabel: LABELS[type], summary, priority, sentAt: sentAt.toISOString() });
     const client = this.db.client;
 
-    const [orders, incidents, inspections, deposits, chains] = await Promise.all([
+    const [orders, incidents, inspections, deposits, chains, due] = await Promise.all([
       client.rentalOrder.findMany({ where: { status: 'PENDING_APPROVAL', ...(branch && { pickup_branch_id: branch }) }, include: { model: true } }),
       client.incident.findMany({ where: { status: { in: ['PROPOSAL', 'DISPUTED'] }, ...(branch && { branch_id: branch }) }, include: { complaints: { orderBy: { submitted_at: 'desc' }, take: 1 }, vehicle: { select: { plate_number: true } } } }),
       client.inspection.findMany({ where: { inspection_type: 'RETURN', status: 'RECORDED', items: { some: { item_code: CUSTOMER_ITEM, result: 'ESCALATED' } }, ...(branch && { rental_order: { return_branch_id: branch } }) }, include: { rental_order: true, vehicle: { select: { plate_number: true } } } }),
       client.deposit.findMany({ where: { status: 'DEBT', holdback_until: { lte: this.clock.now() }, rental_order: { ...(branch && { return_branch_id: branch }), incidents: { none: { status: { in: [...OPEN_INCIDENT_STATES] } } } } }, include: { rental_order: true, payments: true } }),
       this.maintenance.pendingDecisions(branch),
+      periodicDue(client, { branch }),
     ]);
     // Vừa nhắc nợ thì ẩn mục bảy ngày [PROPOSED].
     const reminded = new Set((await client.auditEvent.findMany({ where: { entity_type: 'Deposit', action: 'REMIND_DEBT', entity_id: { in: deposits.map((d) => d.id) }, occurred_at: { gt: new Date(this.clock.now().getTime() - 7 * 86400_000) } }, select: { entity_id: true } })).map((e) => e.entity_id));
@@ -59,6 +61,7 @@ export class DecisionInboxService {
         : item('DISPUTE', 'Incident', i.id, i.branch_id, `Khách khiếu nại kết quả sự cố xe ${i.vehicle.plate_number}`, 'URGENT', i.complaints[0]?.submitted_at ?? i.recorded_at))),
       ...inspections.map((i) => item('INSPECTION_OBJECTION', 'Inspection', i.id, i.rental_order.return_branch_id, `Biên bản nhận lại xe ${i.vehicle.plate_number} bị khách phản đối`, 'URGENT', i.recorded_at ?? i.started_at)),
       ...deposits.filter((d) => !reminded.has(d.id) && remainingDebt(d, d.payments) > 0).map((d) => item('OVERDUE_DEBT', 'Deposit', d.id, d.rental_order.return_branch_id, `Công nợ ${remainingDebt(d, d.payments).toLocaleString('vi-VN')} đ quá thời hạn giữ cọc`, 'NOT_URGENT', d.holdback_until!)),
+      ...due.map((v) => ({ ...item('MAINTENANCE_FLAG', 'Vehicle', v.id, v.branchId, `Xe ${v.plate} đến hạn bảo dưỡng sau ${v.km.toLocaleString('vi-VN')} km`, 'URGENT', v.since), flagKind: 'DUE' as const })),
       ...chains.map((c) => ({ ...item('MAINTENANCE_FLAG', 'MaintenanceOrder', c.id, c.branchId, `Xe ${c.plate} có ${c.consecutive} lệnh bảo dưỡng liên tiếp`, 'URGENT', c.openedAt), flagKind: 'CONSECUTIVE' as const })),
     ];
   }

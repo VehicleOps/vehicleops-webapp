@@ -18,6 +18,32 @@ async function world() {
 }
 
 describe('Việc hôm nay, Hộp thư, Thông báo', () => {
+  it('xe máy đang vệ sinh chạm 3.000 km thì ROM có thể mở lệnh ngay', async () => {
+    const { rom, vehicleId, vios } = await world();
+    await ownerQuery("UPDATE vehicle_model SET vehicle_type='MOTORCYCLE', seating_capacity=2, engine_cc=125 WHERE id=$1", [vios]);
+    await ownerQuery("UPDATE vehicle SET status='CLEANING', odometer=3000 WHERE id=$1", [vehicleId]);
+    expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(true);
+    const result = await api(rom).post('/maintenance-orders', undefined, { vehicleId, reason: 'Bảo dưỡng định kỳ' });
+    expect(result.body.vehicleStatus).toBe('MAINTENANCE');
+    expect((await api(rom).get('/vehicles/' + vehicleId)).body.maintenanceDue).toBe(false);
+  });
+
+  it('Cờ định kỳ theo km đồng nhất giữa xe, hộp thư và C5 đến khi ROM hẹn ngày', async () => {
+    const { rom, nvvh, vehicleId, q3 } = await world();
+    const path = '/vehicles/' + vehicleId;
+    await ownerQuery('UPDATE vehicle SET odometer=4999 WHERE id=$1', [vehicleId]);
+    expect((await api(rom).get(path)).body.maintenanceDue).toBe(false);
+    await ownerQuery('UPDATE vehicle SET odometer=5000 WHERE id=$1', [vehicleId]);
+    expect((await api(rom).get(path)).body.maintenanceDue).toBe(true);
+    expect((await api(nvvh).get(path + '/readiness-checks')).body).toMatchObject({ C5: false, detail: { maintenanceDue: true } });
+    const inbox = '/decision-inbox?type=MAINTENANCE_FLAG';
+    expect((await api(rom).get(inbox)).body.items).toMatchObject([{ entityId: vehicleId, flagKind: 'DUE' }]);
+    expect((await api(rom).get(inbox + '&branchId=' + q3)).body.items).toEqual([]);
+    expect((await api(rom).post('/maintenance-orders', undefined, { vehicleId, reason: 'Bảo dưỡng định kỳ', scheduledStartAt: at(5) })).status).toBe(201);
+    expect((await api(rom).get(inbox)).body.items).toEqual([]);
+    expect((await api(nvvh).get(path + '/readiness-checks')).body.C5).toBe(true);
+  });
+
   it('Việc hôm nay chỉ có việc của chi nhánh, lệnh hẹn chưa tới giờ không hiện', async () => {
     const { rom, nvvh, kh, vehicleId, vios, q1, car } = await world();
     const orderId = await book(kh, bodyFor(vios, q1, { pickupAt: new Date(Date.now() + 60_000).toISOString(), returnAt: at(2) }));

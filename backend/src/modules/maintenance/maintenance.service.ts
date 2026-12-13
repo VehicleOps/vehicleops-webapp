@@ -9,6 +9,7 @@ import { assertIfMatch } from '../../platform/occ';
 import { pageWindow } from '../../platform/pagination';
 import { ProblemError, problems } from '../../platform/problem';
 import { vnDateOf } from '../../platform/vn-date';
+import { periodicDue } from './periodic';
 import { FilesService } from '../files/files.service';
 import { ParametersService } from '../policy/parameters.service';
 import type {
@@ -321,9 +322,11 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     // Lệnh hẹn sau đang chờ được dùng lại khi xe phải sửa ngay vì sự cố.
     const bringForward = !later && Boolean(incidentId) && existing?.status === 'OPEN' && existing.schedule_holds.some((h) => h.start_at > this.clock.now());
     if (existing && !bringForward) throw problems.conflict('MAINTENANCE_ALREADY_OPEN', 'Xe đã có lệnh bảo dưỡng đang mở');
+    const dueOnReturn = !later && ['RETURNED_INSPECTING', 'CLEANING'].includes(vehicle.status)
+      && (await periodicDue(tx, { ids: [vehicle.id] })).length > 0;
     const blocked = later
       ? ['RETIRED', 'OUT_OF_SERVICE'].includes(vehicle.status)
-      : !['AVAILABLE', 'MAINTENANCE', ...(incidentId ? ['RETURNED_INSPECTING', 'CLEANING'] : [])].includes(vehicle.status);
+      : !['AVAILABLE', 'MAINTENANCE', ...(incidentId || dueOnReturn ? ['RETURNED_INSPECTING', 'CLEANING'] : [])].includes(vehicle.status);
     if (blocked) throw problems.conflict('INVALID_TRANSITION', `Không lập được lệnh khi xe đang ${vehicle.status}`);
     const id = await this.open(tx, { vehicleId: vehicle.id, staffId: scope.accountId, branchId: vehicle.managing_branch_id, reason, incidentId, date: later ? date : undefined, strict: later || !incidentId });
     if (!later && vehicle.status !== 'MAINTENANCE') {

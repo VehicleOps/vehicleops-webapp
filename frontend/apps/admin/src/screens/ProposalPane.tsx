@@ -71,6 +71,7 @@ function DecisionDetails({ decision: d }: { decision: NonNullable<Incident['deci
         {d.decision ? <><dt>Quyết định</dt><dd>{decisionLabels[d.decision]}</dd></> : null}
         <dt>Hướng xử lý</dt><dd>{d.action}</dd>
         {d.blocksOperation !== undefined ? <><dt>Khai thác xe</dt><dd>{d.blocksOperation ? 'Chặn khai thác xe' : 'Không chặn khai thác xe'}</dd></> : null}
+        {d.unrecoverable ? <><dt>Kết luận</dt><dd>Xe mất không thu hồi được, đã kết thúc lượt thuê</dd></> : null}
         <dt>Khấu trừ</dt><dd>{formatMoney(d.deductionAmount)}</dd>
         {d.reason ? <><dt>Lý do</dt><dd>{d.reason}</dd></> : null}
         {d.decidedByName ? <><dt>Người quyết định</dt><dd>{d.decidedByName}</dd></> : null}
@@ -97,6 +98,7 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
   const online = useOnlineNow();
   const [mode, setMode] = useState<Mode | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [lost, setLost] = useState(false);
   const [form, setForm] = useState({ severity: '', priority: '', action: '', blocksOperation: false, deduction: '', reason: '' });
 
   const incident = useQuery({
@@ -118,6 +120,9 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
     onSuccess: (result) => {
       queryClient.setQueryData(['incidents', incidentId], { incident: result.data, etag: result.etag });
       void queryClient.invalidateQueries({ queryKey: ['incidents', 'admin-list'] });
+      if (result.data.decision?.unrecoverable) {
+        for (const key of ['vehicles', 'rental-orders', 'deposits']) void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       setMode(null);
     },
   });
@@ -165,13 +170,14 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
     }
   };
   const open = (m: Mode) => {
+    setLost(false);
     setForm({ severity: p.severity, priority: p.priority, action: p.suggestedAction, blocksOperation: p.blocksOperation ?? false, deduction: String(p.suggestedDeductionAmount ?? ''), reason: '' });
     decide.reset();
     setMode(m);
   };
   const adjustBody = () => ({
     decision: mode, severity: form.severity, priority: form.priority, action: form.action.trim(),
-    blocksOperation: form.blocksOperation, deductionAmount: Number(form.deduction === '' ? 0 : form.deduction), reason: form.reason.trim(), ...(i.rentalOrderId && { customerMessage: customerMessage.trim() }),
+    ...(lost && { unrecoverable: true }), blocksOperation: lost || form.blocksOperation, deductionAmount: Number(form.deduction === '' ? 0 : form.deduction), reason: form.reason.trim(), ...(i.rentalOrderId && { customerMessage: customerMessage.trim() }),
   });
   const formValid = canDecide && (!i.rentalOrderId || !!customerMessage.trim()) && Number(form.deduction) <= 200_000_000 && form.reason.trim().length >= 3 && form.action.trim() !== '' && /^\d*$/.test(form.deduction);
 
@@ -216,8 +222,8 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
           footer={
             <>
               <Button kind="secondary" disabled={decide.isPending} onClick={() => setMode(null)}>Quay lại</Button>
-              <Button kind={mode === 'REJECT' ? 'danger' : 'primary'} disabled={!formValid} loading={decide.isPending} loadingLabel="Đang lưu..." onClick={() => decide.mutate(adjustBody())}>
-                {mode === 'ADJUST' ? 'Lưu điều chỉnh' : 'Từ chối đề xuất'}
+              <Button kind={lost || mode === 'REJECT' ? 'danger' : 'primary'} disabled={!formValid} loading={decide.isPending} loadingLabel="Đang lưu..." onClick={() => decide.mutate(adjustBody())}>
+                {lost ? 'Chốt mất xe và quyết toán' : mode === 'ADJUST' ? 'Lưu điều chỉnh' : 'Từ chối đề xuất'}
               </Button>
             </>
           }>
@@ -227,7 +233,11 @@ export function ProposalPane({ incidentId, nextTo }: { incidentId: string; nextT
           <Select label="Mức ưu tiên" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} error={errors.priority}>
             {PRIORITIES.map((v) => <option key={v} value={v}>{priorityPresentation(v).label}</option>)}
           </Select>
-          <Checkbox label="Chặn khai thác xe" checked={form.blocksOperation} onChange={(e) => setForm({ ...form, blocksOperation: e.target.checked })} />
+          {mode === 'ADJUST' && i.type === 'VEHICLE_LOST' && i.rentalOrderId ? <>
+            <Checkbox label="Xác nhận xe mất không thu hồi được" checked={lost} onChange={(e) => setLost(e.target.checked)} />
+            {lost ? <Banner tone="warning">Kết thúc lượt thuê ngay, không lập biên bản nhận lại. Phí trễ và bồi thường được trừ vào cọc, phần thiếu ghi công nợ. Xe chỉ còn có thể thanh lý.</Banner> : null}
+          </> : null}
+          <Checkbox label="Chặn khai thác xe" disabled={lost} checked={lost || form.blocksOperation} onChange={(e) => setForm({ ...form, blocksOperation: e.target.checked })} />
           <TextArea maxLength={500} label="Hướng xử lý" required value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })} error={errors.action} />
           <TextInput disabled={!i.rentalOrderId} hint={i.rentalOrderId ? "Để trống nếu không khấu trừ." : "Sự cố không gắn với đơn thuê."} label="Khoản khấu trừ (đ)" inputMode="numeric" value={form.deduction} onChange={(e) => setForm({ ...form, deduction: e.target.value.trim() })}
             error={errors.deductionAmount ?? (/^\d*$/.test(form.deduction) && Number(form.deduction) <= 200_000_000 ? undefined : 'Nhập số tiền hợp lệ.')} />

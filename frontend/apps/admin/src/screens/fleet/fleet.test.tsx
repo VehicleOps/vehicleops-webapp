@@ -98,6 +98,15 @@ describe('QT-10 Phương tiện', () => {
     expect(calls.find((c) => c.path.endsWith('/activate'))?.headers.get('If-Match')).toBe('"v1"');
   });
 
+  it('xe mất không thu hồi được chỉ còn thao tác thanh lý', async () => {
+    stubApi(base((r) => r.path === '/vehicles/XE-09'
+      ? { body: veh({ id: 'XE-09', status: 'OUT_OF_SERVICE', vin: '123', unrecoverable: true }), headers: { ETag: '"v2"' } }
+      : r.path === '/vehicles/XE-09/timeline' ? { body: { items: [] } } : undefined));
+    renderApp('/doi-xe/phuong-tien/XE-09');
+    expect(await screen.findByRole('button', { name: 'Thanh lý' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Khôi phục|Đưa vào khai thác/ })).toBeNull();
+  });
+
   it('thanh lý qua hộp thoại danger, bắt buộc lý do', async () => {
     const calls = stubApi(base((r) => {
       if (r.path === '/vehicles/XE-09') return { body: veh({ id: 'XE-09', status: 'OUT_OF_SERVICE', statusReason: 'Hỏng nặng' }), headers: { ETag: '"v2"' } };

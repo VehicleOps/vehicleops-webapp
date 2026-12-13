@@ -30,6 +30,7 @@ export class DecideIncidentDto {
   @ApiPropertyOptional({ enum: SEVERITIES }) @IsOptional() @IsIn(SEVERITIES) severity?: Tier['severity'];
   @ApiPropertyOptional({ enum: PRIORITIES }) @IsOptional() @IsIn(PRIORITIES) priority?: Tier['priority'];
   @ApiPropertyOptional({ maxLength: 500, description: 'Hướng xử lý' }) @IsOptional() @IsString() @MaxLength(500) action?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() unrecoverable?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() blocksOperation?: boolean;
   @ApiPropertyOptional({ type: 'integer', minimum: 0, maximum: 200_000_000 }) @IsOptional() @IsInt() @Min(0) @Max(200_000_000) deductionAmount?: number;
   @ApiPropertyOptional({ minLength: 3, maxLength: 1000, description: 'Bắt buộc khi ADJUST, REJECT' }) @IsOptional() @IsString() @MaxLength(1000) reason?: string;
@@ -42,6 +43,7 @@ class DecisionView {
   @ApiProperty() priority!: string;
   @ApiProperty() action!: string;
   @ApiProperty() blocksOperation!: boolean;
+  @ApiPropertyOptional() unrecoverable?: boolean;
   @ApiProperty() deductionAmount!: number;
   @ApiProperty({ type: String, nullable: true }) reason!: string | null;
   @ApiProperty() decidedBy!: string;

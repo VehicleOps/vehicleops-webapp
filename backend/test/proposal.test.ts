@@ -244,6 +244,34 @@ describe('I02 và I03 trên PostgreSQL', () => {
     debt_amount::int AS debt FROM deposit WHERE rental_order_id=$1`, [orderId]))[0];
   const adjust = (deductionAmount: number) => ({ decision: 'ADJUST', deductionAmount, reason: 'Theo báo giá garage' });
 
+  it.each([false, true])('D-49 chỉ chốt mất xe khi chưa thu hồi, đã thu hồi %s', async (recovered) => {
+    const { orderId, vehicleId, nvvh, rom } = await deliveredOrder();
+    const path = '/vehicles/' + vehicleId;
+    const version = (await api(nvvh).get(path)).body.version as number;
+    expect((await api(nvvh).post(path + '/out-of-service', version, { reason: 'Mất xe khi thuê' })).status).toBe(200);
+    const [row] = await ownerQuery('SELECT id FROM incident WHERE rental_order_id=$1', [orderId]);
+    const incident = '/incidents/' + String(row!.id);
+    expect((await api(nvvh).post(incident + '/verify', 1, { findings })).status).toBe(200);
+    await waitForProposal(rom, incident);
+    if (recovered) expect((await api(rom).post(path + '/recover', version + 1)).status).toBe(200);
+    const command = { ...adjust(6000000), blocksOperation: true, unrecoverable: true };
+    const result = await api(rom).post(incident + '/decision', 3, command);
+    if (recovered) {
+      expect(result.status).toBe(422);
+      expect(await deposit(orderId)).toMatchObject({ status: 'HELD' });
+      return;
+    }
+    expect(result.status).toBe(200);
+    expect(result.body.decision.unrecoverable).toBe(true);
+    expect(await deposit(orderId)).toMatchObject({ status: 'DEBT' });
+    expect(await ownerQuery(`SELECT status, actual_return_at IS NOT NULL AS returned FROM rental_order WHERE id=$1`, [orderId]))
+      .toEqual([{ status: 'OPERATIONALLY_CLOSED', returned: true }]);
+    expect((await api(rom).get(path)).body).toMatchObject({ unrecoverable: true, status: 'OUT_OF_SERVICE' });
+    expect((await api(rom).post(path + '/restore', version + 2)).status).toBe(409);
+    expect((await api(rom).post(path + '/retire', version + 2)).status).toBe(200);
+    expect((await api(rom).post(incident + '/decision', 3, command)).status).toBe(412);
+  });
+
   it('T-07, T-12, T-52: I04 kiểm quyền và dữ liệu, khấu trừ cọc đang giữ, xe còn chờ sửa', async () => {
     const { orderId, vehicleId, incidentId, incident, nvvh, rom } = await damagedReturn();
     expect(await deposit(orderId)).toEqual({ status: 'HOLDBACK', deducted: 0, holdback: 5000000, debt: 0 });
