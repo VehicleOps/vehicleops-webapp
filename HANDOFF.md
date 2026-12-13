@@ -2,6 +2,12 @@
 
 Trạng thái tại 13/12/2026, mã nền ở commit `0f80fd6` (nhánh `main`, đã đẩy lên `origin/main`). Đọc [AGENTS.md](AGENTS.md) trước, rồi tệp này.
 
+## Cờ bảo dưỡng và xe mất (13/12/2026, sau a25e47e)
+
+- Đã nối API thật với Hộp thư, chi tiết xe và kiểm tra sẵn sàng. Cờ `DUE` tính từ ODO lần hoàn tất gần nhất, dùng 0 nếu chưa có mốc. Ngưỡng là 3.000 km cho xe hai bánh và 5.000 km cho ô tô. Lệnh hẹn tương lai ẩn cờ, đến giờ thì lệnh chặn C5. Không cần migration.
+- D-49 thực hiện tại I04. ROM chọn Điều chỉnh, xác nhận xe mất không thu hồi được và nhập lý do. Gửi `unrecoverable: true` cùng `blocksOperation: true`. Chỉ áp dụng cho sự cố mất xe đúng V06 chưa thu hồi. Tính phí trễ đến khi chốt, R10/R11 rồi R12 không qua biên bản nhận lại, quyết toán cọc và ghi nợ phần vượt. Chặn V14, giữ V16 độc lập theo TC-VEH-017 kể cả khi đã thanh lý trước I04.
+- Chưa làm VNPay, email, mô hình thật, dự báo nhu cầu và cấu hình dịch vụ ngoài. Các ghi chú dưới đây là lịch sử trước lượt này.
+
 ## Điểm dừng cho phiên sau (13/12/2026)
 
 - Đã làm xong năm nhóm người dùng duyệt (bàn giao ca; phân công, vi phạm, quá hạn V; gia hạn; dòng thời gian, đánh giá, nhắc nợ, báo cáo; sự kiện đẩy). Đã commit trên nhánh `feat/backend-operations`, chưa push (người dùng tự push). Cần review. Các dòng "chưa commit" ở mục cũ bên dưới ghi theo thời điểm đó.

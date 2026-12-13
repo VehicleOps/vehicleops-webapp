@@ -420,7 +420,9 @@ Người dùng duyệt làm liền: (1) bàn giao ca H01 đến H07; (2) phân c
 - Báo cáo theo mock và Q-09: doanh thu là tiền thuê đã chốt của đơn đã giao cộng phí gia hạn, phí trễ, theo ngày tạo đơn; không tính cọc và đền bù.
 - Sự kiện đẩy: mỗi kết nối hỏi CSDL 2 giây một lần, đóng sau 10 phút để giao diện nối lại. Khách chỉ nhận thông báo và thay đổi của đơn, sự cố của mình.
 
-Chưa làm: VNPay, email thật, mô hình AI thật, dự báo nhu cầu, `/integrations`, cờ đến hạn bảo dưỡng theo km, D-49, chạy lại RP-01 khi tác vụ hỏng hẳn.
+Chưa làm: VNPay, email thật, mô hình AI thật, dự báo nhu cầu, `/integrations`, chạy lại RP-01 khi tác vụ hỏng hẳn.
+
+Cập nhật 13/12/2026: đã làm cờ đến hạn bảo dưỡng theo km (ngưỡng hằng số 3.000 km xe hai bánh, 5.000 km ô tô) và D-49. Các câu "chưa làm" về hai mục này ở những mục trên ghi theo thời điểm trước đó.
 
 ## 6. Nguyên tắc làm việc
 

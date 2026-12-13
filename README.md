@@ -18,6 +18,8 @@ Ba cách chạy:
 - [B. Back-end thật](#b-chạy-back-end): phát triển và gọi API.
 - [C. Giao diện với back-end thật](#c-chạy-giao-diện-với-back-end-thật): kiểm tích hợp.
 
+Thiết lập thêm: [cơ sở dữ liệu](#cơ-sở-dữ-liệu), [dịch vụ bên thứ ba](#dịch-vụ-bên-thứ-ba), [AI](#ai).
+
 ## Tiến độ (cập nhật 13/12/2026)
 
 ### Back-end
@@ -29,16 +31,22 @@ Ba cách chạy:
 | P3 Đặt xe | Tra xe trống, báo giá, hàng đợi giữ lịch, đơn thuê, duyệt, từ chối, hủy, gia hạn, điểm rủi ro Bonus-Malus | Xong |
 | P4 Hợp đồng, cọc | Thu và hoàn cọc tiền mặt, kho tệp, hợp đồng | Xong, trừ VNPay |
 | P5 Giao nhận | Biên bản kiểm tra, giao và nhận xe, đổi xe, thu hồi xe, kiểm tra sẵn sàng, quyết toán, công nợ | Xong |
-| P6 Sự cố, bảo dưỡng | Sự cố, đề xuất phương án (RP-01), quyết định và khấu trừ, khiếu nại, lệnh bảo dưỡng, phân công, vi phạm giao thông | Xong, trừ cờ đến hạn theo km và xe mất không thu hồi được |
+| P6 Sự cố, bảo dưỡng | Sự cố, đề xuất phương án (RP-01), quyết định và khấu trừ, khiếu nại, lệnh bảo dưỡng, phân công, vi phạm giao thông | Xong |
 | P7 Vận hành | Bàn giao ca, việc hôm nay, hộp thư quyết định, thông báo, sự kiện đẩy, dòng thời gian, đánh giá, báo cáo | Xong, trừ cấu hình dịch vụ ngoài và dự báo nhu cầu |
 | P8 Tích hợp | Chạy năm ứng dụng với back-end thật, đóng gói phát hành | Chưa |
 
-Lần kiểm 13/12/2026: 145 thao tác API; 299 test trên PostgreSQL 16 thật đạt.
+Lần kiểm 13/12/2026: 145 thao tác API; 303 test trên PostgreSQL 16 thật, lần chạy đầy đủ đạt 302. Test trượt (hủy đơn sau giờ nhận, `orders.test.ts`) đạt khi chạy riêng tệp; chưa xác định được nguyên nhân.
 
 **Chưa làm**
 
-- **Dịch vụ ngoài:** VNPay (đặt cọc trực tuyến, IPN, đối soát), `/integrations`, gửi email thật, mô hình AI thật (RP-01 đang chỉ thử với mô hình giả), dự báo nhu cầu (RP-02). Cần khóa hoặc môi trường thử.
-- **Nghiệp vụ:** cờ bảo dưỡng đến hạn theo km, xử lý xe mất không thu hồi được.
+| Phần | Hiện có | Còn thiếu | Cần trước khi làm |
+|---|---|---|---|
+| Thanh toán VNPay | Cọc và phụ phí thu, hoàn bằng tiền mặt tại quầy | `POST /payments`, IPN, đối soát, hoàn tiền tự động, `POST /refunds/{id}/complete` | Tài khoản sandbox VNPay, địa chỉ HTTPS công khai nhận IPN |
+| Email | Gửi qua `SMTP_URL` | Cấu hình trên giao diện (HT-08), địa chỉ gửi cấu hình được, thử với nhà cung cấp thật | Tài khoản SMTP |
+| AI đề xuất phương án (RP-01) | Luật nền; adapter gọi máy chủ mô hình nội bộ | Máy chủ mô hình thật, adapter cho nhà cung cấp cần khóa API, chạy lại khi tác vụ hỏng hẳn | Chọn mô hình và nơi chạy |
+| Điểm rủi ro, dự báo nhu cầu (RP-02) | Điểm rủi ro tính bằng Bonus-Malus | Dịch vụ học máy, `GET /demand-forecasts` | Dữ liệu huấn luyện, dịch vụ riêng |
+| Cấu hình dịch vụ ngoài (HT-07 đến HT-09) | Bảng `integration_setting` | `GET, PUT /integrations/{provider}`, `POST .../test` | Cách lưu khóa bí mật |
+| Đóng gói và triển khai (P8) | Compose cho máy phát triển | Ảnh Docker của API và giao diện, HTTPS, sao lưu, giám sát, kiểm đầu cuối năm ứng dụng | Chọn nơi triển khai |
 
 **Chờ xác nhận hoặc duyệt**
 
@@ -47,7 +55,7 @@ Lần kiểm 13/12/2026: 145 thao tác API; 299 test trên PostgreSQL 16 thật 
 
 ### Front-end
 
-Cả năm phân hệ đã có màn hình và test. Lần kiểm 13/12/2026 với mock API: 346 test đơn vị (4 test tích hợp bỏ qua), 123 ca E2E và 5 ca PWA đạt.
+Cả năm phân hệ đã có màn hình và test. Lần kiểm 13/12/2026 với mock API: 348 test đơn vị (4 test tích hợp bỏ qua), 123 ca E2E và 5 ca PWA đạt.
 
 Một số màn còn lệch hợp đồng của back-end thật, đáng chú ý là **phân công** và **vi phạm giao thông** (bị từ chối). Danh sách: [docs/backend/14](docs/backend/14-viec-front-end.md). Chưa làm: ảnh xe thật, khối gợi ý ở trang chủ, đối chiếu bố cục với Figma, thử trên iOS và trình đọc màn hình.
 
@@ -164,7 +172,7 @@ Invoke-RestMethod http://localhost:3000/api/v1/rental-orders -Headers @{ Authori
 
 Tác vụ nền (giữ lịch, hết hạn giữ chỗ, quá hạn, bảo dưỡng, bàn giao ca) chạy cùng tiến trình API; đặt `RUN_WORKER=false` để tắt, khi đó đặt xe và gia hạn sẽ không được xử lý.
 
-API ở `http://localhost:3000/api/v1`; danh sách đầy đủ trong `backend/openapi/openapi.json`. Đặt lại mật khẩu cần `SMTP_URL`, chưa cấu hình thì thư không gửi được.
+API ở `http://localhost:3000/api/v1`; danh sách đầy đủ trong `backend/openapi/openapi.json`. Đặt lại mật khẩu cần `SMTP_URL` (xem [Email](#email-bắt-buộc-ở-production)), chưa cấu hình thì thư không gửi được.
 
 ### Dừng và làm lại từ đầu
 
@@ -196,6 +204,88 @@ Lưu ý:
 - Không dùng `chay-demo.ps1` cho cách này vì script luôn khởi động mock API.
 - Tải ảnh lên cần MinIO ở bước 1 đang chạy.
 - Đã thử đăng nhập và vài lệnh đọc qua ứng dụng quản trị; **các luồng nghiệp vụ trên giao diện chưa được kiểm đầu cuối**. Xem các chỗ còn lệch ở [docs/backend/14](docs/backend/14-viec-front-end.md).
+
+## Cơ sở dữ liệu
+
+PostgreSQL 16, lược đồ quản lý bằng Prisma migration trong `backend/prisma/migrations`. Migration cần extension `btree_gist`.
+
+| Tài khoản | Dùng cho | Biến |
+|---|---|---|
+| Chủ sở hữu (`vehicleops` ở máy phát triển) | Migration, dữ liệu mẫu | `DATABASE_URL_MIGRATE` |
+| Ứng dụng (`vehicleops_app`, thuộc `app_role`) | API và tác vụ nền | `DATABASE_URL` |
+
+Ở máy phát triển, `deploy/db-init.sql` tự tạo tài khoản ứng dụng khi volume còn trống. Với CSDL khác (máy chủ riêng hoặc dịch vụ quản lý), tạo CSDL do tài khoản chủ sở hữu quản lý rồi chạy một lần trước migration, thay mật khẩu bằng mật khẩu riêng:
+
+```sql
+CREATE ROLE app_role NOLOGIN;
+CREATE ROLE vehicleops_app LOGIN PASSWORD '<mật khẩu mạnh>' IN ROLE app_role;
+```
+
+Sau đó đặt `DATABASE_URL_MIGRATE` bằng tài khoản chủ sở hữu và chạy `pnpm db:migrate` (lệnh này cũng tạo các hàng đợi `pg-boss`). `pnpm seed:dev` chỉ dành cho máy phát triển, từ chối chạy khi `NODE_ENV=production`; **chưa có công cụ tạo tài khoản IT Admin đầu tiên cho production**.
+
+Sao lưu và phục hồi chưa được tự động hóa. Sao lưu tay ở máy phát triển:
+
+```powershell
+docker compose -f deploy/docker-compose.dev.yml exec -T db pg_dump -U vehicleops -Fc -f /tmp/vehicleops.dump vehicleops
+docker compose -f deploy/docker-compose.dev.yml cp db:/tmp/vehicleops.dump .
+```
+
+Tệp sao lưu chứa dữ liệu cá nhân; không đưa vào kho mã. Ảnh và hợp đồng nằm ở kho tệp, phải sao lưu riêng.
+
+## Dịch vụ bên thứ ba
+
+### Kho tệp (bắt buộc)
+
+Bất kỳ dịch vụ tương thích S3 nào. Máy phát triển dùng MinIO trong compose.
+
+| Biến | Ý nghĩa |
+|---|---|
+| `S3_ENDPOINT`, `S3_REGION` | Địa chỉ dịch vụ (vùng mặc định `us-east-1`). Trình duyệt tải tệp thẳng lên địa chỉ này nên nó phải truy cập được từ máy người dùng |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Khóa truy cập |
+| `S3_BUCKET_GENERAL`, `S3_BUCKET_IDENTITY` | Ảnh giấy tờ tùy thân nằm ở bucket riêng |
+
+Ngoài production, API tự tạo bucket khi khởi động. Ở production phải tạo sẵn bucket, bật mã hóa phía máy chủ và cho phép CORS từ địa chỉ các ứng dụng.
+
+### Email (bắt buộc ở production)
+
+Dùng cho đặt lại mật khẩu và báo khóa tạm. Đặt `SMTP_URL` trong `backend/.env`, ví dụ `smtps://user:password@smtp.example.com:465`. `CUSTOMER_APP_URL` và `INTERNAL_APP_URL` quyết định liên kết trong thư. Địa chỉ gửi đang cố định là `noreply@vehicleops.local`, nhiều nhà cung cấp sẽ từ chối địa chỉ này.
+
+Để xem thư ở máy phát triển mà không gửi ra ngoài, có thể dùng Mailpit (chưa thử với dự án này), đặt `SMTP_URL=smtp://localhost:1025`, mở http://localhost:8025:
+
+```powershell
+docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit
+```
+
+### VNPay
+
+Chưa hiện thực nên chưa có biến nào để cấu hình. Đặt cọc hiện chỉ thu tại quầy (`POST /payments/cash`). Thiết kế dự kiến ở [docs/backend/06](docs/backend/06-bao-mat-va-tich-hop.md) mục 3.
+
+## AI
+
+Không cấu hình gì thì hệ thống vẫn chạy đủ: đề xuất phương án sự cố lấy từ luật, điểm rủi ro lấy từ Bonus-Malus. AI chỉ đề xuất, quản lý vận hành luôn là người quyết định.
+
+### RP-01 với máy chủ mô hình nội bộ
+
+Adapter chỉ gọi một máy chủ **HTTPS không cần khóa** (chứng chỉ phải được Node tin cậy), nên không trỏ thẳng tới API của nhà cung cấp LLM được. Máy chủ nhận `POST` với thân `{ "model", "input", "schema" }`:
+
+- `input`: `type`, `groups`, `description`, `findings`, `suspended`, `vehicleType`, `energySource`, `odometer`, `previousIncidents90Days`. Họ tên, số điện thoại, email và số giấy tờ trong nội dung chữ được che trước khi gửi (che theo mẫu, không bảo đảm hết).
+- Trả về đúng sáu trường: `severity` (`LOW`, `MEDIUM`, `HIGH`, `VERY_HIGH`), `priority` (`NOT_NEEDED`, `NOT_URGENT`, `URGENT`, `MOST_URGENT`), `suggestedAction` (một giá trị trong `schema`), `blocksOperation`, `rationale` (tối đa 500 ký tự), `confidence` (0 đến 1).
+
+Đề xuất bị bỏ, dùng mức nền, khi sai lược đồ, thấp hơn mức nền, quá `RP01_TIMEOUT` (mặc định 30 giây) hoặc `RP01_ENABLED` bằng 0. Chưa có giao diện cấu hình, ghi thẳng vào CSDL:
+
+```powershell
+@'
+INSERT INTO integration_setting(key, value) VALUES ('llm',
+  '{"enabled":true,"vendor":"LOCAL","endpoint":"https://model.example.internal/rp01","model":"ten-mo-hinh"}')
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+'@ | docker compose -f deploy/docker-compose.dev.yml exec -T db psql -U vehicleops -d vehicleops
+```
+
+Tắt: đổi `"enabled"` thành `false` rồi chạy lại.
+
+### RP-02
+
+Chưa có dịch vụ học máy. Điểm rủi ro dùng Bonus-Malus từ lịch sử thuê; dự báo nhu cầu chưa có.
 
 ## Kiểm tra
 
