@@ -1,6 +1,6 @@
 # VehicleOps back-end: tổng hợp kế hoạch và nguyên tắc làm việc
 
-Cập nhật: 11/12/2026, 23:55 (lược đồ, API và báo cáo theo ERD; kế hoạch phần đã chốt). Tệp này là điểm vào duy nhất để tiếp tục ở phiên khác. Nội dung chi tiết nằm ở các tệp `01` đến `10` cùng thư mục; tệp này tóm tắt trạng thái, quyết định và nguyên tắc, và chỉ đường tới chi tiết.
+Cập nhật: 12/12/2026 (đang ở P5, commit `0f80fd6`). Bàn giao cho agent khác: `HANDOFF.md`, `AGENTS.md` ở gốc. Tệp này là điểm vào duy nhất để tiếp tục ở phiên khác. Nội dung chi tiết nằm ở các tệp `01` đến `10` cùng thư mục; tệp này tóm tắt trạng thái, quyết định và nguyên tắc, và chỉ đường tới chi tiết.
 
 ---
 
@@ -20,7 +20,7 @@ Cập nhật: 11/12/2026, 23:55 (lược đồ, API và báo cáo theo ERD; kế
 - VehicleOps: hệ thống quản lý vận hành cho thuê xe tự lái, **một doanh nghiệp nhiều chi nhánh, không multi-tenant**.
 - Năm phân hệ front-end (React, TypeScript, Vite, pnpm workspace ở `frontend/`): `customer` (khách), `ops` (NVVH, PWA ngoại tuyến), `admin` (ROM), `policy` (Giám đốc), `system` (IT Admin). Gói dùng chung: `ui`, `domain`, `api-client`, `internal-auth`, `offline`, `reports`, `config`.
 - Back-end tạm: `demo-api/` (Node thuần, dữ liệu trong bộ nhớ). Là **nguồn tham chiếu hợp đồng**, không phải kiến trúc production.
-- Front-end đã xong và có test: 297 ca đơn vị, 4 ca tích hợp, 112/112 E2E, 5/5 PWA (lần chạy 11/12/2026).
+- Front-end đã xong với mock và có test: 307 ca đơn vị (4 bỏ qua), 114/114 E2E, PWA (lần chạy 12/12/2026).
 - Mục tiêu: back-end thật thay `demo-api/`, theo hợp đồng ở `04` (đã đổi theo ERD ngày 11/12/2026, C-74 đến C-82; front-end và mock cập nhật sau).
 
 ### 1.1. Nguồn và vị trí
@@ -109,7 +109,7 @@ Không dùng: Redis, Kafka, microservices, Kubernetes, event sourcing, CQRS đ�
 
 ---
 
-## 4. Trạng thái tại 11/12/2026
+## 4. Quyết định và câu hỏi mở (ghi ngày 11/12/2026; quyết định mới hơn ở `09`)
 
 ### 4.1. Đã chốt
 
@@ -171,7 +171,19 @@ Không dùng: Redis, Kafka, microservices, Kubernetes, event sourcing, CQRS đ�
 | P7 | Ca, Việc hôm nay, Hộp thư, thông báo, SSE, báo cáo, RP-02, dịch vụ ngoài | WI-30 đến WI-36 |
 | P8 | Kiểu sinh từ OpenAPI ở front-end, E2E với back-end thật, đo NFR-08, bảo mật, triển khai, sao lưu | WI-37, WI-38 |
 
-**Việc tiếp theo:** làm phần đã chốt theo `08` mục "Phạm vi làm trước" (P0, rồi P1 với 11 task P1-1 đến P1-11); điểm còn mở (ERD-14 ODO, ERD-17, ERD-19, ERD-21, hai lỗi `schema.prisma`, Q-09) nhóm chốt sau, không viết mã chờ; front-end, mock cập nhật theo C-74 đến C-82 trước P8. Đầu P1 làm spike WI-05 (đưa tác vụ pg-boss vào cùng giao dịch Prisma); nếu không được thì dùng bảng `pending_job` (R-02). Khi bắt đầu P1, đề xuất tạo `backend/CLAUDE.md` ngắn (tóm Mục 6 dưới đây) sau khi người dùng đồng ý.
+### Trạng thái hiện tại (12/12/2026)
+
+| Phase | Trạng thái |
+|---|---|
+| P0 | Một phần: chỉ có shape nhóm xác thực và P2; chưa lập danh sách TC từ Phụ lục |
+| P1, P2 | Đã commit; chưa review độc lập |
+| P3 | Đã commit, trừ gia hạn (WI-16, WI-17); chưa review |
+| P4 | Đã commit, trừ VNPay (WI-19, WI-20, hoãn); chưa review |
+| P5 | Lớp 1 đến 5b đã commit. Lớp 5c và các sửa đổi sau review độc lập ngày 13/12/2026 còn trong bản làm việc |
+| P6 | Lớp 2, WI-26 một phần. Đã triển khai I01 đến I03 và tra cứu sự cố, đề xuất trong bản làm việc, chờ review |
+| P7, P8 | Chưa |
+
+Việc tiếp theo và điểm chưa xác minh: `HANDOFF.md`.
 
 Chuyển front-end sang back-end thật theo từng ứng dụng, khi mọi endpoint ứng dụng đó gọi đã xong (không trộn mock và back-end thật trong một ứng dụng); giữ `demo-api` cho demo báo cáo.
 
@@ -219,7 +231,7 @@ Quyết định kỹ thuật trong phạm vi cho phép (`[PROPOSED]`, cần ngư
 - Thư (đặt lại mật khẩu, khóa tạm) gửi bằng tác vụ pg-boss qua `SMTP_URL` (env) cho tới WI-36; chưa có `integration_setting`. Tra cứu tài khoản đặt lại mật khẩu nằm trong tác vụ nên phản hồi 202 không phân biệt tài khoản có hay không.
 - Đếm đăng nhập sai theo tài khoản (không theo mã định danh lạ); giới hạn theo IP làm ở Nginx (P8). Đổi mật khẩu `/me/password` đã giới hạn theo họ phiên: sai 5 lần thu hồi phiên (D-25, V-1).
 - Chưa làm (ngoài "P1 chi tiết"): `/events/stream` (P7), `stored_file` (P5), tác vụ dọn `idempotency_record`, `refresh_session`, `domain_event` (P7, D-26); mã 409 cho khóa idempotency đang chạy đã bỏ hẳn (D-26). `domain_event` tạo sẵn nhưng chưa ai ghi.
-- `AGENTS.md` ở gốc từng chứa lời nhắc tạo `AGENTS.md`; hiện không còn trong cây thư mục (không do phiên này xóa). Chưa tạo lại.
+- `AGENTS.md` ở gốc từng chứa lời nhắc tạo `AGENTS.md`; đã được tạo lại ngày 12/12/2026.
 
 Việc tiếp theo: review P1 (nhất là bảo mật xác thực và snapshot OpenAPI), chạy thử với front-end sau khi front-end và mock đổi theo C-74 đến C-82, rồi bắt đầu P2 khi người dùng duyệt.
 
@@ -266,23 +278,31 @@ Người dùng quyết định **hoãn toàn bộ phần VNPay** (WI-19, WI-20: 
 
 ### 5.6. P5 (bắt đầu 12/12/2026)
 
-Chia năm lớp, dừng review sau mỗi lớp.
+Chia năm lớp. Lớp 1 đến 5b đã đẩy lên Git (`3bd4b38`, `0f80fd6`), CI đạt. Đã review độc lập P5 ngày 13/12/2026. Kết quả kiểm tra các sửa đổi sau review ở HANDOFF mục 5.
 
 | Lớp | Nội dung | Trạng thái |
 |---|---|---|
-| 1 | Lập biên bản: V02 (giữ xe khi còn cách giờ nhận không quá khoảng đệm đã chốt trên đơn), K01, sáu nhóm, K02, K03, K06 (cả khi hủy đơn), báo quản lý, `GET /inspections/{id}`, gắn và xem ảnh, kiểm nội dung tệp | Xong, chờ review |
-| 2 | Trước giao xe: khách tại quầy, giấy tờ tùy thân, xác minh người thuê, `handover-readiness` | Xong, chờ review (D-40) |
-| 3 | Giao xe: K04 bàn giao (chữ ký) kéo V04, R07; R06 khách không đến | Xong, chờ review |
-| 4 | Nhận lại: `/return` (R10, R11, V05), R09, phí trễ, K04 nhận lại, K05, diff, K07, yêu cầu lập lại, R12, D05 đến D07, D09, R13 | Xong, chờ review |
-| 5a | Công nợ: D12, D14, D15, `GET /deposits`, `/deposits/{id}` | Xong, chờ review |
-| 5b | Quay vòng: chỉ số, V07, V08, C1 đến C6, V09, V10, V13 | Xong, chờ review (D-44) |
-| 5c | Đổi xe (V03) | Chưa |
+| 1 | Lập biên bản: V02 (giữ xe khi còn cách giờ nhận không quá khoảng đệm đã chốt trên đơn), K01, sáu nhóm, K02, K03, K06 (cả khi hủy đơn), báo quản lý, `GET /inspections/{id}`, gắn và xem ảnh, kiểm nội dung tệp | Xong |
+| 2 | Trước giao xe: khách tại quầy, giấy tờ tùy thân, xác minh người thuê, `handover-readiness` | Xong (D-40) |
+| 3 | Giao xe: K04 bàn giao (chữ ký) kéo V04, R07; R06 khách không đến | Xong |
+| 4 | Nhận lại: `/return` (R10, R11, V05), R09, phí trễ, K04 nhận lại, K05, diff, K07, yêu cầu lập lại, R12, D05 đến D07, D09, R13 | Xong |
+| 5a | Công nợ: D12, D14, D15, `GET /deposits`, `/deposits/{id}` | Xong |
+| 5b | Quay vòng: chỉ số, V07, V08, C1 đến C6, V09, V10, V13 | Xong (D-44) |
+| 5c | Đổi xe (V03), V06 ngưng khai thác xe đang thuê, tác vụ xóa ảnh giấy tờ (BR-P13) | Đã triển khai |
+
+Lớp 5c theo D-46. QT-14 chuyển lịch giữ cùng khoảng đệm, hủy biên bản cũ và báo khách. Máy chủ ghi mẫu và biển số vào biên bản mới. V06 liên kết sự cố đang mở của đúng xe và lượt thuê khi có `incidentId`. Khi chỉ có lý do, V06 tạo sự cố `VEHICLE_LOST` ở `RECORDED` trong cùng giao dịch theo TC-VEH-007. BR-P13 quét mỗi 24 giờ, dùng `deleted_at` theo ràng buộc `stored_file`. Khi chưa cấu hình số ngày, dùng mặc định từ danh mục chính sách cho đơn đã tất toán và hết khiếu nại.
+
+D-47 và D-48 bổ sung xác nhận thu hồi sau V06 và kiểm phiên bản GD-03 đã ký theo danh sách cấu hình. Xem checklist phát hành trong 08. Căn cứ xe không giao được gồm trạng thái xe, hạn giấy tờ đến ngày trả và phản đối biên bản đã báo ROM.
+
+Rà soát P5 ngày 12/12/2026 trong bản làm việc. Khi nhiều đơn có lịch khác nhau trên cùng xe, K01 bàn giao, V04 và V03 đối chiếu đơn trong lần V02 gần nhất. Sau khi ROM xác nhận thu hồi, V16 bị chặn trong lúc chờ V05 theo D-47. Xe mất chưa thu hồi vẫn có thể thanh lý theo TC-VEH-017. Phụ lục TC-VEH-044 đã ghi R11 cho đơn `OVERDUE` khi đối chiếu lại ngày 13/12/2026.
 
 Lớp 2 theo D-40: `GET, POST /customer-accounts`, `POST .../identity-documents`, `GET /rental-orders/{id}/handover-readiness`, sửa TN-06 và mock. Cần biến `IDENTITY_DOC_KEY`. `[PROPOSED]`: GPLX hạng A1, A, A2 không bắt buộc `expiresAt`; mặt sau giấy tờ là một dòng `identity_document` riêng; chỉ xét giấy tờ chụp cho chính đơn đó. Chưa làm: màn TN-06 vẫn bắt ảnh GPLX cả với xe gắn máy (cần `requiredLicenseClass` của C-80 ở front-end, làm ở P8).
 
-`[PROPOSED]` ở lớp 5b: `POST /readiness-checks` nhận `checks.C1` đến `checks.C6` và `energyLevel` (dạng mock, khóa viết hoa); `PATCH /readings` chỉ lưu số km, mức năng lượng ghi vào lưu vết; C4 bỏ qua vi phạm giao thông; C5 tạm tính là xe không còn lệnh bảo dưỡng đang mở (cờ chuỗi lệnh chạm L và đến hạn làm ở P6); V08, V10 lập lệnh `INTERNAL` chưa giữ lịch bảo dưỡng; V13 quét mỗi giờ, chưa đánh dấu đơn cần đổi xe.
+`[PROPOSED]` ở lớp 5b: `POST /readiness-checks` nhận `checks.C1` đến `checks.C6` và `energyLevel` (dạng mock, khóa viết hoa); `PATCH /readings` chỉ lưu số km, mức năng lượng ghi vào lưu vết; C4 bỏ qua vi phạm giao thông; C5 tạm tính là xe không còn lệnh bảo dưỡng đang mở (cờ chuỗi lệnh chạm L và đến hạn làm ở P6); V08, V10 lập lệnh `INTERNAL` chưa giữ lịch bảo dưỡng; V13 quét mỗi giờ.
 
-`[PROPOSED]` cho D-45: khách không tự hủy đơn đã trả tiền thuê (hủy tại quầy, 422 `RENTAL_FEE_PAID`); ROM hủy thì tiền chi từ két của ca mở gần nhất tại chi nhánh nhận, ghi nhận theo người của ca. **Nhóm xác nhận hai điểm này.**
+[PROPOSED] Trong P5, V08 và V10 chưa có lịch kết thúc bảo dưỡng nên tra cứu xe trống và phân bổ đơn loại xe đang ở `MAINTENANCE`. Khi P6 có lịch bảo dưỡng, cần xét khoảng thời gian theo BR-S01 và BR-S02. R05 và R06 xử lý V13 ngay trong giao dịch nếu giấy tờ xe giữ cho đơn vừa hết hạn. V13 ghi danh sách đơn cần đổi xe vào lưu vết và tạo thông báo tham chiếu từng đơn cho quản lý chi nhánh. Thao tác đổi xe thuộc lớp 5c.
+
+`[PROPOSED]` D-45 đã triển khai trong bản làm việc. Khách đã trả tiền thuê phải hủy tại quầy (422 `RENTAL_FEE_PAID`). NVVH hủy thì hoàn ngay từ ca của mình. ROM hủy thì khoản thuê chuyển `REFUND_PENDING` cho đến khi NVVH chi tại quầy. Xem 09 D-45 và 14 F-27.
 
 `[PROPOSED]` ở lớp 5a: `POST /payments/cash` nhận `purpose: DEBT` (như giao diện), trả `debtAmount` còn lại; D14 và R13 do tác vụ quét mỗi phút làm, không làm ngay trong lệnh thu; công nợ ở mọi phản hồi là phần còn lại; `debtSince` lấy từ lưu vết; nhắc nợ để P7.
 
@@ -290,18 +310,117 @@ Lớp 2 theo D-40: `GET, POST /customer-accounts`, `POST .../identity-documents`
 
 - Quyết toán theo báo cáo, khác mock: trả xe không hư hỏng vẫn giữ cọc dự phòng (BR-P05, D06); mock hoàn đủ. D10 không dùng vì tỷ lệ giữ luôn từ 10% trở lên.
 - Hư hỏng phát hiện ở K05 chỉ tạo sự cố, chưa trừ tiền (chờ ROM quyết định ở P6). Theo D-43: còn sự cố mở thì D06 giữ toàn bộ số dư và D09 chờ. D08, D13 (khấu trừ khi ROM duyệt, T-52, T-53) làm ở P6 cùng I04.
-- K07 nhận cả biên bản đang `IN_PROGRESS` đã báo quản lý (đủ sáu nhóm), vì giao diện báo quản lý ngay sau khi khách phản đối.
+- Báo quản lý chốt lại biên bản qua K02. K07 chỉ áp dụng cho biên bản nhận lại ở `RECORDED` đã báo quản lý.
 - Sự cố do Hệ thống ghi có `severity`, `priority` = `UNASSESSED` (hai cột bắt buộc, chưa ai đánh giá).
-- Phí trễ là khoản `order_charge` loại `OTHER`; hiện đây là nguồn `OTHER` duy nhất.
-- Chưa làm: phí bù năng lượng và phụ kiện (BR-P08) vì chưa có biểu phí; thu công nợ và D12, D14, D15 (lớp 5).
+- D-42 dùng `order_charge` loại `OTHER` cho cả tiền thuê và phí trễ. Theo `rental-fee.ts`, khi `actual_pickup_at` còn trống hoặc `created_at` trước `actual_pickup_at`, khoản này là tiền thuê. Khoản `OTHER` tạo từ thời điểm bàn giao trở đi là phí trễ.
+- Chưa làm: phí bù năng lượng và phụ kiện (BR-P08) vì chưa có biểu phí.
 
 D-42 đã làm: `POST /payments/cash` thêm `RENTAL`, `CHARGE`; guard `RENTAL_FEE_NOT_PAID`; `rentalFeeDue` ở đơn và bảng quyết toán; `handover-readiness` thêm `RENTAL_FEE_PAID`. Phí trễ vẫn tạo lúc nhận lại xe (R10, R11) để khách trả được tại quầy trước khi ký biên bản. T-50 (phí gia hạn) chờ gia hạn (WI-16).
 
-**Cần nhóm chốt: hoàn tiền thuê khi đơn bị hủy sau khi đã thu.** D-42 không nêu. Hiện hủy đơn đã thu tiền thuê bị từ chối 422 `RENTAL_FEE_PAID` và R06 bỏ qua đơn đó, nên khách đã trả tiền mà không giao được xe (giấy tờ không đạt, không đồng ý biên bản) chưa hủy được. Đề xuất: hoàn đủ tiền thuê tại quầy bằng giao dịch đảo (`reversal_of_payment_id`), tiền cọc vẫn theo chính sách hủy.
+`[PROPOSED]` D-49 xử lý xe mất không thu hồi được ở P6 cùng I04. Chưa triển khai trong P5.
 
-`[PROPOSED]` ở lớp 3: `POST /inspections/{id}/confirm` mới nhận biên bản bàn giao (nhận lại trả 409 tới lớp 4); tệp chữ ký được kiểm trước giao dịch bằng guard; R06 bỏ qua đơn khách đã tới quầy theo D-41. Phần còn lại của D-41 làm ở P7 (WI-30): hiện đơn ở Việc hôm nay "Quá giờ nhận, đang làm thủ tục" và đưa vào Hộp thư ROM khi chạm giờ nhận của đơn kế tiếp trên cùng xe (T-47, nửa sau T-44).
+`[PROPOSED]` ở lớp 3: tệp chữ ký được kiểm trước giao dịch bằng guard; R06 bỏ qua đơn khách đã tới quầy theo D-41. Phần còn lại của D-41 làm ở P7 (WI-30): hiện đơn ở Việc hôm nay "Quá giờ nhận, đang làm thủ tục" và đưa vào Hộp thư ROM khi chạm giờ nhận của đơn kế tiếp trên cùng xe (T-47, nửa sau T-44).
 
 `[PROPOSED]` ở lớp 1: số ảnh tối thiểu theo TN-12 (ODO 1, ngoại thất 4, mục hư hỏng cần ghi chú và ảnh), không bắt mọi nhóm có ảnh; ảnh gắn theo nhóm; ý kiến và cờ báo quản lý lưu ở `inspection_item` `XAC_NHAN_KHACH` (ERD-14); `type` và `pickupInspectionId` theo C-78 (front-end, mock còn dùng `HANDOVER`); tệp ở `PENDING_UPLOAD` tới khi K02 đọc và tính checksum; mã mới `INSPECTION_ALREADY_EXISTS`, `ODOMETER_BELOW_PICKUP`, `FILE_NOT_UPLOADED`, `FILE_TYPE_MISMATCH` (giao diện cần thêm nhãn ở `errors.ts`).
+
+### 5.7. P6 lớp 1 (13/12/2026)
+
+Phạm vi được duyệt là lớp đầu về sự cố. Đã làm `POST /incidents` (I01), `GET /incidents` và `GET /incidents/{id}`. Tạo mới bắt buộc `Idempotency-Key`, nhận UUID do thiết bị sinh khi ngoại tuyến. Khi phát lại phải dùng cùng khóa và cùng nội dung. Kiểm tối đa sáu ảnh đúng chủ và loại, đọc kho trước giao dịch, ghi checksum cùng sự cố và lưu vết. Hạn xác minh lấy V có hiệu lực lúc ghi. Xem `backend/test/incident.test.ts` và HANDOFF mục 5.
+
+Khách báo trên đơn của mình ở `IN_PROGRESS` hoặc `OVERDUE`. NVVH ghi nhận và tra cứu trong phạm vi chi nhánh. ROM chỉ tra cứu trong lớp này. Không ghi vi phạm giao thông qua I01 trực tiếp. Không đổi lược đồ, không thêm xử lý tiền hoặc D-49.
+
+`[PROPOSED]` Theo TN-16, NVVH chỉ nhập xe thì hệ thống tìm lượt thuê đang mở, không có thì ghi sự cố riêng của xe. Nếu chỉ rõ đơn, chấp nhận thêm `RETURNED` và `OPERATIONALLY_CLOSED` để ghi từ TN-13. Khách xem sự cố của đơn mình và chỉ thấy ảnh do mình tải. Nhân viên xem ảnh theo chi nhánh sự cố. Mốc xảy ra mặc định là lúc máy chủ ghi, kể cả khi đồng bộ ngoại tuyến. Cần xác nhận trước khi mở rộng sang ghi nhận muộn.
+
+### 5.8. P6 lớp 2 (13/12/2026)
+
+NVVH xác minh bằng `POST /incidents/{id}/verify` với `If-Match`. I02 ghi ảnh bổ sung, bản gốc `findings` trong lưu vết và tác vụ `rp01.propose` cùng giao dịch. Theo D-50, chỉ chi tiết sự cố của NVVH và ROM đúng phạm vi trả kết quả xác minh. Nhật ký HT-10 và GD-04 không xuất payload.
+
+Worker tính mức nền D-51, lọc mô tả và kết quả xác minh trước khi gọi mô hình ngoài giao dịch. Bản đầu vào đã lọc được lưu ở `ai_proposal.input_snapshot`. Khi tắt AI, thiếu cấu hình, quá hạn, đầu ra sai lược đồ hoặc thấp hơn mức nền thì dùng luật. I03 kiểm lại phiên bản dưới khóa trước khi lưu đề xuất và chuyển sang `PROPOSAL`. NVVH và ROM đọc bằng `GET /incidents/{id}/proposal`. Cờ chặn là đề xuất để ROM xem xét. I03 không cập nhật xe, tiền hay thay đổi cách kiểm C4.
+
+`[PROPOSED]` Adapter hiện nhận cấu hình không chứa bí mật tại `integration_setting` khóa `llm`, với `enabled=true`, `vendor=LOCAL`, `endpoint` HTTPS và `model`. Gửi JSON gồm `model`, `input`, `schema` và nhận trực tiếp đối tượng đề xuất. Đã dùng mô hình giả trong kiểm thử. Cần kiểm tra trên máy chủ đích, nhất là khả năng che tên trong văn bản tự do và thời gian đáp ứng.
+
+Xem `backend/test/proposal.test.ts` và HANDOFF mục 5. Chưa làm I04, T-61, xử lý tiền, D-49, cảnh báo quá hạn V, Việc hôm nay, khiếu nại hoặc phân công.
+
+### 5.9. P6 lớp 3 (13/12/2026)
+
+ROM quyết định bằng `POST /incidents/{id}/decision` với `If-Match` (I04, D-52). Người đã ghi nhận hoặc xác minh sự cố nhận 403 `CONFLICT_OF_DUTY`; chi tiết sự cố trả `allowedActions: [decision]` hoặc `blockedActions`, và `decision` sau khi quyết định (chỉ NVVH, ROM). Cùng giao dịch: sự cố sang `PROCESSED`, ghi quyết định trên `ai_proposal`, khoản phí `INCIDENT`, D08 rồi D06 hoặc D07, D13, phân công NVVH xác minh và thông báo khách. Cọc còn `HELD` thì khoản phí chờ R12.
+
+`[PROPOSED]`, chờ xác nhận:
+
+- `APPROVE` giữ nguyên đề xuất và không khấu trừ vì đề xuất không có số tiền (D-51). Gửi kèm số tiền, mức, phương án hoặc lý do thì trả 400. Muốn thu tiền phải dùng `ADJUST`.
+- `blocksOperation` là trường tùy chọn mới; không gửi thì lấy theo đề xuất, kể cả khi `REJECT`.
+- Khấu trừ khi đơn không có cọc `HELD`, `HOLDBACK`, `DEBT` trả 422 `DEPOSIT_NOT_AVAILABLE`; sự cố không gắn đơn trả 422 `NO_RENTAL_ORDER`. Chưa có đường thu khoản này ngoài cọc.
+- `deductionAmount` tối đa 200.000.000 đ, theo mock.
+- Phân công người xác minh, trạng thái `ASSIGNED`. Chưa có lệnh hoàn tất phân công.
+
+Xe có phương án chặn khai thác giữ C4 chưa đạt đến khi có lệnh bảo dưỡng `COMPLETED` gắn với sự cố. Lệnh bảo dưỡng ở mục 5.10, khiếu nại ở mục 5.11. Chưa làm D-49, Hộp thư quyết định.
+
+### 5.10. P6 lớp 4: lệnh bảo dưỡng (13/12/2026)
+
+`GET, POST /maintenance-orders`, `GET /maintenance-orders/{id}`, `POST .../assign`, `/start` (M02), `/send-to-garage` (M03, M04), `/complete` (M05, M06, V12), `/cancel` (M07, M08), `/decision` (BR-S32), `GET /assignable-users`. Hẹn ngày là `POST /maintenance-orders` có `scheduledStartAt` (C-82); không có `maintenance-deferral`. Lệnh đổi trạng thái bắt `If-Match`. Không đổi lược đồ.
+
+Đã người dùng chốt:
+
+- Lịch giữ bảo dưỡng (`vehicle_schedule_hold.maintenance_order_id`): chọn ngày (`scheduledStartAt`) thì giữ 24 giờ từ 00:00 giờ Việt Nam; xe chỉ sang `MAINTENANCE` (V11) khi tới giờ (tác vụ 5 phút) hoặc NVVH bắt đầu sớm. Sửa ngay thì giữ 24 giờ từ lúc lập. Hoàn tất thì rút về lúc hoàn tất cộng khoảng đệm. Sắp hết mà chưa xong thì gia hạn tới đơn kế tiếp và báo quản lý. Trùng đơn khi ROM chọn thời điểm trả 409 `SCHEDULE_CONFLICT` tại `scheduledStartAt`. Bỏ quy tắc 48 giờ. Lệnh được tạo trước V11, lệch với chữ "đồng bộ" của M01.
+- Lệnh tự gắn sự cố chặn khai thác cũ nhất; mỗi lệnh gỡ chặn một sự cố.
+- `previous_order_id` chỉ nối khi xe quay lại sau một lệnh đã hoàn tất mà chưa qua lượt thuê nào, và sự cố (nếu có) không được ghi trước lúc lệnh đó hoàn tất.
+- Mỗi xe một lệnh đang mở. Xe hỏng khi lệnh hẹn còn chờ thì dùng lại lệnh đó: gắn sự cố, ghi thêm lý do, dời lịch giữ, lưu vết `RESCHEDULE`.
+- Gửi garage bắt buộc `garageContact` và ảnh. M04 lưu `approvedBy` trong lưu vết và gửi thông báo cho quản lý được chọn.
+- Hoàn tất bắt buộc `odo`. Ảnh nhận `GARAGE_PHOTO` và `INSPECTION_PHOTO`.
+
+Người dùng chốt thêm ngày 13/12/2026 (báo cáo đã sửa V11, M01 đến M04, BR-S32, phụ lục API):
+
+- Sửa ngay sau khi trả xe: lịch giữ bắt đầu khi hết khoảng đệm của lượt vừa trả (lịch của đơn đã phủ khoảng trước đó).
+- Sửa đột xuất (có sự cố hoặc từ V08, V10) mà đụng đơn kế tiếp: không từ chối; lịch giữ kéo tới giờ nhận của đơn đó và gửi thông báo `VEHICLE_SWAP_REQUIRED` cho quản lý (cùng loại với V13). Lệnh ROM lập không vì sự cố mà trùng đơn thì 409.
+- Chuỗi chạm L: lệnh vẫn được lập (M01 phải đi cùng trạng thái `MAINTENANCE`), nhưng M02, M03, M04 trả 422 `CONSECUTIVE_DECISION_REQUIRED` cho đến khi ROM `CONTINUE`; trong lúc chờ ROM vẫn hủy (M07) hoặc thanh lý (M08) được. Lệnh hiện ở Hộp thư với `flagKind = CONSECUTIVE`. Lệnh lập cho sự cố khác phát hiện trong cùng lần nhận lại không tính là liên tiếp.
+- Hẹn ngày theo C-82: `POST /maintenance-orders { …, scheduledStartAt }` (tối đa 30 ngày tới). Bỏ đường dẫn `/vehicles/{id}/maintenance-deferral` ở back-end; giao diện QT-08 và màn lập lệnh định kỳ đổi theo (`14` F-37). Tên trường là `scheduledStartAt`, không dùng `plannedAt`.
+
+`[PROPOSED]` còn lại: thời lượng lịch giữ 24 giờ.
+
+Chưa làm: cờ đến hạn bảo dưỡng theo km (D-11), Hộp thư quyết định. Chưa có đường xem lại ảnh garage.
+
+### 5.11. P6 lớp 5: khiếu nại (13/12/2026)
+
+`POST /incidents/{id}/accept` (I07), `/disputes` (I05), `/resolve` (I06), tác vụ quét hằng giờ đóng sự cố hết hạn (I07). Lệnh bắt `If-Match`. Không đổi lược đồ: khiếu nại ở bảng `complaint`, ảnh ở `incident_evidence`, phản hồi của quản lý trong lưu vết I06.
+
+`[PROPOSED]`, chờ xác nhận:
+
+- Hạn K là giá trị chốt trên đơn (`price_snapshot`), nhưng không quá K hiện hành vì trigger của nhóm kiểm theo tham số lúc gửi. GD giảm K thì đơn cũ cũng bị rút hạn.
+- Người ghi nhận hoặc xác minh không giải quyết khiếu nại (như I04).
+- Giảm khoản khấu trừ: khoản phí còn chờ R12 thì chỉ sửa số; cọc đang giữ thì trả lại và giữ tối đa tỷ lệ dự phòng; còn nợ thì giảm nợ chưa trả trước. Cọc đã đóng `REFUNDED`, `CLEARED` thì thành khoản chờ hoàn tại quầy.
+- Từ chối 422 khi chưa có đường hoàn: `CHARGE_ALREADY_PAID` (phí đã thu trực tiếp), `DEBT_ALREADY_PAID` (phần giảm lớn hơn số đã khấu trừ vì khách đã trả nợ), `DEPOSIT_NOT_AVAILABLE`.
+- Còn công nợ thì khoản hoàn chỉ hiện ở quầy sau khi cọc sang `CLEARED` (D14, khi hết thời gian giữ).
+- Sự cố không gắn đơn được đóng khi hết K hiện hành.
+
+### 5.12. P7 lớp 1: Hộp thư quyết định, Việc hôm nay, Thông báo (13/12/2026)
+
+`GET /decision-inbox` (ROM), `GET /work-queue` (NVVH), `GET /notifications`, `POST /notifications/{id}/read|unread`, `/read-all`. Chỉ đọc và đánh dấu đã đọc; không đổi lược đồ. Hộp thư gồm sáu loại suy ra từ trạng thái: đơn chờ duyệt, đề xuất sự cố, khiếu nại, lệnh liên tiếp, biên bản bị phản đối, công nợ quá thời hạn giữ. Bàn giao ca không vào hộp thư.
+
+`[PROPOSED]`, chờ xác nhận:
+
+- "Quyết toán cọc" ở Việc hôm nay chỉ gồm đơn còn công nợ phải thu, không gồm mọi đơn đang giữ cọc dự phòng.
+- Lệnh bảo dưỡng ở Việc hôm nay là lệnh đã tới lúc làm, chưa giao hoặc giao cho người gọi.
+- Ưu tiên trong hộp thư: đề xuất sự cố theo đề xuất; đơn, khiếu nại, biên bản, lệnh liên tiếp là Khẩn; công nợ là Không khẩn.
+- Liên kết thông báo chỉ gắn cho màn đã rõ đường dẫn; ROM mới có liên kết đơn thuê.
+
+Chưa có: cờ đến hạn bảo dưỡng (D-11); đơn quá giờ nhận đụng đơn kế tiếp (T-47) vì giao diện chưa có loại mục này; SSE.
+
+### 5.13. Năm nhóm còn thiếu (13/12/2026)
+
+Người dùng duyệt làm liền: (1) bàn giao ca H01 đến H07; (2) phân công (C-77), vi phạm giao thông (UC-21), cảnh báo quá hạn V; (3) gia hạn đơn (R08) và báo giá gia hạn; (4) dòng thời gian đơn và xe, đánh giá, nhắc nợ, báo cáo; (5) `GET /events/stream`. Không đổi lược đồ.
+
+`[PROPOSED]`, chờ xác nhận:
+
+- Bàn giao ca: ca bàn giao là ca đang mở hoặc kết thúc trong 24 giờ mà chưa bàn giao. Tiếp nhận thì đóng ca trước; két ca sau mở bằng tiền đếm được, không đếm thì bằng số hệ thống. Người tiếp nhận phải đang trong ca bắt đầu sau ca bàn giao.
+- Chênh lệch không đo được (chìa khóa, xe, khác) ghi `expected_value = 1`, `actual_value = 0` vì ràng buộc đòi hai giá trị khác nhau; nội dung và người báo ở lưu vết. Chưa nhận ảnh chênh lệch.
+- Vi phạm: đối soát bắt buộc địa điểm, mã lỗi, hạn xử lý theo UC-21 vì bảng bắt buộc. Lần đối soát lưu ở lưu vết của xe; biển số không có trong hồ sơ thì không lưu. Cọc đã đóng vẫn tạo sự cố (Q-10).
+- Quá hạn V chỉ gửi thông báo quản lý, chưa vào Hộp thư (giao diện chưa có loại mục này).
+- Phí gia hạn là chênh lệch tiền thuê tính theo đơn giá đã chốt; đơn quá giờ trả hơn G thì không gia hạn.
+- Đánh giá lưu ba nhận xét dạng JSON trong một cột. Nhắc nợ ẩn mục Hộp thư 7 ngày.
+- Báo cáo theo mock và Q-09: doanh thu là tiền thuê đã chốt của đơn đã giao cộng phí gia hạn, phí trễ, theo ngày tạo đơn; không tính cọc và đền bù.
+- Sự kiện đẩy: mỗi kết nối hỏi CSDL 2 giây một lần, đóng sau 10 phút để giao diện nối lại. Khách chỉ nhận thông báo và thay đổi của đơn, sự cố của mình.
+
+Chưa làm: VNPay, email thật, mô hình AI thật, dự báo nhu cầu, `/integrations`, cờ đến hạn bảo dưỡng theo km, D-49, chạy lại RP-01 khi tác vụ hỏng hẳn.
 
 ## 6. Nguyên tắc làm việc
 

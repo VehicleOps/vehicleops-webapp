@@ -76,6 +76,18 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-54 | D-44 | Kiểm tra sẵn sàng thiếu `energyLevel`; `energyLevel` dưới `ENERGY_MIN`; đạt ngưỡng | 400; 422 `READINESS_CHECK_FAILED` có C2, xe ở lại `CLEANING`; V09 khi C1–C6 đạt, audit có giá trị đo | Tích hợp | — |
 | T-55 | D-45 | Đơn đã thu tiền thuê bị hủy trước bàn giao (giấy tờ không đạt; ROM hủy do cơ sở) | Một dòng chi `CHARGE_PAYMENT` `OUT` bằng khoản thu, vào Cash Float ca đang mở; cọc theo chính sách hủy (do cơ sở thì hoàn đủ) | Tích hợp | — |
 | T-56 | D-45 | Hủy khi chi nhánh không có ca mở | 422 `NO_OPEN_SHIFT`; đơn vẫn `CONFIRMED` | Tích hợp | — |
+| T-57 | D-50 | NVVH xác minh sự cố có `findings`; đọc chi tiết bằng NVVH, ROM cùng chi nhánh, ROM khác chi nhánh, khách, IT Admin | NVVH và ROM đúng chi nhánh thấy `findings`; ROM khác chi nhánh 403; khách và IT Admin không có trường `findings`; nhật ký HT-10, GD-04 không chứa nội dung `findings` | Tích hợp | — |
+| T-58 | D-50 | `findings` có số điện thoại, số CCCD, email, họ tên khách; gọi RP-01 với LLM giả | Nội dung gửi LLM và `ai_proposal.input_snapshot` không còn các giá trị đó; bản gốc trong lưu vết I02 không đổi | Tích hợp | Kiểm bằng chuỗi gốc |
+| T-59 | D-51 | Mỗi loại sự cố trong bảng, LLM giả không phản hồi | Đề xuất dùng đúng mức nền, ưu tiên và cờ chặn theo bảng; không báo lỗi kỹ thuật (TN-17b, QT-06c) | Đơn vị và tích hợp | — |
+| T-60 | D-51 | Sai lệch nhóm an toàn (phanh) phát hiện khi nhận lại | Mức nền Rất cao, Khẩn, chặn khai thác; C4 không đạt đến khi ROM xử lý | Tích hợp | — |
+| T-61 | D-51, AC-14 | ROM điều chỉnh mức khác mức nền không nhập lý do; có lý do | 400 ở trường lý do; có lý do thì ghi `ai_proposal.decision = ADJUST` kèm lý do | Tích hợp | — |
+| T-62 | D-51 | Đề xuất RP-01 có cờ chặn khai thác, ROM chưa duyệt | Không có thay đổi trạng thái xe hay tiền nào do đề xuất; chỉ sau I04 mới tác động | Tích hợp | Human-in-the-loop |
+| T-63 | D-53 | ROM hẹn ngày bảo dưỡng trùng lịch giữ của đơn; không trùng | 409 `SCHEDULE_CONFLICT` tại `scheduledStartAt`; không trùng: lệnh `OPEN`, lịch giữ 24 giờ từ 00:00 ngày đó, xe vẫn `AVAILABLE` tới giờ bắt đầu | Tích hợp | — |
+| T-64 | D-53 | Xe hỏng (V08) khi còn đơn nhận sau 6 giờ | Lệnh được lập, lịch giữ kết thúc tại giờ nhận của đơn, quản lý nhận `VEHICLE_SWAP_REQUIRED` | Tích hợp | — |
+| T-65 | D-53 | V08 ngay sau khi trả xe | Lịch giữ bảo dưỡng bắt đầu khi hết khoảng đệm của lượt vừa trả; không vi phạm chống trùng | Tích hợp | — |
+| T-66 | D-53, BR-S32 | Chuỗi chạm L; NVVH bắt đầu, gửi garage; ROM `CONTINUE` rồi bắt đầu lại | 422 `CONSECUTIVE_DECISION_REQUIRED`; sau `CONTINUE` thì đạt | Tích hợp | — |
+| T-67 | D-53, BR-S32 | Ba sự cố từ cùng lần nhận lại, lần lượt ba lệnh | Không lệnh nào có `previous_order_id`; không bật cờ liên tiếp | Tích hợp | — |
+| T-68 | D-53, C-82 | Gọi `POST /vehicles/{id}/maintenance-deferral` | 404 | Hợp đồng | Đường dẫn đã bỏ |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 
