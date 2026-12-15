@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
@@ -10,6 +11,7 @@ import { useNow } from '../lib';
 import type { Incident, ListResponse } from '../types';
 
 const HOUR = 3_600_000;
+const PAGE_SIZE = 20;
 
 /** Hạn xác minh còn lại; chỉ có nghĩa khi sự cố chưa xác minh (V giờ kể từ khi ghi nhận). */
 export function VerifyDeadline({ incident, now }: { incident: Pick<Incident, 'status' | 'verifyDeadlineAt'>; now: number }) {
@@ -24,10 +26,14 @@ export function VerifyDeadline({ incident, now }: { incident: Pick<Incident, 'st
 export function IncidentListPage() {
   const now = useNow();
   const duplicates = useQueuedCommands().filter((c) => c.path === '/incidents' && c.failure?.code === 'INCIDENT_ALREADY_EXISTS');
+  const [page, setPage] = useState(1);
   const query = useQuery({
-    queryKey: ['incidents', 'list'],
-    queryFn: async () => (await internalApi.get<ListResponse<Incident>>('/incidents', { query: { pageSize: 100 } })).data.items,
+    queryKey: ['incidents', 'list', page],
+    queryFn: async () => (await internalApi.get<ListResponse<Incident>>('/incidents', { query: { page, pageSize: PAGE_SIZE } })).data,
+    placeholderData: (prev) => prev,
   });
+  const items = query.data?.items ?? [];
+  const total = query.data?.meta?.total ?? items.length;
   return (
     <div className="stack">
       <div className="row row--between">
@@ -39,11 +45,11 @@ export function IncidentListPage() {
           Mã sự cố đã được dùng. Hãy đối chiếu với <Link className="link" to={`/su-co/${c.recordKey.slice(9)}`}>sự cố trên máy chủ</Link> trước khi bỏ bản chờ gửi.
         </Banner>
       ))}
-      {query.isPending ? <SkeletonList rows={3} /> : query.isError ? <ErrorBanner error={query.error} onRetry={() => void query.refetch()} /> : query.data.length === 0 ? (
+      {query.isPending ? <SkeletonList rows={3} /> : query.isError ? <ErrorBanner error={query.error} onRetry={() => void query.refetch()} /> : items.length === 0 ? (
         <EmptyState icon={TriangleAlert} title="Chưa có sự cố" body="Sự cố của chi nhánh sẽ hiện ở đây." action={<Link to="/su-co/moi" className="btn btn--secondary btn--md">Ghi nhận sự cố</Link>} />
       ) : (
         <ul className="plain-list" style={{ listStyle: 'none', padding: 0 }}>
-          {query.data.map((i) => {
+          {items.map((i) => {
             const status = statusPresentation('Incident', i.status);
             return (
               <li key={i.id}>
@@ -64,6 +70,15 @@ export function IncidentListPage() {
           })}
         </ul>
       )}
+      {total > PAGE_SIZE || page > 1 ? (
+        <div className="row row--between">
+          <span className="text-small text-muted">Trang {page} · {total} sự cố</span>
+          <span className="row">
+            <Button kind="secondary" size="md" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Trang trước</Button>
+            <Button kind="secondary" size="md" disabled={page * PAGE_SIZE >= total} onClick={() => setPage((p) => p + 1)}>Trang sau</Button>
+          </span>
+        </div>
+      ) : null}
       <Button kind="ghost" size="md" onClick={() => void query.refetch()}>Tải lại</Button>
     </div>
   );

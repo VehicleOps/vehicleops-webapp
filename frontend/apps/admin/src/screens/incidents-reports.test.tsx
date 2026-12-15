@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../test-utils';
@@ -45,6 +45,33 @@ describe('QT-17 Phân công', () => {
   });
 });
 
+describe('QT-17 Phân công, nhiều hơn một trang', () => {
+  it('sự cố trong liên kết nằm ngoài trang đầu vẫn chọn được và giao được việc', async () => {
+    const calls = stubApi(({ path, method, url }) => {
+      if (path === '/incidents' && method === 'GET') return { body: { items: [inc({ id: 'SC-A' })], meta: { total: 101 } } };
+      if (path === '/incidents/SC-101') return { body: inc({ id: 'SC-101', status: 'PROCESSED' }) };
+      if (path === '/assignable-users') return { body: { items: [{ id: 'NV-6', staffCode: 'NV-0006', name: 'Hồ Nam' }] } };
+      if (path === '/assignments' && method === 'POST') return { status: 201, body: { id: 'PC-1' } };
+      void url;
+      return undefined;
+    });
+    renderApp('/su-co/phan-cong?incident=SC-101');
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Việc cần giao: Thực hiện phương án đã duyệt/)).toBeInTheDocument();
+    expect(screen.getByText(/Trang 1 · 101 sự cố/)).toBeInTheDocument();
+    await user.selectOptions(await screen.findByLabelText(/Người thực hiện/), 'NV-6');
+    await user.click(screen.getByRole('button', { name: 'Phân công' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/assignments')?.body).toEqual({ targetType: 'INCIDENT', targetId: 'SC-101', staffId: 'NV-6' }));
+  });
+  it('trang sau gọi API với page=2', async () => {
+    const calls = stubApi(({ path }) => (path === '/incidents' ? { body: { items: [inc()], meta: { total: 101 } } } : undefined));
+    renderApp('/su-co/phan-cong');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/incidents' && c.url.searchParams.get('page') === '2')).toBe(true));
+  });
+});
+
 describe('QT-16 Vi phạm giao thông', () => {
   const fill = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.type(await screen.findByLabelText(/Biển số/), '51a-123.45');
@@ -70,6 +97,40 @@ describe('QT-16 Vi phạm giao thông', () => {
     expect(screen.queryByText(/đã khấu trừ/)).not.toBeInTheDocument();
     expect(calls.find((c) => c.path === '/traffic-violations/reconciliations')?.body).toMatchObject({ plate: '51A-123.45', location: 'Nguyễn Huệ, Quận 1', violationCode: 'VUOT_DEN_DO' });
     expect(calls.find((c) => c.path.endsWith('/confirm'))?.body).toEqual({ amount: 300000, notice: 'Vui lòng xác nhận khoản phạt.' });
+    await user.click(screen.getByText('Xử lý vi phạm khác'));
+    for (const label of [/Biển số/, /Thời điểm vi phạm/, /Địa điểm vi phạm/, /Mã lỗi vi phạm/, /Hạn xử lý/, /Mức phạt/]) {
+      expect(screen.getByLabelText(label)).not.toHaveValue();
+    }
+  });
+  it('sửa phiếu xóa kết quả khớp và lỗi của lần xác nhận trùng, chỉ có một mức phạt', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path.endsWith('/reconciliations')) return { body: { id: 'VP-1', result: 'MATCHED', rentalOrderId: 'DT-1', customer: { fullName: 'Lê Thảo' }, draftNotice: 'Thông báo phạt' } };
+      if (path.endsWith('/confirm')) return { status: 409, body: { code: 'INVALID_TRANSITION', status: 409 } };
+      return undefined;
+    });
+    renderApp('/su-co/vi-pham');
+    const user = userEvent.setup();
+    fireEvent.change(await screen.findByLabelText(/Mức phạt/), { target: { value: '900000' } });
+    await fill(user);
+    await screen.findByText('Khớp đơn thuê');
+    const amount = screen.getByRole('spinbutton', { name: /Mức phạt/ });
+    expect(amount).toHaveValue(900000);
+    fireEvent.change(amount, { target: { value: '600000' } });
+    await user.click(screen.getByRole('button', { name: 'Xác nhận và thông báo' }));
+    await screen.findByText(/đã được ghi nhận/);
+    expect(calls.find((c) => c.path.endsWith('/confirm'))?.body).toMatchObject({ amount: 600000 });
+    for (const label of [/Biển số/, /Địa điểm vi phạm/, /Mã lỗi vi phạm/, /Hạn xử lý/, /Thời điểm vi phạm/]) {
+      const input = screen.getByLabelText(label) as HTMLInputElement;
+      const old = input.value;
+      fireEvent.change(input, { target: { value: '' } });
+      expect(screen.queryByText('Khớp đơn thuê')).not.toBeInTheDocument();
+      expect(screen.queryByText('Xác nhận và thông báo')).not.toBeInTheDocument();
+      fireEvent.change(input, { target: { value: old } });
+      await user.click(screen.getByRole('button', { name: 'Đối chiếu' }));
+      await screen.findByText('Khớp đơn thuê');
+      expect(screen.queryByText(/đã được ghi nhận/)).not.toBeInTheDocument();
+    }
+    expect(calls.filter((c) => c.path.endsWith('/confirm'))).toHaveLength(1);
   });
   it('ngoài thời gian thuê và biển số không khớp hiện thông báo riêng', async () => {
     let result = 'OUTSIDE_RENTAL';
@@ -85,6 +146,29 @@ describe('QT-16 Vi phạm giao thông', () => {
 });
 
 describe('QT-18, QT-19 Báo cáo', () => {
+  it('đổi chi nhánh từ cả hai bộ chọn và giữ lựa chọn, kỳ khi chuyển tab', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/reports/operations') return { body: { empty: true, kpis: {}, series: [] } };
+      if (path === '/reports/service-reviews') return { body: { current: { count: 0, average: null, distribution: [] }, previous: { count: 0, average: null } } };
+      return undefined;
+    });
+    renderApp('/bao-cao?branch=CN-Q3');
+    const user = userEvent.setup();
+    await screen.findByText('Không có dữ liệu trong kỳ này');
+    const selectors = screen.getAllByRole('combobox', { name: 'Chi nhánh' });
+    expect(selectors).toHaveLength(2);
+    expect(selectors[1]).toHaveValue('CN-Q3');
+    await user.selectOptions(selectors[0]!, 'CN-Q1');
+    expect(selectors[1]).toHaveValue('CN-Q1');
+    await user.selectOptions(selectors[1]!, 'CN-Q3');
+    expect(selectors[0]).toHaveValue('CN-Q3');
+    await user.click(screen.getByRole('button', { name: 'Hôm nay' }));
+    await user.click(screen.getByRole('link', { name: 'Đánh giá dịch vụ' }));
+    await screen.findByText('Chưa có đánh giá trong kỳ này');
+    expect(screen.getByRole('button', { name: 'Hôm nay' })).toHaveAttribute('aria-pressed', 'true');
+    expect(calls.find((c) => c.path === '/reports/service-reviews')?.url.searchParams.get('branchId')).toBe('CN-Q3');
+    expect(calls.some((c) => c.path === '/reports/operations' && c.url.searchParams.get('branchId') === 'CN-Q1')).toBe(true);
+  });
   const kpi = (value: number | null, previous: number | null, changePercent: number | null) => ({ value, previous, changePercent });
   it('thẻ rút gọn tiền k/tr VNĐ, so sánh kỳ trước, chỉ viền thẻ có thay đổi lớn', async () => {
     const calls = stubApi(({ path }) => {

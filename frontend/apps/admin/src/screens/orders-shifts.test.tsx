@@ -92,6 +92,15 @@ describe('QT-03 Danh sách đơn thuê', () => {
   });
 });
 
+it('QT-15 hiển thị khoản chờ chi dù trạng thái cọc đã đóng', async () => {
+  const deposit = { ...order().deposit, status: 'REFUNDED' };
+  stubApi(({ path }) => path === '/rental-orders/DT-1'
+    ? { body: order({ status: 'CANCELLED', rentalFeeDue: 0, pendingCashRefund: 5000000, deposit }) } : undefined);
+  renderApp('/don/DT-1');
+  expect(await screen.findByText('Chờ hoàn cọc tại quầy')).toBeInTheDocument();
+  expect(screen.queryByText('Đã hoàn cọc')).not.toBeInTheDocument();
+});
+
 describe('QT-14 Đổi xe hoặc hủy đơn', () => {
   const h = (extra?: Handler): Handler => (r) => {
     if (r.path === '/rental-orders/DT-1') return { body: order(), headers: { ETag: '"o1"' } };
@@ -100,13 +109,14 @@ describe('QT-14 Đổi xe hoặc hủy đơn', () => {
   };
 
   it('đổi sang xe cùng mẫu gửi mã xe, lý do và If-Match', async () => {
-    const calls = stubApi(h((r) => (r.path.endsWith('/vehicle-swap') ? { body: order() } : undefined)));
+    const calls = stubApi(h((r) => (r.path.endsWith('/vehicle-swap') ? { body: order({ vehicle: { plate: '51A-222.22', modelName: 'Toyota Vios' } }) } : undefined)));
     renderApp('/don/DT-1/doi-xe');
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText('51A-222.22'));
     await user.type(screen.getByLabelText(/^Lý do/), 'Xe cũ cần sửa gấp');
     await user.click(screen.getByRole('button', { name: 'Đổi xe' }));
     expect(await screen.findByText(/Đã đổi xe/)).toBeInTheDocument();
+    expect(screen.getByText('Toyota Vios · 51A-222.22')).toBeInTheDocument();
     const c = calls.find((x) => x.path.endsWith('/vehicle-swap'));
     expect(c?.body).toEqual({ reason: 'Xe cũ cần sửa gấp', vehicleId: 'V-2' });
     expect(c?.headers.get('If-Match')).toBe('"o1"');
@@ -137,17 +147,78 @@ describe('QT-14 Đổi xe hoặc hủy đơn', () => {
     expect(await screen.findByText(/Không còn xe trống thay thế/)).toBeInTheDocument();
   });
 
-  it('hủy đơn phải qua hộp thoại danger và hoàn toàn bộ cọc', async () => {
-    const calls = stubApi(h((r) => (r.path.endsWith('/cancel') ? { body: order({ status: 'CANCELLED' }) } : undefined)));
+  it('hủy do cơ sở phải chọn nguyên nhân, xác nhận hoàn đủ cọc và tiền thuê đã thu', async () => {
+    const calls = stubApi(h((r) => {
+      if (r.path.endsWith('/cancellation-quote')) return { body: { cancellable: true, refundAmount: 5000000, forfeitAmount: 0, rentalRefund: 1600000 } };
+      if (r.path.endsWith('/cancel')) return { body: order({ status: 'CANCELLED', pendingCashRefund: 5000000, pendingRentalRefund: 1600000 }) };
+      return undefined;
+    }));
     renderApp('/don/DT-1/doi-xe');
     const user = userEvent.setup();
     await user.click((await screen.findAllByRole('button', { name: 'Hủy đơn' }))[0]!);
     await user.type(screen.getByLabelText(/^Lý do/), 'Xe hỏng không có xe thay');
+    expect(screen.getAllByRole('button', { name: 'Hủy đơn' }).at(-1)).toBeDisabled();
+    expect(calls.some((c) => c.path.endsWith('/cancellation-quote'))).toBe(false);
+    await user.click(screen.getByRole('radio', { name: 'Do cơ sở' }));
+    expect(await screen.findByText('5.000.000 đ')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/cancellation-quote'))?.url.searchParams.get('cause')).toBe('FACILITY');
     await user.click(screen.getAllByRole('button', { name: 'Hủy đơn' }).at(-1)!);
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
-    expect(await screen.findByText(/hoàn toàn bộ cọc/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Xem đơn' })).toBeInTheDocument();
+    expect(screen.getByText(/Chờ hoàn cọc tại quầy.*5.000.000 đ.*1.600.000 đ/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.endsWith('/cancel'))).toHaveLength(1);
+    expect(calls.filter((c) => c.path.endsWith('/vehicle-swap-options'))).toHaveLength(1);
     expect(calls.find((c) => c.path.endsWith('/cancel'))?.body).toEqual({ cause: 'FACILITY', reason: 'Xe hỏng không có xe thay' });
+  });
+
+  it('không cho hủy khi chưa lấy được báo giá cho nguyên nhân mới', async () => {
+    const calls = stubApi(h((r) => {
+      if (!r.path.endsWith('/cancellation-quote')) return undefined;
+      return r.url.searchParams.get('cause') === 'FACILITY'
+        ? { body: { cancellable: true, refundAmount: 5000000, forfeitAmount: 0, rentalRefund: 0 } }
+        : { status: 503, body: { status: 503 } };
+    }));
+    renderApp('/don/DT-1/doi-xe');
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'Hủy đơn' }))[0]!);
+    await user.type(screen.getByLabelText(/^Lý do/), 'Khách gọi nhờ hủy');
+    await user.click(screen.getByLabelText('Do cơ sở'));
+    await screen.findByText('5.000.000 đ');
+    await user.click(screen.getByLabelText('Theo yêu cầu của khách'));
+    await screen.findByRole('button', { name: 'Thử lại' });
+    expect(screen.queryByText('5.000.000 đ')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Hủy đơn' }).at(-1)).toBeDisabled();
+    expect(calls.some((c) => c.path.endsWith('/cancel'))).toBe(false);
+  });
+
+  it('đổi nguyên nhân sang khách yêu cầu phải báo giá lại và gửi đúng nguyên nhân', async () => {
+    const calls = stubApi(h((r) => {
+      if (r.path.endsWith('/cancellation-quote')) {
+        const forfeitAmount = r.url.searchParams.get('cause') === 'CUSTOMER_REQUEST' ? 1000000 : 0;
+        return { body: { cancellable: true, refundAmount: 5000000 - forfeitAmount, forfeitAmount, rentalRefund: 0 } };
+      }
+      if (r.path.endsWith('/cancel')) return { body: order({ status: 'CANCELLED', pendingCashRefund: 4000000 }) };
+      return undefined;
+    }));
+    renderApp('/don/DT-1/doi-xe');
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'Hủy đơn' }))[0]!);
+    await user.type(screen.getByLabelText(/^Lý do/), 'Khách gọi nhờ hủy');
+    await user.click(screen.getByLabelText('Do cơ sở'));
+    await screen.findByText('5.000.000 đ');
+    await user.click(screen.getByLabelText('Theo yêu cầu của khách'));
+    await screen.findByText('4.000.000 đ');
+    expect(screen.queryByText('5.000.000 đ')).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Hủy đơn' }).at(-1)!);
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('1.000.000 đ')).toBeInTheDocument();
+    expect(dialog.getByText('4.000.000 đ')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Hủy đơn' }));
+    expect(await screen.findByText(/Chờ hoàn cọc tại quầy.*4.000.000 đ/)).toBeInTheDocument();
+    const post = calls.find((c) => c.path.endsWith('/cancel'));
+    expect(post?.headers.get('If-Match')).toBe('"o1"');
+    expect(post?.body).toEqual({ cause: 'CUSTOMER_REQUEST', reason: 'Khách gọi nhờ hủy' });
   });
 });
 
@@ -171,6 +242,26 @@ describe('QT-04, QT-05, QT-13 Bàn giao ca', () => {
     expect(screen.getAllByText('Quận 1').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/07:00/).length).toBeGreaterThan(0);
     expect(screen.queryByText('NV-5')).not.toBeInTheDocument();
+  });
+
+  it('QT-04 hơn 20 bàn giao: có phân trang, trang sau gọi page=2 và giữ bộ lọc ngày', async () => {
+    const calls = stubApi(({ path }) => (path === '/shift-handovers' ? { body: { items: [ho()], meta: { total: 101 } } } : undefined));
+    renderApp('/ca');
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Trang 1 · 101 bàn giao/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Ngày gửi'), '2026-12-15');
+    await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/shift-handovers' && c.url.searchParams.get('page') === '2' && c.url.searchParams.get('date') === '2026-12-15')).toBe(true));
+  });
+
+  it('QT-05 mở lại bàn giao đã giải quyết chỉ cho xem kết luận', async () => {
+    stubApi(({ path }) => path === '/shift-handovers/BG-1'
+      ? { body: ho({ status: 'RESOLVED', resolution: 'Đã đối chiếu đủ tiền', resolvedByName: 'Hồ Nam' }) } : undefined);
+    renderApp('/ca/BG-1');
+    expect(await screen.findByText('Đã đối chiếu đủ tiền')).toBeInTheDocument();
+    expect(screen.getByText('Hồ Nam')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ghi nhận kết luận' })).not.toBeInTheDocument();
   });
 
   it('QT-05 ghi nhận kết luận; không hiện lựa chọn người tiếp nhận', async () => {

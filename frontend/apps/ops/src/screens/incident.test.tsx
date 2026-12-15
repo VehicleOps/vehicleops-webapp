@@ -112,6 +112,14 @@ describe('TN-15 Danh sách sự cố', () => {
     expect(screen.getByText('Đã xử lý')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ghi nhận sự cố' })).toHaveAttribute('href', '/su-co/moi');
   });
+  it('hơn 20 sự cố: có phân trang và gọi trang 2', async () => {
+    const calls = stubApi((r) => (r.path === '/incidents' ? { body: { items: [incident('RECORDED')], meta: { total: 101 } } } : undefined));
+    renderApp('/su-co');
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Trang 1 · 101 sự cố/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/incidents' && c.url.searchParams.get('page') === '2')).toBe(true));
+  });
   it('danh sách rỗng', async () => {
     stubApi((r) => (r.path === '/incidents' ? { body: { items: [] } } : undefined));
     renderApp('/su-co');
@@ -147,6 +155,15 @@ describe('TN-16 Ghi nhận sự cố', () => {
 });
 
 describe('TN-17 Xác minh, xử lý sự cố', () => {
+  it.each([['SYSTEM', 'Hệ thống'], ['CUSTOMER', 'Khách gửi'], ['STAFF', 'Nhân viên ghi nhận']])('hiển thị nguồn %s', async (source, label) => {
+    stubApi(({ path }) => {
+      if (path === '/incidents/SC-1') return { body: incident('RECORDED', { source }) };
+      if (path === '/vehicles/V-1') return { body: vehicle('IN_USE') };
+      return undefined;
+    });
+    renderApp('/su-co/SC-1');
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
   it('RECORDED: xác minh cần kết quả ≥ 5 ký tự, gửi If-Match', async () => {
     const calls = stubApi((r) => {
       if (r.path === '/incidents/SC-1') return { body: incident('RECORDED'), headers: { ETag: '"i1"' } };
@@ -188,14 +205,19 @@ describe('TN-17 Xác minh, xử lý sự cố', () => {
     expect(screen.queryByRole('button', { name: 'Đủ căn cứ' })).not.toBeInTheDocument();
   });
 
-  it('PROCESSED có việc được giao: hoàn tất phương án', async () => {
-    const decision = { action: 'Sửa cản trước', severity: 'MEDIUM', priority: 'URGENT', deductionAmount: 1500000, adjusted: false, rejectedAiProposal: false, reason: null, customerMessage: 'Đã xử lý', decidedBy: 'NV-9', decidedAt: '2026-12-06T09:00:00+07:00' };
+  it.each(['PROCESSED', 'DISPUTED', 'CLOSED'])('%s có việc được giao, hoàn tất bằng mã phân công đầy đủ', async (status) => {
+    const decision = { action: 'Sửa cản trước', severity: 'MEDIUM', priority: 'URGENT', deductionAmount: 1500000, reason: null, customerMessage: 'Đã xử lý', decidedBy: 'NV-9', decidedAt: '2026-12-06T09:00:00+07:00' };
+    const assignmentId = 'INCIDENT:SC-1:NV-4';
+    let done = false;
     const calls = stubApi((r) => {
-      if (r.path === '/incidents/SC-1') return { body: incident('PROCESSED', { decision }) };
+      if (r.path === '/incidents/SC-1') return { body: incident(status, { decision }) };
       if (r.path === '/incidents/SC-1/proposal') return { body: { incidentId: 'SC-1', aiAvailable: true, severity: 'MEDIUM', priority: 'URGENT', suggestedAction: 'x', suggestedDeductionAmount: 0, generatedBy: 'RP-01', rationale: '' } };
       if (r.path === '/vehicles/V-1') return { body: vehicle('IN_USE') };
-      if (r.path === '/work-queue') return { body: { ...emptyQueue, incidentActions: [{ assignmentId: 'PC-1', incidentId: 'SC-1' }] } };
-      if (r.path === '/assignments/PC-1/complete') return { body: { id: 'PC-1', status: 'DONE' } };
+      if (r.path === '/work-queue') return { body: { ...emptyQueue, incidentActions: done ? [] : [{ assignmentId, incidentId: 'SC-1' }] } };
+      if (r.path === `/assignments/${assignmentId}/complete`) {
+        done = true;
+        return { body: { id: assignmentId, status: 'DONE' } };
+      }
       return undefined;
     });
     renderApp('/su-co/SC-1');
@@ -204,7 +226,8 @@ describe('TN-17 Xác minh, xử lý sự cố', () => {
     expect(screen.getByText(/1\.500\.000/)).toBeInTheDocument();
     await user.type(await screen.findByLabelText('Ghi chú thực hiện'), 'Đã sơn lại');
     await user.click(screen.getByRole('button', { name: 'Hoàn tất phương án' }));
-    await waitFor(() => expect(calls.find((c) => c.path === '/assignments/PC-1/complete')?.body).toEqual({ note: 'Đã sơn lại' }));
+    await waitFor(() => expect(calls.find((c) => c.path === `/assignments/${assignmentId}/complete`)?.body).toEqual({ note: 'Đã sơn lại' }));
+    await waitFor(() => expect(screen.queryByText('Hoàn tất phương án')).not.toBeInTheDocument());
   });
 
   it('xác minh thất bại do phiên bản cũ thì báo tải lại', async () => {
