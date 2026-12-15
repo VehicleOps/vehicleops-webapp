@@ -8,7 +8,7 @@ Hệ thống quản lý vận hành cho cơ sở cho thuê phương tiện tự 
 
 | Thư mục | Nội dung | Trạng thái |
 |---|---|---|
-| `frontend/` | Năm ứng dụng web (React) | Đủ màn; kiểm thử với mock API, chạy được với back-end thật nhưng chưa kiểm đầu cuối |
+| `frontend/` | Năm ứng dụng web (React) | Đủ màn; kiểm thử với mock API; kiểm trình duyệt với back-end thật đạt 113/128 ca (15/12/2026), còn các nhánh cần VNPay và dữ liệu dựng riêng |
 | `demo-api/` | Mock API bằng Node.js, dữ liệu trong bộ nhớ | Dùng để trình diễn giao diện và chạy E2E |
 | `backend/` | API thật (NestJS, PostgreSQL) | Đủ phần lõi nghiệp vụ; còn tích hợp dịch vụ ngoài |
 
@@ -20,7 +20,7 @@ Ba cách chạy:
 
 Thiết lập thêm: [cơ sở dữ liệu](#cơ-sở-dữ-liệu), [dịch vụ bên thứ ba](#dịch-vụ-bên-thứ-ba), [AI](#ai).
 
-## Tiến độ (cập nhật 13/12/2026)
+## Tiến độ (cập nhật 15/12/2026)
 
 ### Back-end
 
@@ -33,9 +33,9 @@ Thiết lập thêm: [cơ sở dữ liệu](#cơ-sở-dữ-liệu), [dịch vụ
 | P5 Giao nhận | Biên bản kiểm tra, giao và nhận xe, đổi xe, thu hồi xe, kiểm tra sẵn sàng, quyết toán, công nợ | Xong |
 | P6 Sự cố, bảo dưỡng | Sự cố, đề xuất phương án (RP-01), quyết định và khấu trừ, khiếu nại, lệnh bảo dưỡng, phân công, vi phạm giao thông | Xong |
 | P7 Vận hành | Bàn giao ca, việc hôm nay, hộp thư quyết định, thông báo, sự kiện đẩy, dòng thời gian, đánh giá, báo cáo | Xong, trừ cấu hình dịch vụ ngoài và dự báo nhu cầu |
-| P8 Tích hợp | Chạy năm ứng dụng với back-end thật, đóng gói phát hành | Chưa |
+| P8 Tích hợp | Chạy năm ứng dụng với back-end thật, đóng gói phát hành | Đang làm: đã chạy năm ứng dụng với back-end thật và sửa các lỗi tìm thấy (xem bên dưới); chưa đóng gói, chưa kiểm VNPay |
 
-Lần kiểm 13/12/2026: 145 thao tác API; 306 test trên PostgreSQL 16 thật đạt. Ở một lần chạy trước, test hủy đơn sau giờ nhận (`orders.test.ts`) trượt một lần, chưa xác định được nguyên nhân.
+Lần kiểm 15/12/2026: OpenAPI 3.0.3 có 123 đường dẫn, 148 thao tác; 325 test trên PostgreSQL 16 thật đạt. Ở một lần chạy trước (13/12), test hủy đơn sau giờ nhận (`orders.test.ts`, T-20) trượt một lần và qua khi chạy riêng; chưa xác định được nguyên nhân, lần này không tái hiện.
 
 **Chưa làm**
 
@@ -51,13 +51,26 @@ Lần kiểm 13/12/2026: 145 thao tác API; 306 test trên PostgreSQL 16 thật 
 **Chờ xác nhận hoặc duyệt**
 
 - Các điểm `[PROPOSED]` ở [docs/backend/00](docs/backend/00-tong-hop-va-nguyen-tac.md) mục 5.9 đến 5.13.
-- Snapshot OpenAPI (`backend/openapi/openapi.json`) chưa có người không viết module duyệt.
+- Snapshot OpenAPI (`backend/openapi/openapi.json`) chưa có người không viết module duyệt. Bản 15/12 có thêm hợp đồng D-63: `allowedActions` của xe, `recordedByName` và `verifiedByName` của sự cố, enum lý do hoàn cọc, `oneOf` cho `/audit-events`.
+
+### Kiểm tích hợp với back-end thật (15/12/2026)
+
+Chạy năm ứng dụng đã build trên Chrome với NestJS, PostgreSQL 16 và MinIO dựng riêng; dữ liệu thử, không dùng dữ liệu phát triển.
+
+| Bộ kiểm | Kết quả |
+|---|---|
+| Bộ chính (128 ca, gồm 5 ca PWA) | 113 qua, 15 chưa qua (lượt trước 109/128) |
+| Bộ bổ sung (19 ca: hai lỗi P1, SSE, 403, phân trang, hồ sơ, đội xe, sự cố, bảo dưỡng) | 19/19 qua |
+| Hộp thư khi luồng SSE đứt | Cập nhật sau 5,9 giây (trước 65,6 giây; mốc yêu cầu 60 giây) |
+| Lỗi 403 | 1 yêu cầu GET thay vì 4 |
+
+15 ca chưa qua đều dừng ở bước dựng dữ liệu hoặc còn kỳ vọng của mock: VNPay giả lập, điểm rủi ro 45%, kịch bản công nợ, fixture bảo dưỡng và đề xuất sự cố, kịch bản hoàn tiền. Phần lớn đã kiểm bằng quy trình thật ở bộ bổ sung. **Hai nhánh VNPay (đặt cọc, hoàn qua cổng) chưa kiểm được** vì chưa hiện thực. Kết quả chi tiết, bằng chứng và việc còn lại: [HANDOFF.md](HANDOFF.md).
 
 ### Front-end
 
-Cả năm phân hệ đã có màn hình và test. Lần kiểm 13/12/2026 với mock API: 349 test đơn vị (4 test tích hợp bỏ qua), 123 ca E2E và 5 ca PWA đạt.
+Cả năm phân hệ đã có màn hình và test. Lần kiểm 15/12/2026: 417 test đơn vị (4 test tích hợp bỏ qua); với mock API lần 13/12: 123 ca E2E và 5 ca PWA đạt (chưa chạy lại sau các sửa 15/12).
 
-Một số màn còn lệch hợp đồng của back-end thật, đáng chú ý là **phân công** và **vi phạm giao thông** (bị từ chối). Danh sách: [docs/backend/14](docs/backend/14-viec-front-end.md). Chưa làm: ảnh xe thật, khối gợi ý ở trang chủ, đối chiếu bố cục với Figma, thử trên iOS và trình đọc màn hình.
+Đã sửa trong đợt 15/12: phân trang danh sách sự cố và bàn giao ca (trước đây chỉ thấy 100 bản ghi đầu), chọn đúng sự cố từ liên kết phân công, không thử lại lỗi 403 và các lỗi 4xx đã rõ, làm mới hộp thư ngay khi luồng sự kiện đứt, nút của trang xe theo `allowedActions` của máy chủ, hiện tên người ghi nhận sự cố. Chưa làm: ảnh xe thật, khối gợi ý ở trang chủ, đối chiếu bố cục với Figma, thử trên iOS và trình đọc màn hình. Việc front-end còn lại: [docs/backend/14](docs/backend/14-viec-front-end.md).
 
 ## Yêu cầu
 
@@ -203,7 +216,7 @@ Lưu ý:
 
 - Không dùng `chay-demo.ps1` cho cách này vì script luôn khởi động mock API.
 - Tải ảnh lên cần MinIO ở bước 1 đang chạy.
-- Đã thử đăng nhập và vài lệnh đọc qua ứng dụng quản trị; **các luồng nghiệp vụ trên giao diện chưa được kiểm đầu cuối**. Xem các chỗ còn lệch ở [docs/backend/14](docs/backend/14-viec-front-end.md).
+- Các luồng nghiệp vụ trên giao diện đã được kiểm đầu cuối ngày 15/12/2026 (113/128 ca, xem mục Tiến độ), **trừ các nhánh cần VNPay**. Các việc còn lại ở [docs/backend/14](docs/backend/14-viec-front-end.md).
 
 ## Cơ sở dữ liệu
 
@@ -306,6 +319,10 @@ pnpm build
 pnpm e2e         # trên Chrome cài sẵn; tự khởi động mock và ứng dụng, cổng 3000 phải trống
 pnpm e2e:pwa     # PWA, ngoại tuyến
 ```
+
+### Kiểm đầu cuối với back-end thật
+
+Bộ kiểm này không nằm trong kho mã: gói tạm `review-p8-local-15-12-2026-v2.zip` chỉ dùng cục bộ, không commit và không đưa vào bản phát hành. Cần Docker, Chrome và các phụ thuộc đã cài; môi trường thử tối đa 60 phút, dùng Testcontainers riêng nên không chạm dữ liệu phát triển. Các bước (build thật, dựng môi trường, chạy hai bộ Playwright, tắt môi trường) ở mục "Chạy lại cục bộ" của [HANDOFF.md](HANDOFF.md). Không chạy bộ test back-end chung khi môi trường thử đang chạy, và tách tệp thử khỏi cây mã trước khi chạy `lint`.
 
 ## Sự cố thường gặp
 
