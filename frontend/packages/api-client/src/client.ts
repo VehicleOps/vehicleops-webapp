@@ -24,6 +24,8 @@ export interface RequestOptions {
   /** Sinh một lần khi người dùng bấm lần đầu, giữ nguyên khi thử lại. */
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Dùng no-store khi dữ liệu liên quan có thể thay đổi mà ETag của bản ghi chính vẫn giữ nguyên. */
+  cache?: RequestCache;
   /** Bỏ qua Bearer và refresh cho endpoint công khai hoặc endpoint đăng nhập. */
   anonymous?: boolean;
 }
@@ -90,6 +92,7 @@ export function createApiClient(options: ApiClientOptions) {
         method,
         headers,
         credentials: 'include',
+        ...(opts.cache && { cache: opts.cache }),
         ...(opts.body !== undefined && { body: JSON.stringify(opts.body) }),
         ...(opts.signal && { signal: opts.signal }),
       });

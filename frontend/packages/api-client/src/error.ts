@@ -62,3 +62,12 @@ export class NetworkError extends Error {
     this.cause = cause;
   }
 }
+
+/**
+ * Chính sách thử lại cho truy vấn: lỗi 4xx đã rõ nguyên nhân (403, 404, 409, 412, 422...) không thử lại,
+ * vì lặp lại chỉ thêm tải và làm chậm thông báo. Chỉ thử lại lỗi mạng, 5xx, 408 và 429 (tối đa 3 lần như mặc định).
+ */
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) return false;
+  return failureCount < 3;
+}

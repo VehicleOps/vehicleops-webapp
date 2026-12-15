@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { InternalSessionProvider } from '@vehicleops/internal-auth';
+import { shouldRetryQuery } from '@vehicleops/api-client';
 import '@vehicleops/ui/styles.css';
 import './app.css';
 import { App } from './App';
@@ -16,7 +17,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.service
 // truy vấn thử một lần qua service worker rồi mới tạm dừng khi hỏng; mutation chạy ngay, thao tác cần mạng sẽ báo lỗi kết nối.
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, refetchOnWindowFocus: false, networkMode: 'offlineFirst' },
+    queries: { staleTime: 30_000, refetchOnWindowFocus: false, networkMode: 'offlineFirst', retry: shouldRetryQuery },
     mutations: { networkMode: 'always' },
   },
 });

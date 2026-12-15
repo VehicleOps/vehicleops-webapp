@@ -76,6 +76,8 @@ export function startEventStream(options: StreamOptions): () => void {
   const startPolling = () => {
     if (poller) return;
     options.onState?.('polling');
+    // Làm mới ngay: mọi thay đổi trong lúc luồng đứt phải hiện trước mốc 60 giây, không chờ chu kỳ đầu tiên.
+    options.onEvent({ id: null, type: 'poll', data: '' });
     poller = setInterval(() => options.onEvent({ id: null, type: 'poll', data: '' }), pollMs);
   };
   const stopPolling = () => {

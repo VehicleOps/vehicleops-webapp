@@ -74,4 +74,12 @@ describe('startEventStream', () => {
     await new Promise((r) => setTimeout(r, 80));
     expect(events.filter((e) => e.type === 'poll').length).toBe(polls);
   });
+
+  it('làm mới ngay khi chuyển sang hỏi định kỳ, không chờ hết chu kỳ đầu tiên', async () => {
+    const events: ServerEvent[] = [];
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 503 }));
+    const stop = startEventStream({ url: '/s', getToken: () => 't', refresh: async () => null, onEvent: (e) => events.push(e), fetchImpl: fetchImpl as unknown as typeof fetch, maxFailures: 3, pollMs: 60_000, retryBaseMs: 1 });
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'poll')).toBe(true), { timeout: 2000 });
+    stop();
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, NetworkError, createApiClient } from './index';
+import { ApiError, NetworkError, createApiClient, shouldRetryQuery } from './index';
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
@@ -28,6 +28,13 @@ function setup(responses: Array<Response | Error>, token: string | null = 'tok')
 }
 
 describe('createApiClient', () => {
+  it('bỏ qua bộ nhớ đệm HTTP khi đọc số dư nhưng vẫn trả ETag cho lệnh ghi', async () => {
+    const { client, fetchImpl } = setup([json(200, { pendingCashRefund: 0 }, { ETag: '"v5"' })]);
+    const res = await client.get('/rental-orders/DT-1', { cache: 'no-store' });
+    expect(fetchImpl.mock.calls[0]![1]?.cache).toBe('no-store');
+    expect(res.etag).toBe('"v5"');
+  });
+
   it('gửi Bearer, If-Match, Idempotency-Key và query', async () => {
     const { client, fetchImpl } = setup([json(200, { ok: true }, { ETag: '"v2"' })]);
     const res = await client.post<{ ok: boolean }>('/rental-orders/DT-1/cancel', {
@@ -125,5 +132,16 @@ describe('createApiClient', () => {
     const error = (await client.get('/me').catch((e: unknown) => e)) as ApiError;
     expect(error.status).toBe(502);
     expect(error.presentation.kind).toBe('connection');
+  });
+});
+
+describe('shouldRetryQuery', () => {
+  it('không thử lại lỗi 4xx đã rõ nguyên nhân', () => {
+    for (const status of [400, 401, 403, 404, 409, 412, 422]) expect(shouldRetryQuery(0, new ApiError(status, undefined))).toBe(false);
+  });
+  it('thử lại 408, 429, 5xx và lỗi mạng, tối đa 3 lần', () => {
+    for (const status of [408, 429, 500, 503]) expect(shouldRetryQuery(0, new ApiError(status, undefined))).toBe(true);
+    expect(shouldRetryQuery(2, new NetworkError())).toBe(true);
+    expect(shouldRetryQuery(3, new NetworkError())).toBe(false);
   });
 });
