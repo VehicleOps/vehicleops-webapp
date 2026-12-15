@@ -12,7 +12,7 @@ test('ROM duyệt đơn chờ duyệt trong Hộp thư quyết định', async (
   const before = await rows.count();
   await rows.first().click();
   await page.getByRole('button', { name: 'Duyệt đơn' }).click();
-  await expect(page.getByText('Đã duyệt đơn. Khách nhận thông báo để ký hợp đồng và đặt cọc.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Đã duyệt đơn. Khách có thể ký hợp đồng và đặt cọc.')).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Tiếp tục' }).click();
   await expect(rows).toHaveCount(before - 1);
   expect(errors).toEqual([]);

@@ -3,11 +3,12 @@ import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@vehicleops/api-client';
 import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
-import { internalApi, useInternalSession } from '@vehicleops/internal-auth';
+import { internalApi, isDemoApi, useInternalSession } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, ConfirmDialog, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
 import { opsQueue, useAllQueued } from '../offline';
+import { useCurrentShift } from '../queries';
 import type { ListResponse, ShiftHandover } from '../types';
 
 /** Hộp thoại OV-sync: liệt kê lệnh chưa đồng bộ, "Đồng bộ ngay" gọi hàng đợi. */
@@ -37,31 +38,36 @@ export function SyncDialog({ onClose }: { onClose: () => void }) {
 export function HandoverPage() {
   const { state } = useInternalSession();
   const me = state.status === 'authenticated' ? state.user.id : '';
+  const current = useCurrentShift();
   const queryClient = useQueryClient();
   const online = useOnlineNow();
   const queued = useAllQueued();
   const [showSync, setShowSync] = useState(false);
   const [notes, setNotes] = useState<string | null>(null);
-  const [cash, setCash] = useState<string | null>(null);
+  const [count, setCount] = useState<{ value: string; etag: string | null | undefined } | null>(null);
+  const cash = count?.value ?? null;
   const list = useQuery({
-    queryKey: ['shift-handovers', 'mine'],
-    queryFn: async () => (await internalApi.get<ListResponse<ShiftHandover>>('/shift-handovers', { query: { scope: 'current' } })).data.items.find((h) => h.submittedBy === me) ?? null,
+    queryKey: ['shift-handovers', 'mine', me],
+    queryFn: async () => (await internalApi.get<ListResponse<ShiftHandover>>('/shift-handovers', { query: { scope: 'current' } })).data.items,
+    select: (rows) => rows.find((h) => h.submittedBy === me && (!current.data?.shiftId || !h.shift || h.shift.id === current.data.shiftId)) ?? null,
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['shift-handovers'] });
   const create = useMutation({
     mutationFn: () => internalApi.post<ShiftHandover>('/shift-handovers', { body: {} }),
     onSuccess: refresh,
   });
-  const etagOf = useQuery({
-    queryKey: ['shift-handovers', 'etag', list.data?.id],
-    enabled: Boolean(list.data),
-    queryFn: async () => (await internalApi.get<ShiftHandover>(`/shift-handovers/${list.data?.id}`)).etag,
+  const detail = useQuery({
+    queryKey: ['shift-handovers', 'draft', list.data?.id],
+    enabled: list.data?.status === 'DRAFT' && !current.data?.pendingHandoverId,
+    refetchOnMount: 'always',
+    refetchInterval: 15000,
+    queryFn: () => internalApi.get<ShiftHandover>(`/shift-handovers/${list.data?.id}`),
   });
   const submit = useMutation({
     mutationFn: async () => {
-      const h = list.data;
+      const h = detail.data?.data;
       if (!h) return;
-      let etag = etagOf.data;
+      let etag = detail.data?.etag;
       const patch = { ...(notes !== null && notes !== h.notes && { notes }), ...(cash !== null && cash !== '' && Number(cash) !== h.cashInDrawer && { cashInDrawer: Number(cash) }) };
       if (Object.keys(patch).length) etag = (await internalApi.patch<ShiftHandover>(`/shift-handovers/${h.id}`, { ...(etag && { ifMatch: etag }), body: patch })).etag ?? etag;
       await internalApi.post(`/shift-handovers/${h.id}/submit`, { ...(etag && { ifMatch: etag }) });
@@ -69,11 +75,20 @@ export function HandoverPage() {
     onSuccess: refresh,
   });
 
-  if (list.isPending) return <SkeletonList rows={4} />;
+  if (list.isPending || (!isDemoApi() && current.isPending)) return <SkeletonList rows={4} />;
+  if (current.isError) return <ErrorBanner error={current.error} onRetry={() => void current.refetch()} />;
+  if (current.data?.pendingHandoverId) return (
+    <Banner tone="waiting" action={<Link to="/ca" className="link">Về Ca của tôi</Link>}>
+      Cần hoàn tất tiếp nhận ca trước khi lập hoặc gửi bàn giao.
+    </Banner>
+  );
   if (list.isError) return <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />;
-  const h = list.data;
+  if (list.data?.status === 'DRAFT' && detail.isPending) return <SkeletonList rows={4} />;
+  if (list.data?.status === 'DRAFT' && detail.isError) return <ErrorBanner error={detail.error} onRetry={() => void detail.refetch()} />;
+  const h = list.data?.status === 'DRAFT' ? detail.data?.data ?? list.data : list.data;
   const failure = create.error ?? submit.error;
-  const reload = () => { create.reset(); submit.reset(); void list.refetch(); void etagOf.refetch(); };
+  const reload = () => { setCount(null); create.reset(); submit.reset(); void refresh(); };
+  const stale = h?.status === 'DRAFT' && ((submit.error instanceof ApiError && submit.error.status === 412) || (count !== null && count.etag !== detail.data?.etag));
   const existing = create.error instanceof ApiError && create.error.status === 409;
   const blocked = queued.length > 0;
   const status = h ? statusPresentation('ShiftHandover', h.status) : null;
@@ -86,7 +101,11 @@ export function HandoverPage() {
         {status ? <StatusBadge tone={status.tone} label={status.label} /> : null}
       </div>
       {!online ? <Banner tone="warning">Cần kết nối mạng để bàn giao ca.</Banner> : null}
-      <ErrorBanner error={failure} onReload={reload} onRetry={() => reload()} />
+      {stale ? (
+        <Banner tone="attention" action={<Button kind="secondary" onClick={reload}>Tải lại</Button>}>
+          Bản nháp hoặc số dư két đã thay đổi. Hãy tải lại và kiểm đếm lại trước khi gửi.
+        </Banner>
+      ) : <ErrorBanner error={failure} onReload={reload} onRetry={() => reload()} />}
       {existing ? <Banner tone="info">Đã có một bàn giao đang mở. Hãy tải lại để tiếp tục.</Banner> : null}
 
       {!h ? (
@@ -100,7 +119,7 @@ export function HandoverPage() {
         <>
           <section className="card stack" aria-label="Tổng hợp ca">
             <dl className="kv">
-              <dt>Tiền mặt thu trong ca (hệ thống)</dt><dd>{formatMoney(h.summary.cashCollected)}</dd>
+              <dt>Số dư két theo hệ thống</dt><dd>{formatMoney(h.summary.cashBalance ?? h.summary.cashCollected)}</dd>
               {h.cashInDrawer !== undefined ? <><dt>Tiền mặt đếm trong két</dt><dd>{formatMoney(h.cashInDrawer)}</dd></> : null}
               <dt>Đơn đang mở</dt><dd>{h.summary.openOrders.length}</dd>
               <dt>Đơn chờ giao</dt><dd>{h.summary.pendingPickups.length}</dd>
@@ -111,7 +130,7 @@ export function HandoverPage() {
           {h.status === 'DRAFT' ? (
             <>
               <section className="card stack">
-                <TextInput label="Tiền mặt đếm trong két (đ)" inputMode="numeric" value={cash ?? (h.cashInDrawer !== undefined ? String(h.cashInDrawer) : '')} onChange={(e) => setCash(e.target.value.replace(/\D/g, ''))} error={fieldErrorsOf(submit.error).cashInDrawer} hint={`Máy chủ tổng hợp ${formatMoney(h.summary.cashCollected)}; ghi số bạn đếm thực tế để ca sau đối chiếu.`} />
+                <TextInput label="Tiền mặt đếm trong két (đ)" inputMode="numeric" disabled={stale || !detail.data?.etag} value={stale ? '' : cash ?? (h.cashInDrawer !== undefined ? String(h.cashInDrawer) : '')} onChange={(e) => setCount({ value: e.target.value.replace(/\D/g, ''), etag: detail.data?.etag })} error={fieldErrorsOf(submit.error).cashInDrawer} hint={`Máy chủ tổng hợp ${formatMoney(h.summary.cashBalance ?? h.summary.cashCollected)}. Ghi số bạn đếm thực tế để ca sau đối chiếu.`} />
                 <TextArea label="Ghi chú cho ca sau" value={notes ?? h.notes} onChange={(e) => setNotes(e.target.value)} />
               </section>
               {blocked ? (
@@ -120,7 +139,7 @@ export function HandoverPage() {
                 </Banner>
               ) : null}
               <BottomActionBar>
-                <Button size="lg" disabled={blocked || !online || !etagOf.data} loading={submit.isPending} loadingLabel="Đang gửi..." onClick={() => submit.mutate()}>Gửi bàn giao</Button>
+                <Button size="lg" disabled={stale || blocked || !online || !detail.data?.etag || detail.isFetching} loading={submit.isPending} loadingLabel="Đang gửi..." onClick={() => submit.mutate()}>Gửi bàn giao</Button>
               </BottomActionBar>
             </>
           ) : null}

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerEvents } from '@vehicleops/ui';
-import { useSearchParams } from 'react-router';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
 import { BarChart3, CalendarClock, Car, Inbox, ReceiptText, TriangleAlert } from 'lucide-react';
 import { AdminShell, internalApi, useInternalSession } from '@vehicleops/internal-auth';
 import { BRANCH_PARAM, useBranches } from '../lib';
@@ -30,8 +30,15 @@ export function AdminLayout() {
   const [params, setParams] = useSearchParams();
   const branches = useBranches();
   const user = state.status === 'authenticated' ? state.user : null;
-  const branchId = params.get(BRANCH_PARAM) ?? '';
+  const location = useLocation();
+  const requested = params.get(BRANCH_PARAM) ?? '';
+  const branchId = user?.branchIds.includes(requested) ? requested : '';
   const pending = useQuery(inboxQuery(branchId)).data?.meta.totalPending;
+  if (user && requested && !branchId) {
+    const next = new URLSearchParams(params);
+    next.delete(BRANCH_PARAM);
+    return <Navigate replace to={{ pathname: location.pathname, search: next.toString(), hash: location.hash }} />;
+  }
   const scope = (user?.branchIds ?? []).map((id) => branches.data?.find((b) => b.id === id)?.name.replace(/^Chi nhánh /, '') ?? id).join(', ');
   const search = params.toString() ? `?${params.toString()}` : '';
 

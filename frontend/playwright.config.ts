@@ -19,7 +19,7 @@ export default defineConfig({
   webServer: [
     { command: 'node server.js', cwd: '../demo-api', url: 'http://localhost:3000/api/v1/branches', reuseExistingServer: true },
     ...apps.map((a) => ({
-      command: `pnpm --filter @vehicleops/${a.name} dev`,
+      command: `pnpm --filter @vehicleops/${a.name} dev --mode demo`,
       url: `http://localhost:${a.port}`,
       reuseExistingServer: true,
       timeout: 60_000,

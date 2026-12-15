@@ -3,12 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleAlert } from 'lucide-react';
 import { guardMessage } from '@vehicleops/domain';
-import { internalApi } from '@vehicleops/internal-auth';
+import { internalApi, isDemoApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, Checkbox, SkeletonList } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
 import { OrderSummary } from '../orderUi';
-import { useOrder, useReadiness } from '../queries';
+import { useOrder, useReadiness, useVehicle } from '../queries';
 
 /** Điều kiện kiểm trước khi giao; giấy tờ và biên bản làm ở các bước sau nên không chặn ở đây. */
 const GATES = ['CONTRACT_ACCEPTED', 'DEPOSIT_HELD'] as const;
@@ -24,6 +24,11 @@ export function PreHandoverPage() {
   const order = useOrder(id);
   const readiness = useReadiness(id);
   const online = useOnlineNow();
+  const vehicleId = order.data?.order.vehicleId;
+  const checkingVehicle = !isDemoApi() && !order.data?.order.pickupInspectionId && online
+    && readiness.data?.conditions.some((c) => c.code === 'RENTER_DOCUMENTS_VALID' && c.ok)
+    && !readiness.data.conditions.some((c) => c.code === 'RENTAL_FEE_PAID' && !c.ok);
+  const vehicle = useVehicle(vehicleId ?? '', Boolean(checkingVehicle && vehicleId));
   const [agree, setAgree] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -45,6 +50,7 @@ export function PreHandoverPage() {
   const documentsOk = ready && conds.RENTER_DOCUMENTS_VALID === true;
   const needsRent = conds.RENTAL_FEE_PAID === false;
   const pickup = order.data.order.pickupInspectionId;
+  const blocked = checkingVehicle && (!vehicleId || vehicle.isError || vehicle.isFetching || vehicle.data?.vehicle.status !== 'RESERVED');
   const next = () => !documentsOk ? '/don/' + id + '/giao-xe/giay-to'
     : needsRent ? '/don/' + id + '/thu-tien?muc=tien-thue'
     : '/bien-ban/' + (pickup ?? crypto.randomUUID()) + (conds.INSPECTION_RECORDED ? '/xac-nhan' : '') + '?don=' + id + '&loai=PICKUP';
@@ -83,8 +89,17 @@ export function PreHandoverPage() {
         </section>
       ) : null}
 
+      {ready && blocked ? (
+        <Banner tone="waiting" action={<Button kind="secondary" disabled={vehicle.isFetching} onClick={() => {
+          void order.refetch();
+          void readiness.refetch();
+          if (vehicleId) void vehicle.refetch();
+        }}>Kiểm tra lại</Button>}>
+          {vehicle.isFetching ? 'Đang kiểm tra xe…' : vehicle.isError ? 'Chưa tải được trạng thái xe.' : 'Xe chưa được giữ cho lượt giao này. Hãy kiểm tra lại trước khi lập biên bản.'}
+        </Banner>
+      ) : null}
       <BottomActionBar note={ready ? undefined : 'Cần giữ cọc và hợp đồng đã chấp nhận trước khi giao xe.'}>
-        <Button size="lg" disabled={!ready} onClick={() => navigate(next())}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
+        <Button size="lg" disabled={!ready || blocked} onClick={() => navigate(next())}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
       </BottomActionBar>
     </div>
   );

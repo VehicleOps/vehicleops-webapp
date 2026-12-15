@@ -1,18 +1,16 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { formatDateTime } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, Button, EmptyState, SkeletonList } from '@vehicleops/ui';
-import { periodRange, ReportPeriodBar } from './OperationsReport';
-import type { BranchLite, PeriodKey, ReviewsData as Report } from './types';
+import { periodRange, ReportPeriodBar, useReportFilters } from './OperationsReport';
+import type { ReportProps, ReviewsData as Report } from './types';
 
 const COMMENT_LABEL = { vehicle: 'Phương tiện', staff: 'Nhân viên', overall: 'Trải nghiệm chung' } as const;
 const avg = (n: number | null) => (n === null ? '—' : n.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }));
 
 /** QT-19 Đánh giá dịch vụ (báo cáo): điểm trung bình, phân bố sao, nhận xét gần đây, so sánh kỳ trước. Chỉ xem. */
-export function ReviewsReport({ branches, initialBranchId = '' }: { branches: BranchLite[]; initialBranchId?: string }) {
-  const [period, setPeriod] = useState<PeriodKey>('month');
-  const [branchId, setBranchId] = useState(initialBranchId);
+export function ReviewsReport({ branches, filters }: ReportProps) {
+  const { branchId, period, onBranch, onPeriod } = useReportFilters(filters, 'month');
   const query = useQuery({
     queryKey: ['reports', 'reviews', branchId, period],
     queryFn: async () => (await internalApi.get<Report>('/reports/service-reviews', { query: { ...periodRange(period), ...(branchId && { branchId }) } })).data,
@@ -22,7 +20,7 @@ export function ReviewsReport({ branches, initialBranchId = '' }: { branches: Br
   const diff = r && r.current.average !== null && r.previous.average !== null ? +(r.current.average - r.previous.average).toFixed(2) : null;
   return (
     <div className="stack">
-      <ReportPeriodBar period={period} onPeriod={setPeriod} branches={branches} branchId={branchId} onBranch={setBranchId} />
+      <ReportPeriodBar period={period} onPeriod={onPeriod} branches={branches} branchId={branchId} onBranch={onBranch} />
       {query.isPending ? <SkeletonList rows={4} /> : null}
       {query.isError ? <Banner tone="warning" action={<Button kind="secondary" onClick={() => void query.refetch()}>Thử lại</Button>}>Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner> : null}
       {r && r.current.count === 0 ? <EmptyState title="Chưa có đánh giá trong kỳ này" body="Thử chọn kỳ dài hơn hoặc chi nhánh khác." /> : null}

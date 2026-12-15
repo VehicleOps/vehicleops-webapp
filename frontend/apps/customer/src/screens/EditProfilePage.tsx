@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
 import { Banner, BottomActionBar, Button, SkeletonList, TextInput } from '@vehicleops/ui';
@@ -11,6 +11,8 @@ import { useSession } from '../session/SessionProvider';
 
 function EditForm({ me, etag }: { me: Me; etag: string | null }) {
   const navigate = useNavigate();
+  const fromContract = (useLocation().state as { fromContract?: boolean } | null)?.fromContract;
+  const goBack = () => fromContract ? navigate(-1) : navigate('/tai-khoan');
   const { setUser } = useSession();
   const [version] = useState(etag);
   const [key, setKey] = useState(newIdempotencyKey);
@@ -58,14 +60,14 @@ function EditForm({ me, etag }: { me: Me; etag: string | null }) {
     return (
       <div className="stack page-narrow">
         <Banner tone="good">Đã lưu thông tin.</Banner>
-        <div><Button onClick={() => navigate('/tai-khoan')}>Về tài khoản</Button></div>
+        <div><Button onClick={goBack}>{fromContract ? 'Về hợp đồng' : 'Về tài khoản'}</Button></div>
       </div>
     );
   }
 
   return (
     <form className="stack page-narrow" onSubmit={submit} noValidate>
-      <Link to="/tai-khoan" className="link">← Tài khoản</Link>
+      <button type="button" className="link" onClick={goBack}>← {fromContract ? 'Hợp đồng' : 'Tài khoản'}</button>
       <h1 className="text-h1" style={{ margin: 0 }}>Chỉnh sửa thông tin</h1>
       {banner === 'duplicate' ? <Banner tone="attention">Email hoặc số điện thoại này đã được dùng cho tài khoản khác.</Banner> : null}
       {banner === 'stale' ? (
@@ -78,7 +80,7 @@ function EditForm({ me, etag }: { me: Me; etag: string | null }) {
       <TextInput label="Số điện thoại" type="tel" autoComplete="tel" value={form.phone} onChange={set('phone')} error={errors.phone} required />
       <TextInput label="Email" type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} required />
       <BottomActionBar>
-        <Button kind="secondary" size="lg" onClick={() => navigate('/tai-khoan')}>Hủy</Button>
+        <Button kind="secondary" size="lg" onClick={goBack}>Hủy</Button>
         <Button type="submit" size="lg" loading={pending} loadingLabel="Đang lưu...">Lưu</Button>
       </BottomActionBar>
     </form>

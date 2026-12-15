@@ -66,9 +66,11 @@ export function ExtendPage() {
   // Một khoá cho mỗi lần gửi; đổi giờ trả thì tạo khoá mới vì nội dung khác (Mục 11.3).
   const [key, setKey] = useState(newIdempotencyKey);
 
+  const currentOrder = orderQuery.data?.order;
+  const invalid = Boolean(returnAt && currentOrder && Date.parse(toApiIso(returnAt)) <= Date.parse(currentOrder.returnAt));
   const quote = useQuery({
     queryKey: ['extension-quote', id, returnAt],
-    enabled: Boolean(returnAt) && orderQuery.isSuccess,
+    enabled: Boolean(returnAt && !invalid && !requestId && !pending && orderQuery.isSuccess && currentOrder?.allowedActions.includes('extend')),
     gcTime: 0,
     retry: false,
     queryFn: async () => (await api.post<ExtensionQuote>('/rental-orders/quote', { body: { rentalOrderId: id, returnAt: toApiIso(returnAt) } })).data,
@@ -102,7 +104,6 @@ export function ExtendPage() {
     return <Outcome requestId={requestId} onRetry={() => { setRequestId(null); setReturnAt(''); setKey(newIdempotencyKey()); }} />;
   }
 
-  const invalid = Boolean(returnAt) && new Date(toApiIso(returnAt)).getTime() <= new Date(order.returnAt).getTime();
 
   async function submit() {
     setBanner(null);

@@ -6,17 +6,9 @@ import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, Checkbox, ConfirmDialog, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
-import type { CleaningChecklist, ReadinessPreview, ReadinessResult, Vehicle } from '../types';
+import type { CleaningChecklist, ReadinessPreview, ReadinessResult } from '../types';
 
-function useVehicle(id: string) {
-  return useQuery({
-    queryKey: ['vehicles', id],
-    queryFn: async () => {
-      const res = await internalApi.get<Vehicle>(`/vehicles/${id}`);
-      return { vehicle: res.data, etag: res.etag };
-    },
-  });
-}
+import { useVehicle } from '../queries';
 
 /**
  * TN-14 Kiểm tra sẵn sàng C1–C6. Xe vừa nhận lại thì gửi vệ sinh hoặc chuyển bảo dưỡng (a);

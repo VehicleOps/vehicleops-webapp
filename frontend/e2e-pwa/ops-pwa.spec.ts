@@ -70,6 +70,9 @@ test('ghi nhận sự cố khi mất mạng được xếp hàng rồi tự đ�
 
   await context.setOffline(false);
   await expect(page.getByText('Đã đồng bộ').first()).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText('Đã lưu sự cố trên máy, chờ đồng bộ.')).toHaveCount(0);
+  await expect(page.getByText('Kiểm tra kết quả trong danh sách sự cố.')).toBeVisible();
+  await expect(page.getByText('1 ảnh bằng chứng')).toBeVisible();
   const listAfter = await (await fetch('http://localhost:3000/api/v1/incidents', { headers: { Authorization: 'Bearer nvvh-q1' } })).json() as { items: { description: string }[] };
   expect(listAfter.items.filter((i) => i.description.includes('Ghi nhận khi mất mạng'))).toHaveLength(1);
 });

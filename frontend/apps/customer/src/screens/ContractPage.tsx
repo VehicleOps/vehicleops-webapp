@@ -6,9 +6,9 @@ import { CircleCheck, Hourglass, TimerOff, CircleX } from 'lucide-react';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
 import { describeProblem, formatDateTime, formatMoney, guardLabel } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, Checkbox, EmptyState, SkeletonList } from '@vehicleops/ui';
-import { api } from '../api/client';
+import { api, isDemoApi } from '../api/client';
 import type { Contract, CreatedPayment, Order, Payment } from '../api/types';
-import { formatClock, guardCodes, isConnectionProblem, usePolling, useSecondsUntil } from '../lib';
+import { cancelledForExpiredHold, formatClock, guardCodes, isConnectionProblem, usePolling, useSecondsUntil } from '../lib';
 import { useOrder } from '../queries';
 import { useSession } from '../session/SessionProvider';
 import { PolicyTerms } from '../PolicyTerms';
@@ -109,11 +109,13 @@ export function ContractPage() {
   if (!order.priceSnapshot) return <Banner tone="waiting">Đơn chưa chốt giá thuê.</Banner>;
   const { user } = state;
 
-  if (paymentId) {
+  const onlinePayment = isDemoApi() && order.rentalFeeDue === undefined;
+  if (onlinePayment && paymentId) {
     return <PaymentOutcome paymentId={paymentId} order={order} onRetry={() => { setPayKey(newIdempotencyKey()); navigate(`/don/${id}/hop-dong`, { replace: true }); }} />;
   }
 
-  const holdExpired = order.cancelReason === 'HOLD_EXPIRED' || (holdLeft !== null && holdLeft <= 0 && order.deposit?.status === 'PENDING');
+  const holdExpired = cancelledForExpiredHold(order) ||
+    (order.status === 'CONFIRMED' && holdLeft !== null && holdLeft <= 0 && order.deposit?.status === 'PENDING');
   if (holdExpired) {
     return (
       <EmptyState icon={TimerOff} title="Hết thời hạn giữ chỗ" body="Đơn đã hết thời hạn giữ chỗ và không thể đặt cọc nữa." action={<Link to="/tim-xe" className="btn btn--primary btn--md">Tìm xe</Link>} />
@@ -175,10 +177,11 @@ export function ContractPage() {
         <span className={accepted ? 'stepper__step' : 'stepper__step stepper__step--current'}>1. Hợp đồng</span>
         <span className={accepted ? 'stepper__step stepper__step--current' : 'stepper__step'}>2. Đặt cọc</span>
       </div>
+      {!onlinePayment ? <Banner tone="info">VNPay chưa khả dụng. Vui lòng đặt cọc bằng tiền mặt tại quầy trước khi hết hạn giữ chỗ.</Banner> : null}
       {holdLeft !== null ? <Banner tone="warning">Giữ chỗ còn {formatClock(holdLeft)}</Banner> : null}
       {banner ? <Banner tone={banner.tone}>{banner.text}</Banner> : null}
       {profileMissing ? (
-        <Banner tone="attention" action={<Link to="/tai-khoan/sua" className="btn btn--secondary btn--md">Sửa thông tin</Link>}>
+        <Banner tone="attention" action={<Link to="/tai-khoan/sua" state={{ fromContract: true }} className="btn btn--secondary btn--md">Sửa thông tin</Link>}>
           Thiếu thông tin bên thuê bắt buộc. Hãy bổ sung trước khi đồng ý hợp đồng.
         </Banner>
       ) : null}
@@ -202,7 +205,7 @@ export function ContractPage() {
           </div>
           <div className="row row--between">
             <span className="text-muted">Bên thuê: {user.displayName}</span>
-            <Link to="/tai-khoan/sua" className="link">Sửa thông tin</Link>
+            <Link to="/tai-khoan/sua" state={{ fromContract: true }} className="link">Sửa thông tin</Link>
           </div>
           <Checkbox checked={accepted || agreed} disabled={accepted} onChange={(e) => setAgreed(e.target.checked)} label="Tôi đã đọc và đồng ý với hợp đồng thuê xe." />
         </section>
@@ -214,7 +217,7 @@ export function ContractPage() {
             <dt>Trả xe</dt><dd>{formatDateTime(order.returnAt)}</dd>
             <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
             <dt className="text-body-strong">Tiền cọc</dt><dd className="text-body-strong">{formatMoney(order.deposit?.amount ?? order.priceSnapshot.depositAmount)}</dd>
-            <dt>Thanh toán</dt><dd>{order.rentalFeeDue === undefined ? 'VNPay' : 'Tại quầy'}</dd>
+            <dt>Thanh toán</dt><dd>{onlinePayment ? 'VNPay giả lập' : 'Tiền mặt tại quầy'}</dd>
           </dl>
           <div>
             {order.allowedActions.includes('cancel') ? <Button kind="ghost" onClick={() => setCancelling(true)}>Hủy đơn</Button> : null}
@@ -223,7 +226,7 @@ export function ContractPage() {
       </div>
       <BottomActionBar inline>
         <Button kind="secondary" size="lg" onClick={() => navigate(-1)}>Quay lại</Button>
-        {accepted && order.rentalFeeDue !== undefined ? (
+        {accepted && !onlinePayment ? (
           <Button size="lg" onClick={() => navigate('/don/' + id)}>Xem đơn và đặt cọc tại quầy</Button>
         ) : accepted ? (
           <Button size="lg" loading={pending === 'pay'} loadingLabel="Đang chuyển sang VNPay..." onClick={() => void pay()}>Thanh toán qua VNPay</Button>

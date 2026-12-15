@@ -14,7 +14,7 @@ const order = { id: 'DT-9', status: 'PENDING_APPROVAL', version: 1, customerId: 
   priceSnapshot: { dailyRate: 800000, days: 2, rentalAmount: 1600000, depositAmount: 5000000 }, allowedActions: ['approve', 'reject'] };
 const history = { customer: { id: 'KH-1', fullName: 'Lê Thảo' }, summary: { totalOrders: 3, completedOrders: 1, lateReturns: 2, cancelledOrders: 0, incidents: 1, outstandingDebt: 0 },
   items: [{ rentalOrderId: 'DT-1', status: 'SETTLED', pickupAt: '2026-10-01T08:00:00+07:00', returnAt: '2026-10-02T08:00:00+07:00', rentalAmount: 800000, lateFee: 0 }],
-  riskAssessment: { score: 0.45, threshold: 0.3, requiresApproval: true, source: 'BONUS_MALUS', factors: [{ code: 'LATE_RETURNS', count: 2 }, { code: 'OUTSTANDING_DEBT', amount: 0 }] } };
+  riskAssessment: { score: 45, threshold: 30, requiresApproval: true, source: 'BONUS_MALUS', factors: [{ code: 'LATE_RETURNS', count: 2 }, { code: 'OUTSTANDING_DEBT', amount: 0 }] } };
 
 const orderHandler = (extra?: Handler): Handler => (r) => {
   if (r.path === '/decision-inbox') return { body: inbox([item()], { PENDING_APPROVAL: 1 }) };
@@ -81,7 +81,7 @@ describe('QT-02 Xét duyệt đơn chờ duyệt', () => {
     renderApp('/hop-thu/PENDING_APPROVAL~DT-9');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Duyệt đơn' }));
-    expect(await screen.findByText(/Đã duyệt đơn\. Khách nhận thông báo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã duyệt đơn\. Khách có thể ký hợp đồng/)).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith('/approve'))?.headers.get('If-Match')).toBe('"o1"');
   });
 

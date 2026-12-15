@@ -20,6 +20,21 @@ function orderRoutes(order = makeOrder(), readiness = cond()): Handler {
   };
 }
 
+it('TN-19: xe chưa được giữ thì chờ kiểm tra lại, không tạo biên bản sớm', async () => {
+  let status = 'AVAILABLE';
+  const readiness = cond();
+  readiness.conditions[0]!.ok = true;
+  const calls = stubApi((r) => r.path === '/vehicles/V-1' ? { body: { id: 'V-1', status } } : orderRoutes(makeOrder(), readiness)(r));
+  renderApp('/don/DT-1/giao-xe/kiem-tra');
+  await screen.findByText(/Xe chưa được giữ/);
+  const next = screen.getByRole('button', { name: 'Tiếp: biên bản bàn giao' });
+  expect(next).toBeDisabled();
+  status = 'RESERVED';
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Kiểm tra lại' }));
+  await waitFor(() => expect(next).toBeEnabled());
+  expect(calls.some((r) => r.path.startsWith('/inspections/'))).toBe(false);
+});
+
 describe('Thanh toán theo khoản trên đơn', () => {
   it.each([
     ['tien-thue', 'RENTAL'],
@@ -36,7 +51,7 @@ describe('Thanh toán theo khoản trên đơn', () => {
     renderApp('/don/DT-1/thu-tien?muc=' + muc);
     const user = userEvent.setup();
     const input = await screen.findByLabelText(/Số tiền (nhận|chi)/);
-    const button = screen.getByRole('button', { name: /Ghi nhận khoản thu|Xác nhận đã hoàn tiền thuê/ });
+    const button = screen.getByRole('button', { name: /Ghi nhận khoản thu|Xác nhận chi hoàn tiền thuê/ });
     await user.type(input, '12500');
     expect(button).toBeDisabled();
     await user.type(input, '0');
@@ -62,6 +77,14 @@ describe('Thanh toán theo khoản trên đơn', () => {
 });
 
 describe('TN-04 Chi tiết đơn', () => {
+  it('cọc đã đóng nhưng còn chờ chi tại quầy', async () => {
+    const deposit = { ...makeOrder().deposit, status: 'REFUNDED' };
+    stubApi(orderRoutes(makeOrder({ status: 'CANCELLED', allowedActions: [], deposit, pendingCashRefund: 5000000 })));
+    renderApp('/don/DT-1');
+    expect(await screen.findByText('Chờ hoàn cọc tại quầy')).toBeInTheDocument();
+    expect(screen.queryByText('Đã hoàn cọc')).not.toBeInTheDocument();
+  });
+
   it('a: đơn đã xác nhận có Bắt đầu giao xe và Hủy đơn, không hiện mã nghiệp vụ', async () => {
     stubApi(orderRoutes());
     renderApp('/don/DT-1');

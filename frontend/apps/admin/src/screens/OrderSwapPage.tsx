@@ -10,10 +10,22 @@ import { useOnlineNow } from '../lib';
 import type { OrderRow, SwapOptions } from '../types';
 
 type Tab = 'SAME' | 'OTHER' | 'CANCEL';
+const cancelCauses = { FACILITY: 'Do cơ sở', CUSTOMER_REQUEST: 'Theo yêu cầu của khách' } as const;
+type CancelCause = keyof typeof cancelCauses;
+type CancellationQuote = { rentalRefund: number; refundAmount: number; forfeitAmount: number; cancellable: boolean };
+
+function RefundBreakdown({ quote }: { quote: CancellationQuote }) {
+  return (
+    <dl className="kv">
+      <dt>Cọc giữ lại</dt><dd>{formatMoney(quote.forfeitAmount)}</dd>
+      <dt>Hoàn cọc</dt><dd>{formatMoney(quote.refundAmount)}</dd>
+      <dt>Hoàn tiền thuê</dt><dd>{formatMoney(quote.rentalRefund)}</dd>
+    </dl>
+  );
+}
 
 /**
- * QT-14 Đổi xe hoặc hủy đơn phía cơ sở: a xe cùng mẫu, b mẫu cùng loại (kèm chênh giá), c hủy đơn (hoàn toàn bộ cọc).
- * Mọi lựa chọn kèm lý do và nội dung gửi khách sửa được.
+ * QT-14 Đổi xe cùng mẫu, đổi mẫu cùng loại hoặc hủy theo nguyên nhân đã chọn (D-37).
  */
 export function OrderSwapPage() {
   const { id = '' } = useParams();
@@ -24,44 +36,58 @@ export function OrderSwapPage() {
   const [vehicleId, setVehicleId] = useState('');
   const [modelId, setModelId] = useState('');
   const [reason, setReason] = useState('');
+  const [cause, setCause] = useState<CancelCause>();
   const [message, setMessage] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
   const order = useQuery({
     queryKey: ['rental-orders', id],
-    queryFn: async () => { const r = await internalApi.get<OrderRow>(`/rental-orders/${id}`); return { order: r.data, etag: r.etag }; },
+    queryFn: async () => { const r = await internalApi.get<OrderRow>(`/rental-orders/${id}`, { cache: 'no-store' }); return { order: r.data, etag: r.etag }; },
   });
-  const options = useQuery({ queryKey: ['rental-orders', id, 'swap-options'], queryFn: async () => (await internalApi.get<SwapOptions>(`/rental-orders/${id}/vehicle-swap-options`)).data });
+  const needsOptions = tab !== 'CANCEL' && !done && order.data?.order.status === 'CONFIRMED';
+  const options = useQuery({
+    queryKey: ['rental-orders', id, 'swap-options'],
+    enabled: needsOptions,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 409) && count < 3,
+    queryFn: async () => (await internalApi.get<SwapOptions>(`/rental-orders/${id}/vehicle-swap-options`)).data,
+  });
 
   const quote = useQuery({
-    queryKey: ['rental-orders', id, 'cancellation-quote', 'FACILITY'],
-    enabled: tab === 'CANCEL' && order.data?.order.rentalFeeDue !== undefined && !done,
-    queryFn: async () => (await internalApi.get<{ rentalRefund: number; refundAmount: number; cancellable: boolean }>(
-      '/rental-orders/' + id + '/cancellation-quote', { query: { cause: 'FACILITY' } },
+    queryKey: ['rental-orders', id, 'cancellation-quote', cause],
+    enabled: tab === 'CANCEL' && cause !== undefined && order.data?.order.status === 'CONFIRMED' && !done,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    queryFn: async () => (await internalApi.get<CancellationQuote>(
+      '/rental-orders/' + id + '/cancellation-quote', { query: { cause }, cache: 'no-store' },
     )).data,
   });
   const act = useMutation({
     mutationFn: () => {
       const common = { reason: reason.trim(), ...(message.trim() && { customerMessage: message.trim() }) };
       const ifMatch = order.data?.etag ? { ifMatch: order.data.etag } : {};
-      if (tab === 'CANCEL') return internalApi.post<OrderRow>(`/rental-orders/${id}/cancel`, { ...ifMatch, body: { cause: 'FACILITY', reason: reason.trim() } });
+      if (tab === 'CANCEL') return internalApi.post<OrderRow>(`/rental-orders/${id}/cancel`, { ...ifMatch, body: { cause, reason: reason.trim() } });
       return internalApi.post<OrderRow>(`/rental-orders/${id}/vehicle-swap`, { ...ifMatch, body: { ...common, ...(tab === 'SAME' ? (vehicleId && { vehicleId }) : { vehicleModelId: modelId }) } });
     },
-    onSuccess: async ({ data }) => {
+    onSuccess: ({ data, etag }) => {
       setConfirm(false);
-      await queryClient.invalidateQueries({ queryKey: ['rental-orders'] });
-      setDone(tab === 'CANCEL' ? 'Đã hủy đơn, hoàn toàn bộ cọc theo chính sách.' + (data.pendingRentalRefund ? ' Chờ hoàn tiền thuê tại quầy · ' + formatMoney(data.pendingRentalRefund) : '') : 'Đã đổi xe. Khách nhận thông báo.');
+      queryClient.setQueryData(['rental-orders', id], { order: data, etag });
+      const depositMessage = data.pendingCashRefund
+        ? 'Chờ hoàn cọc tại quầy · ' + formatMoney(data.pendingCashRefund)
+        : 'Không có khoản hoàn cọc chờ chi tại quầy.';
+      setDone(tab === 'CANCEL' ? 'Đã hủy đơn. ' + depositMessage + (data.pendingRentalRefund ? ' Chờ hoàn tiền thuê tại quầy · ' + formatMoney(data.pendingRentalRefund) : '') : 'Đã đổi xe. Khách nhận thông báo.');
+      void queryClient.invalidateQueries({ queryKey: ['rental-orders'], refetchType: 'none' });
     },
   });
 
-  if (order.isPending || options.isPending) return <SkeletonList rows={4} />;
+  if (order.isPending || (needsOptions && options.isPending)) return <SkeletonList rows={4} />;
   if (order.isError) return <ErrorBanner error={order.error} onRetry={() => void order.refetch()} />;
   const o = order.data.order;
   const errors = fieldErrorsOf(act.error);
   const noVehicle = act.error instanceof ApiError && act.error.status === 409 && act.error.code === 'NO_VEHICLE_AVAILABLE';
   const pickValid = tab === 'CANCEL' || (tab === 'SAME' ? true : modelId !== '');
-  const canCancel = o.rentalFeeDue === undefined || (quote.data?.cancellable && !quote.isError && !quote.isFetching);
+  const canCancel = cause !== undefined && quote.data?.cancellable && !quote.isError && !quote.isFetching && o.status === 'CONFIRMED';
   const valid = (tab !== 'CANCEL' || canCancel) && reason.trim().length >= 5 && reason.trim().length <= (tab === 'CANCEL' ? 300 : 500) && pickValid;
   const sameOpts = options.data?.sameModel ?? [];
   const otherOpts = options.data?.otherModels ?? [];
@@ -108,14 +134,27 @@ export function OrderSwapPage() {
               )}
             </section>
           ) : null}
-          {tab === 'CANCEL' ? <ErrorBanner error={quote.error} onRetry={() => void quote.refetch()} /> : null}
-          {tab === 'CANCEL' ? <Banner tone="warning">Hủy đơn từ phía cơ sở: khách được hoàn toàn bộ tiền cọc. Không hoàn tác được.</Banner> : null}
+          {tab === 'CANCEL' ? (
+            <section className="card stack" aria-label="Hủy đơn theo nguyên nhân">
+              <h2 className="text-title" style={{ margin: 0 }}>Nguyên nhân hủy</h2>
+              <div className="stack" role="radiogroup" aria-label="Nguyên nhân hủy" aria-required="true">
+                {(Object.keys(cancelCauses) as CancelCause[]).map((value) => (
+                  <label key={value}><input type="radio" name="cause" checked={cause === value} onChange={() => { setCause(value); act.reset(); }} /> {cancelCauses[value]}</label>
+                ))}
+              </div>
+              <ErrorBanner error={quote.error} onRetry={() => void quote.refetch()} />
+              {quote.isFetching ? <SkeletonList rows={2} /> : null}
+              {quote.isSuccess && !quote.isFetching && (quote.data.cancellable
+                ? <RefundBreakdown quote={quote.data} />
+                : <Banner tone="warning">Đơn này hiện không thể hủy.</Banner>)}
+            </section>
+          ) : null}
           <section className="card stack" aria-label="Nội dung xử lý">
             <TextArea label="Lý do" required value={reason} onChange={(e) => setReason(e.target.value)} hint="Bắt buộc, ít nhất 5 ký tự" error={errors.reason} />
             {tab !== 'CANCEL' ? <TextArea label="Nội dung gửi khách" value={message} onChange={(e) => setMessage(e.target.value)} hint="Tùy chọn, sửa được trước khi gửi" /> : null}
           </section>
           {noVehicle ? <Banner tone="attention">Không còn xe trống thay thế trong khung giờ này. Hãy chọn mẫu khác hoặc hủy đơn.</Banner> : null}
-          <ErrorBanner error={noVehicle || confirm || Object.keys(errors).length ? null : act.error} onReload={() => void order.refetch()} onRetry={() => act.mutate()} />
+          <ErrorBanner error={noVehicle || confirm || Object.keys(errors).length ? null : act.error} onReload={() => void order.refetch()} onRetry={tab === 'CANCEL' ? undefined : () => act.mutate()} />
           <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
             <Button size="lg" kind={tab === 'CANCEL' ? 'danger' : 'primary'} disabled={!valid || !online || o.status !== 'CONFIRMED'} loading={act.isPending && !confirm} loadingLabel="Đang lưu..."
               onClick={() => (tab === 'CANCEL' ? setConfirm(true) : act.mutate())}>{tab === 'CANCEL' ? 'Hủy đơn' : 'Đổi xe'}</Button>
@@ -123,12 +162,10 @@ export function OrderSwapPage() {
         </>
       )}
       {confirm ? (
-        <ConfirmDialog title="Hủy đơn?" confirmLabel="Hủy đơn" kind="danger" pending={act.isPending} onConfirm={() => { if (online && valid) act.mutate(); }} onCancel={() => setConfirm(false)}>
-          Đơn {id} bị hủy và khách được hoàn toàn bộ cọc.
-          {quote.data ? <dl className="kv">
-            <dt>Hoàn cọc</dt><dd>{formatMoney(quote.data.refundAmount)}</dd>
-            <dt>Hoàn tiền thuê</dt><dd>{formatMoney(quote.data.rentalRefund)}</dd>
-          </dl> : null}
+        <ConfirmDialog title="Hủy đơn?" confirmLabel="Hủy đơn" kind="danger" disabled={!online || !valid} pending={act.isPending} onConfirm={() => { if (online && valid) act.mutate(); }} onCancel={() => setConfirm(false)}>
+          Đơn {id} · {cause && cancelCauses[cause]}. Không thể hoàn tác.
+          {quote.data && <RefundBreakdown quote={quote.data} />}
+          <ErrorBanner error={quote.error} onRetry={() => void quote.refetch()} />
           <ErrorBanner error={act.error} onReload={() => void order.refetch()} />
         </ConfirmDialog>
       ) : null}

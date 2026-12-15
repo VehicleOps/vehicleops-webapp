@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { roleProblems } from './screens/AccountsPage';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const ME = { id: 'NV-0003', role: 'IT_ADMIN', roles: ['IT_ADMIN'], aud: 'internal', displayName: 'Đặng Quân', email: null, branchIds: [], status: 'ACTIVE', version: 1 };
 const BRANCHES = [
@@ -114,7 +114,7 @@ describe('Quản trị hệ thống', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Hỗ trợ truy cập' }));
     await userEvent.click(screen.getByRole('button', { name: 'Gửi liên kết' }));
     await waitFor(() => expect(calls.some((c) => c.path === '/accounts/NV-0001/password-reset')).toBe(true));
-    expect(await screen.findByText(/Đã gửi liên kết đặt lại mật khẩu tới l\*\*\*@x\.vn/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã tiếp nhận yêu cầu gửi liên kết đặt lại mật khẩu tới l\*\*\*@x\.vn/)).toBeInTheDocument();
   });
 
   it('HT-02b: IT Admin kiêm vai trò khác bị chặn ngay, không gửi', async () => {
@@ -250,7 +250,15 @@ describe('Quản trị hệ thống', () => {
     expect(await screen.findByText('Chi nhánh đang hoạt động phải có ít nhất một quản lý vận hành')).toBeInTheDocument();
   });
 
+  it.each(['vnpay', 'email', 'llm'])('không gọi API cấu hình chưa hỗ trợ cho %s', async (provider) => {
+    const calls = setup('/dich-vu/' + provider);
+    expect(await screen.findByText(/Chưa hỗ trợ lưu cấu hình/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kiểm tra kết nối' })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path.startsWith('/integrations/'))).toBe(false);
+  });
+
   it('HT-07: không hiển thị khóa bí mật, để trống thì không gửi, kiểm tra kết nối hiện kết quả', async () => {
+    vi.stubEnv('MODE', 'demo');
     const cfg = { provider: 'vnpay', enabled: true, version: 1, merchantCode: 'VEHICLEOPS', ipnUrl: 'http://x/ipn', environment: 'SANDBOX', secretKeySet: true, updatedAt: null, lastTest: null };
     const calls = setup('/dich-vu/vnpay', (m, p) => {
       if (p === '/integrations/vnpay' && m === 'GET') return Response.json(cfg, { headers: { ETag: '"1"' } });
@@ -272,6 +280,7 @@ describe('Quản trị hệ thống', () => {
   });
 
   it('HT-07: nhập khóa mới thì gửi đi và lỗi trường hiện dưới ô', async () => {
+    vi.stubEnv('MODE', 'demo');
     const cfg = { provider: 'vnpay', enabled: true, version: 1, merchantCode: 'VEHICLEOPS', ipnUrl: 'http://x/ipn', environment: 'SANDBOX', secretKeySet: false };
     const calls = setup('/dich-vu/vnpay', (m, p) => {
       if (p === '/integrations/vnpay' && m === 'GET') return Response.json(cfg, { headers: { ETag: '"1"' } });
@@ -285,9 +294,32 @@ describe('Quản trị hệ thống', () => {
   });
 
   it('HT-08, HT-09: có trường riêng theo dịch vụ', async () => {
+    vi.stubEnv('MODE', 'demo');
     setup('/dich-vu/email', (_m, p) => (p === '/integrations/email' ? Response.json({ provider: 'email', enabled: true, version: 1, host: 'smtp.x.vn', port: 587, username: '', fromAddress: 'a@x.vn', useTls: true, passwordSet: true }, { headers: { ETag: '"1"' } }) : undefined));
     expect(await screen.findByDisplayValue('smtp.x.vn')).toBeInTheDocument();
     expect(screen.getByLabelText('Mật khẩu')).toHaveValue('');
+  });
+
+  it('HT-10: lọc đúng loại văn bản của máy chủ và dịch hành động công bố', async () => {
+    setup('/nhat-ky', (_m, p, _b, _h, q) => p === '/audit-events' ? Response.json({
+      items: q.get('entityType') === 'PolicyVersion' ? [{ at: '2026-12-01T03:00:00Z', entityType: 'PolicyVersion', entityId: 'VB-1', transition: 'PUBLISH', from: 'draft', to: 'published', actor: 'NV-2', actorRole: 'DIRECTOR' }] : [],
+    }) : undefined);
+    await userEvent.selectOptions(await screen.findByLabelText('Loại đối tượng'), 'Văn bản điều khoản');
+    expect(await screen.findByText('Công bố')).toBeInTheDocument();
+    expect(screen.getByText('Giám đốc')).toBeInTheDocument();
+    expect(screen.getByText('Nháp → Đã công bố')).toBeInTheDocument();
+  });
+
+  it('HT-10 phân biệt giao xe và hai quyết định về biên bản bị phản đối', async () => {
+    setup('/nhat-ky', (_m, p) => p === '/audit-events' ? Response.json({
+      items: ['HANDOVER', 'CONFIRM_WITH_OBJECTION', 'REQUEST_REVISION'].map((transition, index) => ({
+        at: '2026-12-01T03:00:00.000Z', entityType: index ? 'Inspection' : 'RentalOrder', entityId: String(index),
+        transition, from: null, to: null, actor: null, actorRole: null,
+      })), meta: { total: 3 },
+    }) : undefined);
+    expect(await screen.findByText('Giao xe')).toBeInTheDocument();
+    expect(screen.getByText('Xác nhận biên bản có phản đối')).toBeInTheDocument();
+    expect(screen.getByText('Yêu cầu lập lại biên bản')).toBeInTheDocument();
   });
 
   it('HT-10: nhật ký chỉ đọc, lọc theo loại, nhãn tiếng Việt', async () => {

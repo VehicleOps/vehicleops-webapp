@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeHoldback,
+  formatRiskPercent,
+  depositPresentation,
   describeProblem,
+  incidentDescription,
   formatDateTime,
   formatDateTimeWithRelative,
   formatMoney,
@@ -10,6 +14,43 @@ import {
   formatRentalDuration,
   statusPresentation,
 } from './index';
+
+it('đọc điểm và ngưỡng theo thang của từng API, kể cả điểm thật bằng 1', () => {
+  for (const value of [0, 1, 15, 30, 100]) {
+    expect(formatRiskPercent(value, false)).toBe(`${value}%`);
+    expect(formatRiskPercent(value / 100, true)).toBe(`${value}%`);
+  }
+});
+
+it('chỉ tính cọc dự phòng còn hiệu lực', () => {
+  expect(activeHoldback({ status: 'HOLDBACK', holdbackAmount: 1500000 })).toBe(1500000);
+  expect(activeHoldback({ status: 'REFUNDED', holdbackAmount: 1500000 })).toBe(0);
+});
+
+describe('depositPresentation', () => {
+  it('phân biệt đóng cọc, đang chờ chi và đã trả tiền', () => {
+    const deposit = { status: 'REFUNDED', debtAmount: 0 };
+    expect(depositPresentation(deposit).label).toBe('Đã quyết toán cọc');
+    expect(depositPresentation(deposit, 5000000).label).toBe('Chờ hoàn cọc tại quầy');
+    expect(depositPresentation(deposit, 0).label).toBe('Đã hoàn cọc');
+    expect(depositPresentation({ ...deposit, status: 'CLEARED' }, 2000000).tone).toBe('waiting');
+  });
+
+  it('chỉ báo nợ khi còn dư nợ trong lúc chờ tất toán', () => {
+    expect(depositPresentation({ status: 'DEBT', debtAmount: 600000 }).label).toBe('Còn công nợ');
+    expect(depositPresentation({ status: 'DEBT', debtAmount: 0 }).label).toBe('Đã trả đủ công nợ, chờ tất toán');
+    expect(depositPresentation({ status: 'CLEARED', debtAmount: 0 }, 0).label).toBe('Đã thanh toán đủ');
+  });
+});
+
+describe('incidentDescription', () => {
+  it('dịch mục kiểm và giữ nguyên ghi chú tự nhập', () => {
+    expect(incidentDescription('Hư hỏng phát hiện khi nhận lại: NGOAI_THAT.DEN, Vỡ bên trái, có vết xước.'))
+      .toBe('Hư hỏng phát hiện khi nhận lại · Ngoại thất · Đèn, Vỡ bên trái, có vết xước.');
+    expect(incidentDescription('Hư hỏng phát hiện khi nhận lại: AN_TOAN.PHANH')).toContain('An toàn · Phanh');
+    expect(incidentDescription('Đèn bên trái bị nứt')).toBe('Đèn bên trái bị nứt');
+  });
+});
 
 describe('formatRentalDuration', () => {
   it('ghép ngày và giờ lẻ', () => {

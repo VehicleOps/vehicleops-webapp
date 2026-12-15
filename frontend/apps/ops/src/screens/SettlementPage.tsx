@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { activeHoldback, depositPresentation, formatDateTime, formatMoney } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
@@ -30,8 +30,9 @@ export function SettlementPage() {
   const pendingCashRefund = 'deposit' in data ? undefined : data.pendingCashRefund;
   const { deductions } = data;
   const settled = o.status !== 'RETURNED' && o.status !== 'IN_PROGRESS' && o.status !== 'OVERDUE';
-  const status = deposit ? statusPresentation('Deposit', deposit.status) : null;
+  const status = deposit ? depositPresentation(deposit, pendingCashRefund) : null;
   const debt = deposit?.debtAmount ?? 0;
+  const holdback = deposit ? activeHoldback(deposit) : 0;
 
   return (
     <div className="stack">
@@ -47,19 +48,20 @@ export function SettlementPage() {
               {status ? <StatusBadge tone={status.tone} label={status.label} /> : null}
             </div>
             <dl className="kv">
-              <dt>Tiền cọc đang giữ</dt><dd>{formatMoney(deposit.amount)}</dd>
+              <dt>Tiền cọc ban đầu</dt><dd>{formatMoney(deposit.amount)}</dd>
               {lateFee > 0 ? <><dt>Phí trả xe trễ</dt><dd>{formatMoney(lateFee)}</dd></> : null}
               {deductions.filter((d) => d.kind !== 'LATE_FEE').map((d) => (
-                <div key={d.id} style={{ display: 'contents' }}><dt>{d.kind === 'RENTAL' ? 'Tiền thuê đã trả' : d.reason ?? (d.kind === 'INCIDENT' ? 'Phí sự cố' : 'Phí phát sinh')}</dt><dd>{formatMoney(d.amount)}</dd></div>
+                <div key={d.id} style={{ display: 'contents' }}><dt>{d.kind === 'RENTAL' ? 'Tiền thuê đã trả' : d.reason ?? (d.kind === 'INCIDENT' ? 'Phí sự cố' : d.kind === 'EXTENSION' ? 'Phí gia hạn' : 'Phí phát sinh')}</dt><dd>{formatMoney(d.amount)}</dd></div>
               ))}
               <dt>Đã khấu trừ từ cọc</dt><dd>{formatMoney(deposit.deductedAmount ?? 0)}</dd>
-              {deposit.holdbackAmount > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.holdbackUntil ? ` đến ${formatDateTime(deposit.holdbackUntil)}` : ''}</dd></> : null}
+              {holdback > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(holdback)}{deposit.holdbackUntil ? ` đến ${formatDateTime(deposit.holdbackUntil)}` : ''}</dd></> : null}
+              {deposit.status === 'REFUNDED' && pendingCashRefund !== undefined ? <><dt>Còn giữ dự phòng</dt><dd>{formatMoney(holdback)}</dd><dt>Chờ chi tại quầy</dt><dd>{formatMoney(pendingCashRefund)}</dd></> : null}
               {deposit.awaitingIncident ? <><dt>Sự cố</dt><dd>Đang chờ xử lý sự cố</dd></> : null}
               <dt>{pendingCashRefund === undefined ? 'Hoàn lại cho khách' : 'Đã hoàn cho khách'}</dt><dd><strong>{formatMoney(deposit.refundAmount)}</strong></dd>
               {debt > 0 ? <><dt>Khách còn thiếu</dt><dd><strong>{formatMoney(debt)}</strong></dd></> : null}
             </dl>
           </section>
-          {deposit.holdbackAmount > 0 ? (
+          {holdback > 0 ? (
             <Banner tone="info">Một phần cọc được giữ dự phòng cho vi phạm giao thông hoặc khoản phát sinh phát hiện sau; phần này hoàn khi hết thời gian giữ.</Banner>
           ) : null}
           {deductions.filter((d) => d.status === 'PENDING' && d.kind !== 'RENTAL').map((d) => (

@@ -17,6 +17,7 @@ export interface WorkQueue {
 }
 export interface Handover {
   id: string;
+  shift?: { id: string };
   branchId: string;
   submittedBy: string;
   status: 'DRAFT' | 'SUBMITTED' | 'DISCREPANCY' | 'ESCALATED' | 'ACKNOWLEDGED' | 'RESOLVED';
@@ -48,6 +49,7 @@ export interface Order {
   vehicleId: string | null;
   vehicle: { plate: string; modelName: string } | null;
   pickupBranchId: string;
+  holdExpiresAt?: string | null;
   returnBranchId: string;
   pickupAt: string;
   returnAt: string;
@@ -88,7 +90,7 @@ export interface MaintenanceOrder extends VehicleRef {
   assigneeId: string | null; garageName?: string; garageContact?: string; result?: string; consecutive?: number; actualCost?: number; odo?: number;
 }
 export interface HandoverSummary {
-  cashCollected: number; openOrders: string[]; pendingPickups: string[]; vehiclesAtBranch: { id: string; status: string }[]; openIncidents: string[];
+  cashCollected: number; cashBalance?: number; openOrders: string[]; pendingPickups: string[]; vehiclesAtBranch: { id: string; status: string }[]; openIncidents: string[];
 }
 export interface ShiftHandover extends Handover {
   summary: HandoverSummary;

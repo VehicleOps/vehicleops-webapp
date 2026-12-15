@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
+import { activeHoldback, depositPresentation, formatDateTime, formatMoney, formatRentalDuration, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, Button, ConfirmDialog, SkeletonList, StatusBadge } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
@@ -46,7 +46,7 @@ export function OrderDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const branches = useBranches();
-  const order = useQuery({ queryKey: ['rental-orders', id, 'detail'], queryFn: async () => (await internalApi.get<OrderRow>(`/rental-orders/${id}`)).data });
+  const order = useQuery({ queryKey: ['rental-orders', id, 'detail'], queryFn: async () => (await internalApi.get<OrderRow>(`/rental-orders/${id}`, { cache: 'no-store' })).data });
   const timeline = useQuery({
     queryKey: ['rental-orders', id, 'timeline'],
     enabled: !!order.data && order.data.rentalFeeDue === undefined,
@@ -59,7 +59,7 @@ export function OrderDetailPage() {
   if (order.isError) return <ErrorBanner error={order.error} onReload={() => void order.refetch()} onRetry={() => void order.refetch()} />;
   const o = order.data;
   const st = statusPresentation('RentalOrder', o.status);
-  const dep = o.deposit ? statusPresentation('Deposit', o.deposit.status) : null;
+  const dep = o.deposit ? depositPresentation(o.deposit, o.pendingCashRefund) : null;
   const branch = (b: string) => branches.data?.find((x) => x.id === b)?.name ?? b;
   return (
     <div className="stack">
@@ -92,15 +92,16 @@ export function OrderDetailPage() {
           <dt>Tiền thuê ({formatRentalDuration(o.priceSnapshot.days, o.priceSnapshot.extraHours)})</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd>
           <dt>Tiền cọc</dt><dd>{formatMoney(o.priceSnapshot.depositAmount)}</dd>
           </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
+          {o.pendingCashRefund ? <><dt>Cọc chờ hoàn</dt><dd>{formatMoney(o.pendingCashRefund)}</dd></> : null}
           {o.pendingRentalRefund ? <><dt>Chờ hoàn tiền thuê tại quầy</dt><dd>{formatMoney(o.pendingRentalRefund)}</dd></> : null}
           {o.lateFee ? <><dt>Phí trả xe trễ</dt><dd>{formatMoney(o.lateFee)}</dd></> : null}
           {o.deposit && dep ? (
             <>
               <dt>Trạng thái cọc</dt><dd><StatusBadge tone={dep.tone} label={dep.label} /></dd>
               {o.deposit.deductedAmount ? <><dt>Đã khấu trừ</dt><dd>{formatMoney(o.deposit.deductedAmount)}</dd></> : null}
-              {o.deposit.holdbackAmount ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(o.deposit.holdbackAmount)}</dd></> : null}
+              {activeHoldback(o.deposit) > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(o.deposit.holdbackAmount)}</dd></> : null}
               {o.deposit.debtAmount ? <><dt>Khách còn nợ</dt><dd>{formatMoney(o.deposit.debtAmount)}</dd></> : null}
-              {o.deposit.refundAmount ? <><dt>Hoàn lại</dt><dd>{formatMoney(o.deposit.refundAmount)}</dd></> : null}
+              {o.deposit.refundAmount ? <><dt>{o.pendingCashRefund === undefined ? 'Hoàn lại' : 'Đã hoàn cho khách'}</dt><dd>{formatMoney(o.deposit.refundAmount)}</dd></> : null}
             </>
           ) : null}
         </dl>

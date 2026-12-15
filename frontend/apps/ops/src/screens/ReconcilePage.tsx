@@ -2,6 +2,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, SkeletonList } from '@vehicleops/ui';
+import { inspectionItemLabel } from '@vehicleops/domain';
+import { InspectionPhotos } from './InspectionPhotos';
 import { ErrorBanner } from '../ErrorBanner';
 import { GROUP_LABEL } from '../inspection';
 import type { Group } from '../inspection';
@@ -43,8 +45,8 @@ export function ReconcilePage() {
               <tbody>
                 {differences.map((d) => (
                   <tr key={`${d.group}-${d.code}`} className="diff-table__changed">
-                    <td>{GROUP_LABEL[d.group as Group] ?? d.group} · {d.code}{d.note ? ` (${d.note})` : ''}</td>
-                    <td>{COND[d.before] ?? d.before}</td><td>{COND[d.after] ?? d.after}</td><td>{d.photoFileIds.length}</td>
+                    <td>{GROUP_LABEL[d.group as Group] ?? d.group} · {inspectionItemLabel(d.code)}{d.note ? ` (${d.note})` : ''}</td>
+                    <td>{COND[d.before] ?? d.before}</td><td>{COND[d.after] ?? d.after}</td><td><InspectionPhotos ids={d.photoFileIds ?? []} label={inspectionItemLabel(d.code)} /></td>
                   </tr>
                 ))}
               </tbody>

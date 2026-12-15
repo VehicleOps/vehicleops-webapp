@@ -117,7 +117,7 @@ export function DocumentsPage() {
       </section>
 
       <BottomActionBar>
-        <Button size="lg" disabled={!ready || !online || rejected} loading={save.isPending} loadingLabel="Đang lưu giấy tờ..." onClick={() => save.mutate()}>Tiếp: lập biên bản</Button>
+        <Button size="lg" disabled={!ready || !online || rejected} loading={save.isPending} loadingLabel="Đang lưu giấy tờ..." onClick={() => save.mutate()}>{query.data?.order.rentalFeeDue !== undefined ? 'Tiếp: kiểm tra trước giao xe' : 'Tiếp: lập biên bản'}</Button>
       </BottomActionBar>
 
       {cancelling ? (

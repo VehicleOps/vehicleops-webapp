@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { AiLabel } from '@vehicleops/ui';
-import { internalApi } from '@vehicleops/internal-auth';
+import { internalApi, isDemoApi } from '@vehicleops/internal-auth';
 import type { DemandDay } from './types';
 
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -11,15 +11,25 @@ const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
  */
 export function DemandStrip({ branchId, days = 14, onPick }: { branchId: string; days?: number; onPick?: (isoDate: string) => void }) {
   const q = useQuery({
+    enabled: isDemoApi(),
     queryKey: ['demand-forecasts', branchId, days],
     queryFn: async () => (await internalApi.get<{ items: DemandDay[] }>('/demand-forecasts', { query: { branchId, days } })).data.items,
   });
-  if (!q.data || q.data.length === 0) return null;
+  if (!q.data?.length) {
+    const message = !isDemoApi() ? 'Chưa có dữ liệu dự báo cho chi nhánh này.'
+      : q.isPending ? 'Đang tải dự báo…' : q.isError ? 'Chưa tải được dự báo.' : 'Chưa có dữ liệu dự báo cho chi nhánh này.';
+    return (
+      <section className="card stack" aria-label="Dự báo nhu cầu">
+        <h3 className="text-title" style={{ margin: 0 }}>Dự báo nhu cầu</h3>
+        <p className="text-muted" style={{ margin: 0 }}>{message}</p>
+      </section>
+    );
+  }
   return (
     <section className="card stack" aria-label="Dự báo nhu cầu">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h3 className="text-title" style={{ margin: 0 }}>Dự báo nhu cầu</h3>
-        <AiLabel text="Dự báo, chỉ tham khảo" />
+        <AiLabel text="Dự báo mô phỏng, chỉ tham khảo" />
       </div>
       <ul className="demand-strip">
         {q.data.map((d) => {

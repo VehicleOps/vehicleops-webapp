@@ -2,7 +2,7 @@ import { Link, Navigate, Route, Routes } from 'react-router';
 import { InternalLoginPage, RequireRole } from '@vehicleops/internal-auth';
 import { ForbiddenPage, NotFoundPage } from '@vehicleops/ui';
 import { AdminLayout } from './layout/AdminLayout';
-import { OperationsReportPage, ReportsLayout, ReviewsReportPage } from './screens/ReportsPage';
+import { ReportPage, ReportsIndex, ReportsLayout } from './screens/ReportsPage';
 import { AssignPage } from './screens/incidents/AssignPage';
 import { ProposalPage } from './screens/ProposalPane';
 import { IncidentListPage } from './screens/incidents/IncidentListPage';
@@ -60,9 +60,9 @@ export function App() {
             <Route path="phan-cong" element={<AssignPage />} />
           </Route>
           <Route path="/bao-cao" element={<ReportsLayout />}>
-            <Route index element={<Navigate to="van-hanh" replace />} />
-            <Route path="van-hanh" element={<OperationsReportPage />} />
-            <Route path="danh-gia" element={<ReviewsReportPage />} />
+            <Route index element={<ReportsIndex />} />
+            <Route path="van-hanh" element={<ReportPage />} />
+            <Route path="danh-gia" element={<ReportPage reviews />} />
           </Route>
           <Route path="/403" element={<ForbiddenPage action={backToHome} />} />
           <Route path="*" element={<NotFoundPage action={backToHome} />} />

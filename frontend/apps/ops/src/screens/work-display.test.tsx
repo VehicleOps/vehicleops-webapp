@@ -16,12 +16,50 @@ const queue = {
 const handler = () => stubApi((r) => {
   if (r.path === '/work-queue') return { body: queue };
   if (r.path === '/shift-handovers') return { body: { items: [] } };
-  if (r.path === '/rental-orders/DT-1') return { body: makeOrder({ customerName: 'Lê Thảo', customerPhone: '0900000007', customerRisk: { score: 0.45, threshold: 0.3 } }) };
+  if (r.path === '/rental-orders/DT-1') return { body: makeOrder({ customerName: 'Lê Thảo', customerPhone: '0900000007', customerRisk: { score: 45, threshold: 30 } }) };
   if (r.path === '/rental-orders/DT-1/handover-readiness') return { body: { orderId: 'DT-1', ready: true, conditions: [] } };
   return undefined;
 });
 
 describe('Thông tin hiển thị cho nhân viên', () => {
+  it('TN-01: lịch trống vẫn tìm được đơn tương lai còn hạn để thu cọc đúng chi nhánh', async () => {
+    const pending = makeOrder({ vehicle: null, vehicleId: null, deposit: { status: 'PENDING', amount: 5000000 }, holdExpiresAt: '2099-12-01T10:00:00+07:00' });
+    const calls = stubApi((r) => {
+      if (r.path === '/rental-orders/DT-1') return { body: pending };
+      if (r.path === '/payments/cash') return { status: 201, body: { paymentId: 'P-1', depositStatus: 'HELD' } };
+      if (r.path === '/work-queue') return { body: { ...queue, returns: [], readinessChecks: [], incidentsToVerify: [], maintenanceOrders: [] } };
+      if (r.path === '/rental-orders') return { body: { items: [
+        pending, { ...pending, id: 'DT-2', pickupBranchId: 'CN-Q3' },
+        { ...pending, id: 'DT-3', holdExpiresAt: '2000-01-01T00:00:00Z' }, makeOrder({ id: 'DT-4' }),
+      ] } };
+      return undefined;
+    });
+    renderApp('/viec-hom-nay');
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText(/Số điện thoại, tên khách/);
+    const search = screen.getByRole('button', { name: 'Tìm đơn chờ thu cọc' });
+    await user.type(input, ' 09 {Enter}');
+    expect(search).toBeDisabled();
+    expect(calls.some((r) => r.path === '/rental-orders')).toBe(false);
+    await user.clear(input);
+    await user.type(input, ' 090');
+    expect(search).toBeEnabled();
+    await user.type(input, '0000001 ');
+    await user.click(search);
+    expect(await screen.findByRole('link', { name: /Thu cọc · DT-1/ })).toHaveAttribute('href', '/don/DT-1/thu-tien');
+    expect(screen.getAllByRole('link', { name: /Thu cọc ·/ })).toHaveLength(1);
+    const params = calls.find((r) => r.path === '/rental-orders')?.url.searchParams;
+    expect(params?.get('q')).toBe('0900000001');
+    expect(params?.get('status')).toBe('CONFIRMED');
+    await user.click(screen.getByRole('link', { name: /Thu cọc · DT-1/ }));
+    await user.type(await screen.findByLabelText('Số tiền nhận'), '5000000');
+    await user.click(screen.getByRole('button', { name: 'Ghi nhận khoản thu' }));
+    expect(await screen.findByText(/Đã ghi nhận khoản thu/)).toBeInTheDocument();
+    expect(calls.find((r) => r.path === '/payments/cash')?.body).toMatchObject({ rentalOrderId: 'DT-1', purpose: 'DEPOSIT', amount: 5000000 });
+    await user.click(screen.getByRole('button', { name: 'Về việc hôm nay' }));
+    expect(await screen.findByRole('button', { name: 'Tìm đơn chờ thu cọc' })).toBeDisabled();
+  });
+
   it('TN-01: mục mới lập hiện thời điểm lập, nội dung, người lập; đơn hiện biển số và tên khách', async () => {
     handler();
     renderApp('/viec-hom-nay');
@@ -32,6 +70,32 @@ describe('Thông tin hiển thị cho nhân viên', () => {
     expect(screen.getByText('DT-1 · Lê Thảo')).toBeInTheDocument();
     expect(screen.getByText('51A-123.45 · Toyota Vios')).toBeInTheDocument();
     expect(screen.queryByText(/V-1|V-2|V-3/)).not.toBeInTheDocument();
+  });
+
+  it.each([0, 2000000])('TN-00: nhập số đếm bắt buộc, mở ca với %i đồng', async (amount) => {
+    const calls = stubApi((r) => {
+      if (r.path === '/work-queue') return { body: queue };
+      if (r.path === '/shift-handovers') return { body: { items: [] } };
+      if (r.path === '/shifts/current') return { body: { shiftId: 'CA-1', openingBalance: null, balance: null } };
+      if (r.path === '/shifts/CA-1/open') return { status: 201, body: { shiftId: 'CA-1', openingBalance: amount, balance: amount } };
+      return undefined;
+    });
+    renderApp('/ca');
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText(/Tiền mặt đầu ca/);
+    const submit = screen.getByRole('button', { name: 'Mở ca' });
+    expect(input).toBeRequired();
+    expect(submit).toBeDisabled();
+    await user.type(input, '-1');
+    expect(submit).toBeDisabled();
+    await user.clear(input);
+    await user.type(input, String(amount));
+    await user.click(submit);
+    expect((await screen.findByText('Số dư két')).nextElementSibling).toHaveTextContent(amount ? '2.000.000 đ' : '0 đ');
+    const call = calls.find((r) => r.method === 'POST' && r.path.endsWith('/open'));
+    expect(call?.body).toEqual({ openingBalance: amount });
+    expect(call?.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mở ca' })).not.toBeInTheDocument();
   });
 
   it('TN-00c: dòng mở rộng hiện xe, khách và việc tiếp theo; có cả xe đang kiểm tra', async () => {
@@ -63,7 +127,7 @@ describe('Thông tin hiển thị cho nhân viên', () => {
 describe('TN-02c Đơn tạo hộ vượt ngưỡng rủi ro', () => {
   it('báo trước, hiện kết quả Chờ duyệt kèm tỷ lệ rủi ro và dẫn về Việc hôm nay', async () => {
     stubApi((r) => {
-      if (r.path === '/customer-accounts') return { body: { items: [{ id: 'KH-2', fullName: 'Ngô Tuấn', phone: '0900000002', email: null, riskAssessment: { score: 0.45, threshold: 0.3 } }] } };
+      if (r.path === '/customer-accounts') return { body: { items: [{ id: 'KH-2', fullName: 'Ngô Tuấn', phone: '0900000002', email: null, riskAssessment: { score: 45, threshold: 30 } }] } };
       if (r.path === '/availability') return { body: { items: [{ id: 'VIOS', name: 'Toyota Vios', type: 'O_TO', seats: 5, dailyRate: 800000, depositAmount: 5000000 }] } };
       if (r.path === '/rental-orders/quote') return { body: { days: 2, dailyRate: 800000, rentalAmount: 1600000, depositAmount: 5000000, totalAmount: 6600000 } };
       if (r.path === '/rental-orders' && r.method === 'POST') return { status: 202, body: { requestId: 'REQ-1' } };

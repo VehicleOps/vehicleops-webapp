@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@vehicleops/api-client';
-import { describeProblem, formatDateTime, formatMoney, incidentTypeLabel } from '@vehicleops/domain';
+import { describeProblem, formatDateTime, formatMoney, incidentDescription, incidentTypeLabel } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, ConfirmDialog, EmptyState, NotFoundPage, PhotoPicker, SkeletonList, StatusBadge, TextArea } from '@vehicleops/ui';
 import { CircleCheck } from 'lucide-react';
 import { api } from '../api/client';
@@ -92,7 +92,8 @@ export function IncidentPage() {
     }
   }
 
-  if (submitted) {
+  const resolved = incident.dispute?.status === 'RESOLVED';
+  if (submitted && !resolved) {
     return <EmptyState icon={CircleCheck} title="Đã tiếp nhận khiếu nại" body="Quản lý sẽ xem xét và thông báo kết quả cho bạn." action={<Link to="/don" className="btn btn--primary btn--md">Về Đơn của tôi</Link>} />;
   }
 
@@ -110,13 +111,13 @@ export function IncidentPage() {
         <dl className="kv">
           <dt>Loại</dt><dd>{incidentTypeLabel(incident.type)}</dd>
           <dt>Ghi nhận lúc</dt><dd>{formatDateTime(incident.createdAt)}</dd>
-          <dt>Mô tả</dt><dd>{incident.description}</dd>
+          <dt>Mô tả</dt><dd>{incidentDescription(incident.description)}</dd>
         </dl>
       </section>
       {incident.result ? (
         <section className="card stack" aria-label="Kết quả xử lý">
           <h2 className="text-title" style={{ margin: 0 }}>Kết quả xử lý</h2>
-          {incident.result.message ? <p style={{ margin: 0 }}>{incident.result.message}</p> : null}
+          {!resolved && incident.result.message ? <p style={{ margin: 0 }}>{incident.result.message}</p> : null}
           <dl className="kv">
             <dt>Khoản khấu trừ</dt><dd>{formatMoney(incident.result.deductionAmount)}</dd>
             {incident.disputeDeadlineAt && incident.status === 'PROCESSED' ? (<><dt>Hạn khiếu nại</dt><dd>{formatDateTime(incident.disputeDeadlineAt)}</dd></>) : null}
@@ -131,7 +132,13 @@ export function IncidentPage() {
         <section className="card stack" aria-label="Khiếu nại">
           <h2 className="text-title" style={{ margin: 0 }}>Khiếu nại của bạn</h2>
           <p style={{ margin: 0 }}>{incident.dispute.reason}</p>
-          {incident.dispute.status === 'RESOLVED' ? (
+          {resolved && incident.result?.message ? (
+            <details>
+              <summary>Thông báo ban đầu trước khiếu nại</summary>
+              <p>{incident.result.message}</p>
+            </details>
+          ) : null}
+          {resolved ? (
             <Banner tone="good">Kết quả khiếu nại: {incident.dispute.response ?? 'Quản lý đã giải quyết khiếu nại.'}</Banner>
           ) : (
             <Banner tone="waiting">Khiếu nại đang được xem xét.</Banner>

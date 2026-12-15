@@ -80,7 +80,7 @@ function useAccountActions(onNotice: (s: string) => void) {
   });
   const support = useMutation({
     mutationFn: async (id: string) => (await internalApi.post<{ sentTo?: string; expiresInMinutes?: number }>(`/accounts/${id}/password-reset`, { body: {} })).data,
-    onSuccess: (r) => onNotice(`Đã gửi liên kết đặt lại mật khẩu${r.sentTo ? ` tới ${r.sentTo}` : ''}.${r.expiresInMinutes ? ` Liên kết có hiệu lực trong ${r.expiresInMinutes} phút.` : ''}`),
+    onSuccess: (r) => onNotice(`Đã tiếp nhận yêu cầu gửi liên kết đặt lại mật khẩu${r.sentTo ? ` tới ${r.sentTo}` : ''}.${r.expiresInMinutes ? ` Liên kết có hiệu lực trong ${r.expiresInMinutes} phút.` : ''}`),
   });
   return { lock, unlock, support };
 }

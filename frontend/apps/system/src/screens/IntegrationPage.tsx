@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { internalApi } from '@vehicleops/internal-auth';
+import { internalApi, isDemoApi } from '@vehicleops/internal-auth';
 import { Banner, Button, Checkbox, Select, SkeletonList, StatusBadge, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import type { Integration, TestResult } from '../types';
@@ -9,6 +9,11 @@ import type { Integration, TestResult } from '../types';
 export type Provider = 'vnpay' | 'email' | 'llm';
 const SECRET: Record<Provider, string> = { vnpay: 'secretKey', email: 'password', llm: 'apiKey' };
 const TITLE: Record<Provider, string> = { vnpay: 'Cổng thanh toán', email: 'Dịch vụ email', llm: 'Nhà cung cấp LLM' };
+const SERVICE_INFO: Record<Provider, string> = {
+  vnpay: 'VNPay chưa khả dụng. Nhân viên thu và hoàn tiền mặt tại quầy.',
+  email: 'Máy chủ quản lý cấu hình email. Màn hình này chưa thể xác định trạng thái gửi thư.',
+  llm: 'Mô hình AI chưa khả dụng. Hệ thống dùng mức nền theo luật để quản lý xem xét và quyết định.',
+};
 const CHECK_LABEL: Record<string, string> = {
   CONFIG_COMPLETE: 'Cấu hình đầy đủ', SERVICE_ENABLED: 'Dịch vụ đang bật', ENVIRONMENT_REACHABLE: 'Kết nối được môi trường',
   SIGNATURE_SELF_TEST: 'Kiểm tra chữ ký', SERVER_REACHABLE: 'Kết nối được máy chủ', CREDENTIALS_ACCEPTED: 'Thông tin đăng nhập hợp lệ',
@@ -25,7 +30,18 @@ export function ServicesLayout({ provider }: { provider: Provider }) {
           <NavLink key={p} to={`/dich-vu/${p}`} className={({ isActive }) => `tab${isActive ? ' tab--active' : ''}`}>{TITLE[p]}</NavLink>
         ))}
       </nav>
-      <IntegrationForm key={provider} provider={provider} />
+      {isDemoApi() ? (
+        <>
+          <Banner tone="info">Chế độ demo. Cấu hình và kết quả kiểm tra đều được mô phỏng.</Banner>
+          <IntegrationForm key={provider} provider={provider} />
+        </>
+      ) : (
+        <section className="card stack">
+          <h2 className="text-title" style={{ margin: 0 }}>{TITLE[provider]}</h2>
+          <p style={{ margin: 0 }}>{SERVICE_INFO[provider]}</p>
+          <p className="text-muted" style={{ margin: 0 }}>Chưa hỗ trợ lưu cấu hình hoặc kiểm tra kết nối tại đây.</p>
+        </section>
+      )}
     </div>
   );
 }

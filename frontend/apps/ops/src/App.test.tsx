@@ -28,6 +28,7 @@ function renderAt(path: string, opts: { signedIn?: boolean; queue?: unknown; han
     if (p === '/auth/refresh') return signedIn ? Response.json({ accessToken: 't' }) : new Response('{}', { status: 401 });
     if (p === '/me') return Response.json(me);
     if (p === '/branches') return Response.json({ items: [{ id: 'CN-Q1', name: 'Chi nhánh Quận 1' }] });
+    if (p === '/shifts/current') return Response.json({ shiftId: 'CA-2', openingBalance: null, balance: null, pendingHandoverId: handovers.length ? 'BG-1' : null });
     if (p === '/work-queue') return Response.json(queue);
     if (p === '/shift-handovers') return Response.json({ items: handovers });
     return new Response('{}', { status: 404 });
@@ -92,6 +93,16 @@ describe('TN-00 Ca của tôi', () => {
   it('a: ca trước đã gửi bàn giao thì có banner Tiếp nhận ca', async () => {
     renderAt('/ca', { handovers: [{ id: 'BG-1', status: 'SUBMITTED', submittedBy: 'NV-9', deadlineAt: FUTURE }] });
     expect(await screen.findByRole('link', { name: 'Tiếp nhận ca' })).toHaveAttribute('href', '/ca/tiep-nhan/BG-1');
+    expect(screen.queryByRole('link', { name: 'Bàn giao ca' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mở ca' })).not.toBeInTheDocument();
+  });
+
+  it('chờ ca trước gửi nháp, không cho mở két hoặc lập bàn giao mới', async () => {
+    renderAt('/ca', { handovers: [{ id: 'BG-1', status: 'DRAFT', submittedBy: 'NV-9' }] });
+    expect(await screen.findByText(/Ca trước đang lập bàn giao/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Bàn giao ca' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Tiếp nhận ca' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mở ca' })).not.toBeInTheDocument();
   });
 
   it('không tự tiếp nhận ca do chính mình gửi', async () => {

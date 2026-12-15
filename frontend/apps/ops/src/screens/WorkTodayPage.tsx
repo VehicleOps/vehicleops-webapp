@@ -1,11 +1,14 @@
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { internalApi } from '@vehicleops/internal-auth';
 import { Link } from 'react-router';
 import { ClipboardCheck } from 'lucide-react';
-import { formatDateTime, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
-import { Banner, Button, EmptyState, SkeletonList, StatusBadge } from '@vehicleops/ui';
+import { formatDateTime, incidentDescription, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
+import { Banner, Button, EmptyState, SkeletonList, StatusBadge, TextInput } from '@vehicleops/ui';
 import { StaleNotice } from '../StaleNotice';
 import { useNow } from '../lib';
 import { useWorkQueue } from '../queries';
-import type { WorkOrderItem } from '../types';
+import type { ListResponse, Order, WorkOrderItem } from '../types';
 import { vehicleText } from '../vehicleText';
 
 const HOUR = 3_600_000;
@@ -42,6 +45,52 @@ function Group({ title, count, children }: { title: string; count: number; child
   );
 }
 
+function DepositSearch({ branchIds }: { branchIds: string[] }) {
+  const [term, setTerm] = useState('');
+  const keyword = term.trim();
+  const canSearch = keyword.length >= 3;
+  const now = useNow(1000);
+  const pageSize = 20;
+  const search = useMutation({
+    mutationFn: async (page: number) => (await internalApi.get<ListResponse<Order>>('/rental-orders', {
+      query: { q: keyword, status: 'CONFIRMED', page, pageSize },
+    })).data,
+  });
+  const page = search.variables ?? 1;
+  // Danh sách đơn cũng gồm đơn chỉ trả xe tại đây. Chỉ chi nhánh nhận xe được thu cọc.
+  const orders = search.data?.items.filter((o) => branchIds.includes(o.pickupBranchId) && o.status === 'CONFIRMED'
+    && o.deposit?.status === 'PENDING' && (!o.holdExpiresAt || Date.parse(o.holdExpiresAt) > now)) ?? [];
+  const more = page * pageSize < (search.data?.meta?.total ?? 0);
+  return (
+    <section className="card stack" aria-label="Tìm đơn chờ thu cọc">
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (canSearch && !search.isPending) search.mutate(1); }}>
+        <TextInput label="Số điện thoại, tên khách hoặc biển số" maxLength={60} value={term}
+          hint="Nhập ít nhất 3 ký tự. Nên dùng số điện thoại của khách. Chỉ tìm được theo biển số khi đơn đã gán xe."
+          onChange={(e) => { setTerm(e.target.value); search.reset(); }} />
+        <Button type="submit" kind="secondary" disabled={!canSearch || search.isPending}>Tìm đơn chờ thu cọc</Button>
+      </form>
+      {search.isError ? <Banner tone="warning">Không tải được đơn. Vui lòng tìm lại.</Banner> : null}
+      {search.isSuccess && !orders.length ? <p>{more || page > 1 ? 'Trang này không có đơn chờ cọc.' : 'Không tìm thấy đơn chờ cọc tại chi nhánh.'}</p> : null}
+      {orders.map((order) => (
+        <Link key={order.id} className="work-row" state="deposit-search" to={`/don/${order.id}/thu-tien`}>
+          <span>
+            <span className="text-title">Thu cọc · {order.id}</span>
+            <span className="work-row__line">{order.vehicle?.plate ? `${order.vehicle.plate} · ` : ''}Nhận {formatDateTime(order.pickupAt)}</span>
+            {order.holdExpiresAt ? <span className="work-row__line">Hạn cọc {formatDateTime(order.holdExpiresAt)}</span> : null}
+          </span>
+        </Link>
+      ))}
+      {search.isSuccess && (page > 1 || more) ? (
+        <div className="row row--between">
+          <Button kind="secondary" disabled={page === 1} onClick={() => search.mutate(page - 1)}>Trang trước</Button>
+          <span>Trang {page}</span>
+          <Button kind="secondary" disabled={!more} onClick={() => search.mutate(page + 1)}>Trang sau</Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 /** TN-01 Việc hôm nay: nhóm theo loại việc để NVVH chọn việc tiếp theo. */
 export function WorkTodayPage() {
   const query = useWorkQueue();
@@ -54,11 +103,12 @@ export function WorkTodayPage() {
   const refunds = q.refunds ?? [];
   const settlements = q.settlements ?? [];
   const total = refunds.length + settlements.length + q.pickups.length + q.returns.length + q.overdue.length + q.readinessChecks.length + q.incidentsToVerify.length + q.maintenanceOrders.length + q.incidentActions.length;
-  if (total === 0) return <EmptyState icon={ClipboardCheck} title="Chưa có việc nào" body="Việc giao xe, nhận lại, sự cố và bảo dưỡng của chi nhánh sẽ hiện ở đây." />;
 
   return (
     <div className="stack">
       <StaleNotice updatedAt={query.dataUpdatedAt} />
+      <DepositSearch branchIds={q.branchIds} />
+      {total === 0 ? <EmptyState icon={ClipboardCheck} title="Chưa có việc nào" body="Việc giao xe, nhận lại, sự cố và bảo dưỡng của chi nhánh sẽ hiện ở đây." /> : null}
       <Group title="Chờ hoàn tiền tại quầy" count={refunds.length}>{refunds.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
       <Group title="Quyết toán cọc" count={settlements.length}>{settlements.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
       <Group title="Giao xe" count={q.pickups.length}>{q.pickups.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
@@ -82,7 +132,7 @@ export function WorkTodayPage() {
               <Link to={`/su-co/${i.incidentId}`} className="work-row">
                 <span>
                   <span className="text-title">{i.incidentId} · {incidentTypeLabel(i.type)}</span>
-                  {i.description ? <span className="work-row__line work-row__clip">{i.description}</span> : null}
+                  {i.description ? <span className="work-row__line work-row__clip">{incidentDescription(i.description)}</span> : null}
                   {i.vehiclePlate || i.customerName ? (
                     <span className="text-small text-muted work-row__line">{[i.vehiclePlate, i.customerName].filter(Boolean).join(' · ')}</span>
                   ) : null}
@@ -118,7 +168,7 @@ export function WorkTodayPage() {
             <Link to={`/su-co/${a.incidentId}`} className="work-row">
               <span>
                 <span className="text-title">{a.incidentId}</span>
-                {a.description ? <span className="work-row__line work-row__clip">{a.description}</span> : null}
+                {a.description ? <span className="work-row__line work-row__clip">{incidentDescription(a.description)}</span> : null}
                 {a.vehiclePlate ? <span className="text-small text-muted work-row__line">{vehicleText(a)}</span> : null}
               </span>
               <StatusBadge tone="active" label="Cần thực hiện" />

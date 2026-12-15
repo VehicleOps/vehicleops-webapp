@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
-import { describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
+import { activeHoldback, depositPresentation, describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
 import { Banner, Button, NotFoundPage, SkeletonList, StatusBadge } from '@vehicleops/ui';
-import { api } from '../api/client';
+import { api, isDemoApi } from '../api/client';
 import type { CreatedPayment, Incident, ListResponse, Payment, TimelineItem } from '../api/types';
-import { canReportIncident, isConnectionProblem } from '../lib';
+import { cancelledForExpiredHold, canReportIncident, isConnectionProblem } from '../lib';
 import { useBranches, useOrder, useVehicleModels } from '../queries';
 import { CancelOrderDialog } from './CancelOrderDialog';
 
@@ -38,7 +38,7 @@ export function OrderDetailPage() {
   const branches = useBranches();
   const timeline = useQuery({
     queryKey: ['orders', id, 'timeline'],
-    enabled: orderQuery.data?.order.rentalFeeDue === undefined && !!orderQuery.data,
+    enabled: orderQuery.isSuccess,
     queryFn: async () => (await api.get<ListResponse<TimelineItem>>(`/rental-orders/${id}/timeline`)).data.items,
   });
   const incidents = useQuery({
@@ -72,10 +72,11 @@ export function OrderDetailPage() {
   const { order, etag } = orderQuery.data;
   const status = statusPresentation('RentalOrder', order.status);
   const deposit = order.deposit;
-  const depositStatus = deposit ? statusPresentation('Deposit', deposit.status) : null;
+  const depositStatus = deposit ? depositPresentation(deposit, order.pendingCashRefund) : null;
   const model = models.data?.find((m) => m.id === order.vehicleModelId);
   const branch = (bid: string) => branches.data?.find((b) => b.id === bid)?.name ?? '';
   const debt = deposit && deposit.status === 'DEBT' ? deposit.debtAmount : 0;
+  const onlinePayment = isDemoApi() && order.rentalFeeDue === undefined;
   const waitingDeposit = order.status === 'CONFIRMED' && deposit?.status === 'PENDING';
   const canCancel = order.allowedActions.includes('cancel');
   const orderIncidents = (incidents.data ?? []).filter((i) => i.rentalOrderId === order.id);
@@ -88,14 +89,15 @@ export function OrderDetailPage() {
         <StatusBadge tone={status.tone} label={status.label} />
       </div>
       {order.status === 'CONFIRMED' && order.rentalFeeDue === 0 && !canCancel ? <Banner tone="info">Để hủy đơn đã thu tiền thuê, vui lòng liên hệ quầy giao xe.</Banner> : null}
+      {order.pendingCashRefund ? <Banner tone="waiting">Chờ hoàn cọc tại quầy · {formatMoney(order.pendingCashRefund)}</Banner> : null}
       {order.pendingRentalRefund ? <Banner tone="waiting">Chờ hoàn tiền thuê tại quầy · {formatMoney(order.pendingRentalRefund)}</Banner> : null}
-      {order.status === 'CANCELLED' && order.cancelReason === 'HOLD_EXPIRED' ? (
+      {cancelledForExpiredHold(order) ? (
         <Banner tone="info" action={<Link to="/tim-xe" className="btn btn--secondary btn--md">Tìm xe</Link>}>
           Đơn đã tự hủy vì hết thời hạn giữ chỗ mà chưa đặt cọc. Bạn không bị tính phí.
         </Banner>
       ) : null}
-      {paymentId ? <DebtPaymentResult paymentId={paymentId} /> : null}
-      {debt > 0 && order.rentalFeeDue !== undefined ? <Banner tone="attention">Bạn còn nợ {formatMoney(debt)}. Vui lòng thanh toán tại quầy.</Banner> : debt > 0 ? (
+      {onlinePayment && paymentId ? <DebtPaymentResult paymentId={paymentId} /> : null}
+      {debt > 0 && !onlinePayment ? <Banner tone="attention">Bạn còn nợ {formatMoney(debt)}. Vui lòng thanh toán tại quầy.</Banner> : debt > 0 ? (
         <Banner tone="attention" action={<Button loading={payDebt.isPending} loadingLabel="Đang chuyển sang VNPay..." onClick={() => { setPayError(null); payDebt.mutate(); }}>Thanh toán</Button>}>
           Bạn còn nợ {formatMoney(debt)} sau khi quyết toán đơn này.
         </Banner>
@@ -131,9 +133,10 @@ export function OrderDetailPage() {
           {deposit && depositStatus ? (
             <>
               <dt>Tiền cọc</dt><dd>{formatMoney(deposit.amount)} <StatusBadge tone={depositStatus.tone} label={depositStatus.label} /></dd>
-              {deposit.holdbackAmount > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.awaitingIncident ? " · Đang chờ xử lý sự cố" : ""}</dd></> : null}
+              {activeHoldback(deposit) > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.awaitingIncident ? " · Đang chờ xử lý sự cố" : ""}</dd></> : null}
+              {deposit.status === 'REFUNDED' && order.pendingCashRefund !== undefined ? <><dt>Còn giữ dự phòng</dt><dd>{formatMoney(activeHoldback(deposit))}</dd><dt>Chờ chi tại quầy</dt><dd>{formatMoney(order.pendingCashRefund)}</dd></> : null}
               {deposit.deductedAmount > 0 ? (<><dt>Đã khấu trừ</dt><dd>{formatMoney(deposit.deductedAmount)}</dd></>) : null}
-              {deposit.refundAmount > 0 ? (<><dt>Được hoàn</dt><dd>{formatMoney(deposit.refundAmount)}</dd></>) : null}
+              {deposit.refundAmount > 0 ? (<><dt>{order.pendingCashRefund === undefined ? 'Được hoàn' : 'Đã hoàn cho bạn'}</dt><dd>{formatMoney(deposit.refundAmount)}</dd></>) : null}
               {deposit.forfeitAmount > 0 ? (<><dt>Mất cọc</dt><dd>{formatMoney(deposit.forfeitAmount)}</dd></>) : null}
             </>
           ) : null}
@@ -151,8 +154,8 @@ export function OrderDetailPage() {
       ) : null}
       <section className="card stack" aria-label="Lịch sử">
         <h2 className="text-title" style={{ margin: 0 }}>Lịch sử</h2>
-        {order.rentalFeeDue !== undefined ? <p>Chưa có lịch sử chi tiết cho đơn này.</p> : timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
-          <p className="text-muted" style={{ margin: 0 }}>Chưa tải được lịch sử.</p>
+        {timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
+          <Banner tone="attention" action={<Button kind="secondary" onClick={() => void timeline.refetch()}>Tải lại lịch sử</Button>}>Chưa tải được lịch sử.</Banner>
         ) : timeline.data.length === 0 ? (
           <p className="text-muted" style={{ margin: 0 }}>Chưa có sự kiện nào.</p>
         ) : (

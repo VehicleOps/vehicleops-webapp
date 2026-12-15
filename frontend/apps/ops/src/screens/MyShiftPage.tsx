@@ -1,12 +1,48 @@
-import { Fragment, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { newIdempotencyKey } from '@vehicleops/api-client';
+import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
+import { useOnlineNow } from '../lib';
+import { Fragment, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { formatDateTime, statusPresentation } from '@vehicleops/domain';
-import { useInternalSession } from '@vehicleops/internal-auth';
-import { Banner, Button, EmptyState, SkeletonList, StatusBadge } from '@vehicleops/ui';
-import { useCurrentHandovers, useWorkQueue } from '../queries';
-import type { WorkOrderItem } from '../types';
+import { formatMoney, formatDateTime, incidentDescription, statusPresentation } from '@vehicleops/domain';
+import { internalApi, isDemoApi, useInternalSession } from '@vehicleops/internal-auth';
+import { Banner, Button, EmptyState, SkeletonList, StatusBadge, TextInput } from '@vehicleops/ui';
+import { type CurrentShift, useCurrentHandovers, useCurrentShift, useWorkQueue } from '../queries';
+import type { Handover, WorkOrderItem } from '../types';
 import { vehicleText } from '../vehicleText';
+
+function OpenFloat({ shiftId }: { shiftId: string }) {
+  const client = useQueryClient();
+  const online = useOnlineNow();
+  const [amount, setAmount] = useState('');
+  const key = useRef<{ value: number; id: string } | null>(null);
+  const value = Number(amount.replace(/\./g, ''));
+  const valid = /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(amount) && value <= 999999999999;
+  const open = useMutation({
+    mutationFn: async () => {
+      if (key.current?.value !== value) key.current = { value, id: newIdempotencyKey() };
+      return (await internalApi.post<CurrentShift>(`/shifts/${shiftId}/open`, {
+        body: { openingBalance: value }, idempotencyKey: key.current.id,
+      })).data;
+    },
+    onSuccess: (data) => client.setQueryData(['current-shift'], data),
+    onError: () => void client.invalidateQueries({ queryKey: ['current-shift'] }),
+  });
+  const error = fieldErrorsOf(open.error).openingBalance;
+  return (
+    <section className="card stack" aria-label="Mở ca">
+      <TextInput label="Tiền mặt đầu ca" required inputMode="numeric" value={amount} disabled={open.isPending}
+        onChange={(e) => { setAmount(e.target.value.trim()); open.reset(); }}
+        error={error ?? (amount && !valid ? 'Nhập số nguyên đồng từ 0 đến 999.999.999.999.' : undefined)}
+        hint={valid ? `Số đếm được là ${formatMoney(value)}. Sau khi mở ca, bạn không thể sửa số này.` : 'Nhập số tiền đếm được trong két, kể cả khi bằng 0.'} />
+      {!error && <ErrorBanner error={open.error} />}
+      <Button disabled={!valid || !online || open.isPending} loading={open.isPending} onClick={() => open.mutate()}>
+        {online ? 'Mở ca' : 'Mở ca (cần mạng)'}
+      </Button>
+    </section>
+  );
+}
 
 interface OpenItem { key: string; title: string; summary: string; to: string; badge: { tone: 'neutral' | 'active' | 'waiting' | 'attention'; label: string }; details: [label: string, value: string][] }
 
@@ -26,6 +62,16 @@ export function MyShiftPage() {
   const { state } = useInternalSession();
   const handovers = useCurrentHandovers();
   const queue = useWorkQueue();
+  const current = useCurrentShift();
+  const pendingId = current.data?.pendingHandoverId;
+  const listed = handovers.data?.find((h) => h.id === pendingId);
+  // H02 giữ nguyên id. Theo dõi đúng biên bản kể cả khi nó nằm ngoài trang đầu.
+  const pending = useQuery({
+    queryKey: ['shift-handovers', 'pending', pendingId],
+    enabled: Boolean(pendingId),
+    refetchInterval: 15000,
+    queryFn: async () => (await internalApi.get<Handover>(`/shift-handovers/${pendingId}`)).data,
+  });
   const [open, setOpen] = useState<string | null>(null);
   if (state.status !== 'authenticated') return null;
   if (handovers.isPending || queue.isPending) return <SkeletonList rows={4} />;
@@ -39,8 +85,11 @@ export function MyShiftPage() {
 
   const me = state.user.id;
   // Ca trước đã gửi và người gửi không phải mình: cần tiếp nhận (không tự tiếp nhận ca mình gửi).
-  const toAccept = handovers.data.find((h) => h.status === 'SUBMITTED' && h.submittedBy !== me);
-  const mine = handovers.data.find((h) => h.submittedBy === me);
+  const shift = current.data;
+  const incoming = isDemoApi() ? handovers.data.find((h) => h.status === 'SUBMITTED' && h.submittedBy !== me)
+    : pending.data ?? listed;
+  const toAccept = incoming?.status === 'SUBMITTED' && incoming.submittedBy !== me ? incoming : null;
+  const mine = handovers.data.find((h) => h.submittedBy === me && (!shift?.shiftId || !h.shift || h.shift.id === shift.shiftId));
   const q = queue.data;
 
   const items: OpenItem[] = [
@@ -56,7 +105,7 @@ export function MyShiftPage() {
     ...q.incidentsToVerify.map((i): OpenItem => ({
       key: i.incidentId, title: `Sự cố ${i.incidentId}`, summary: 'Cần xác minh', to: `/su-co/${i.incidentId}`, badge: { tone: 'neutral', label: 'Mới lập' },
       details: [
-        ...(i.description ? [['Vấn đề', i.description] as [string, string]] : []),
+        ...(i.description ? [['Vấn đề', incidentDescription(i.description)] as [string, string]] : []),
         ...(i.vehiclePlate ? [['Xe', vehicleText(i)] as [string, string]] : []),
         ...(i.customerName ? [['Khách', i.customerName] as [string, string]] : []),
         ...(i.createdAt ? [['Lập lúc', formatDateTime(i.createdAt)] as [string, string]] : []),
@@ -81,6 +130,18 @@ export function MyShiftPage() {
 
   return (
     <div className="stack">
+      {!isDemoApi() && (current.isError ? <ErrorBanner error={current.error} onRetry={() => void current.refetch()} />
+        : current.isPending ? <SkeletonList rows={1} />
+        : !shift?.shiftId ? <Banner tone="info">Bạn chưa có ca làm việc vào lúc này.</Banner>
+        : shift.openingBalance !== null && shift.balance !== null ? (
+          <section className="card" aria-label="Két tiền mặt">
+            <dl className="kv">
+              <dt>Tiền mặt đầu ca</dt><dd>{formatMoney(shift.openingBalance)}</dd>
+              <dt>Số dư két</dt><dd><strong>{formatMoney(shift.balance)}</strong></dd>
+            </dl>
+          </section>
+        ) : pendingId ? (!toAccept && <Banner tone="waiting">{incoming?.status === 'DRAFT' ? 'Ca trước đang lập bàn giao. Hãy chờ gửi để tiếp nhận.' : 'Đang chờ xử lý bàn giao ca.'}</Banner>)
+        : !mine || mine.status === 'DRAFT' ? <OpenFloat key={shift.shiftId} shiftId={shift.shiftId} /> : null)}
       {toAccept ? (
         <Banner tone="waiting" action={<Link to={`/ca/tiep-nhan/${toAccept.id}`} className="btn btn--primary btn--md">Tiếp nhận ca</Link>}>
           Ca trước đã bàn giao{toAccept.deadlineAt ? `, cần tiếp nhận trước ${formatDateTime(toAccept.deadlineAt)}` : ''}.
@@ -126,9 +187,9 @@ export function MyShiftPage() {
         )}
       </section>
 
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
+      {!pendingId && !toAccept && <div className="row" style={{ justifyContent: 'flex-end' }}>
         <Link to="/ca/ban-giao" className="btn btn--primary btn--lg">Bàn giao ca</Link>
-      </div>
+      </div>}
     </div>
   );
 }

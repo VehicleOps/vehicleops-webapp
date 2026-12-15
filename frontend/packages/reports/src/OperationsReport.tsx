@@ -6,7 +6,7 @@ import { Banner, Button, EmptyState, Select, SkeletonList } from '@vehicleops/ui
 import { KpiCard, formatKpi } from './KpiCard';
 import { TrendChart } from './TrendChart';
 import { KPI_META } from './highlight';
-import type { BranchLite, KpiKey, OperationsData as Report, PeriodKey } from './types';
+import type { BranchLite, KpiKey, OperationsData as Report, PeriodKey, ReportProps } from './types';
 
 const KEYS: KpiKey[] = ['revenue', 'utilizationRate', 'orders', 'averageRentalHours', 'incidents', 'overdueOrders'];
 const PERIODS: { key: PeriodKey; label: string }[] = [{ key: 'today', label: 'Hôm nay' }, { key: '7d', label: '7 ngày' }, { key: 'month', label: 'Tháng' }];
@@ -37,8 +37,13 @@ export function ReportPeriodBar({ period, onPeriod, branches, branchId, onBranch
   );
 }
 
-function reportQuery(branchId: string, period: PeriodKey) {
-  const range = periodRange(period);
+export function useReportFilters(filters: ReportProps['filters'], defaultPeriod: PeriodKey) {
+  const [period, onPeriod] = useState<PeriodKey>(defaultPeriod);
+  const [branchId, onBranch] = useState('');
+  return filters ?? { period, onPeriod, branchId, onBranch };
+}
+
+function reportQuery(branchId: string, period: PeriodKey, range: ReturnType<typeof periodRange>) {
   return { queryKey: ['reports', 'operations', branchId, period], queryFn: async () => (await internalApi.get<Report>('/reports/operations', { query: { ...range, compareTo: 'previous', ...(branchId && { branchId }) } })).data };
 }
 
@@ -46,15 +51,15 @@ function reportQuery(branchId: string, period: PeriodKey) {
  * QT-18 Báo cáo vận hành, dùng chung cho Quản trị và Quản trị chính sách (GD-05a, chỉ xem): bộ chọn kỳ và chi nhánh,
  * thẻ chỉ số có so sánh kỳ trước, biểu đồ xu hướng, bảng theo chi nhánh.
  */
-export function OperationsReport({ branches, initialBranchId = '' }: { branches: BranchLite[]; initialBranchId?: string }) {
-  const [period, setPeriod] = useState<PeriodKey>('7d');
-  const [branchId, setBranchId] = useState(initialBranchId);
-  const query = useQuery(reportQuery(branchId, period));
-  const perBranch = useQueries({ queries: branchId ? [] : branches.map((b) => ({ ...reportQuery(b.id, period), queryKey: ['reports', 'operations', b.id, period] })) });
+export function OperationsReport({ branches, filters }: ReportProps) {
+  const { branchId, period, onBranch, onPeriod } = useReportFilters(filters, '7d');
+  const range = periodRange(period);
+  const query = useQuery(reportQuery(branchId, period, range));
+  const perBranch = useQueries({ queries: branchId ? [] : branches.map((b) => reportQuery(b.id, period, range)) });
   const r = query.data;
   return (
     <div className="stack">
-      <ReportPeriodBar period={period} onPeriod={setPeriod} branches={branches} branchId={branchId} onBranch={setBranchId} />
+      <ReportPeriodBar period={period} onPeriod={onPeriod} branches={branches} branchId={branchId} onBranch={onBranch} />
       {query.isPending ? <SkeletonList rows={4} /> : null}
       {query.isError ? <Banner tone="warning" action={<Button kind="secondary" onClick={() => void query.refetch()}>Thử lại</Button>}>Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner> : null}
       {r?.empty ? <EmptyState title="Không có dữ liệu trong kỳ này" body="Thử chọn kỳ dài hơn hoặc chi nhánh khác." /> : null}
@@ -71,6 +76,9 @@ export function OperationsReport({ branches, initialBranchId = '' }: { branches:
                 <thead><tr><th>Chi nhánh</th>{(['revenue', 'orders', 'utilizationRate', 'incidents'] as KpiKey[]).map((k) => <th key={k}>{KPI_META[k].label}</th>)}</tr></thead>
                 <tbody>
                   {branches.map((b, i) => {
+                    if (perBranch[i]?.isError) return (
+                      <tr key={b.id}><td>{b.name}</td><td colSpan={4}>Không tải được dữ liệu. <Button kind="secondary" onClick={() => void perBranch[i]?.refetch()}>Thử lại</Button></td></tr>
+                    );
                     const d = perBranch[i]?.data;
                     return <tr key={b.id}><td>{b.name}</td>{(['revenue', 'orders', 'utilizationRate', 'incidents'] as KpiKey[]).map((k) => <td key={k}>{d ? formatKpi(k, d.kpis[k].value) : '…'}</td>)}</tr>;
                   })}

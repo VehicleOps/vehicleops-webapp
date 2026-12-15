@@ -3,6 +3,11 @@ const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const shortFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 
+/** C-76 dùng thang 0–100. Riêng API demo trả tỷ lệ 0–1 cho cả điểm và ngưỡng. */
+export function formatRiskPercent(value: number, demo: boolean): string {
+  return `${numberFormat.format(demo ? Math.round(value * 100) : value)}%`;
+}
+
 /** Tiền trong màn nghiệp vụ: `1.200.000 đ`. Đầu vào là số nguyên VNĐ từ API. */
 export function formatMoney(amount: number): string {
   return `${numberFormat.format(amount)} đ`;

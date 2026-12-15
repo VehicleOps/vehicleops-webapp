@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { MapPin } from 'lucide-react';
 import { hasRentalPrice, VEHICLE_TYPE_OPTIONS, unitLabel } from '@vehicleops/domain';
 import { Banner, Button, Select, SkeletonList, TextInput } from '@vehicleops/ui';
-import { api } from '../api/client';
+import { api, isDemoApi } from '../api/client';
 import type { ListResponse, Order } from '../api/types';
 import { useSession } from '../session/SessionProvider';
 import { readBooking, validateTimes, writeBooking, whenHint } from '../booking';
@@ -18,7 +18,7 @@ const BRANCH_OPEN_HOURS: string = import.meta.env.VITE_BRANCH_OPEN_HOURS ?? '07:
 const STEPS = [
   { title: 'Tìm xe', body: 'Chọn chi nhánh, thời gian nhận trả và loại xe để xem mẫu xe còn trống.' },
   { title: 'Đặt xe', body: 'Xem báo giá và gửi yêu cầu giữ chỗ.' },
-  { title: 'Ký hợp đồng và đặt cọc', body: 'Đồng ý hợp đồng và đặt cọc trực tuyến qua VNPay trong thời hạn giữ chỗ.' },
+  { title: 'Ký hợp đồng và đặt cọc', body: isDemoApi() ? 'Thử đặt cọc trực tuyến qua VNPay giả lập.' : 'Ký hợp đồng và đặt cọc bằng tiền mặt tại quầy trước khi hết hạn giữ chỗ.' },
   { title: 'Nhận xe tại chi nhánh', body: 'Mang giấy tờ để nhân viên kiểm tra, cùng xác nhận biên bản bàn giao.' },
   { title: 'Trả xe', body: 'Trả xe tại chi nhánh, nhận lại tiền cọc sau khi quyết toán.' },
 ];
@@ -30,7 +30,7 @@ function buildFaq(val: (key: string) => string | null): { question: string; answ
   const g = val('G');
   return [
     { question: 'Tôi cần mang giấy tờ gì khi nhận xe?', answer: 'Người nhận xe phải là người đứng tên hợp đồng, mang bản gốc căn cước công dân hoặc hộ chiếu và giấy phép lái xe còn hạn, đúng hạng với loại xe thuê. Nhân viên kiểm tra trực tiếp tại chi nhánh kể cả khi bạn đã đặt trực tuyến; giấy tờ không đạt thì đơn bị hủy.' },
-    { question: 'Đặt cọc như thế nào?', answer: `Sau khi yêu cầu được xác nhận, bạn đồng ý hợp đồng và đặt cọc qua VNPay${p ? ` trong ${p} giữ chỗ` : ' trong thời hạn giữ chỗ'}. Hết thời hạn mà chưa đặt cọc, đơn được hủy tự động.` },
+    { question: 'Đặt cọc như thế nào?', answer: `Sau khi đơn được xác nhận, bạn có ${p ?? 'thời gian giữ chỗ'} để ký hợp đồng và đặt cọc ${isDemoApi() ? 'qua VNPay giả lập.' : 'bằng tiền mặt tại quầy. VNPay chưa khả dụng.'} Đơn tự hủy nếu hết hạn mà chưa đặt cọc.` },
     { question: 'Tôi có thể hủy đơn không?', answer: h ? `Hủy trước giờ nhận xe ít nhất ${h} được hoàn toàn bộ tiền cọc. Hủy muộn hơn có thể mất một phần tiền cọc giữ chỗ.` : 'Bạn hủy được đơn trước khi nhận xe. Mức hoàn cọc hiển thị trước khi bạn xác nhận hủy.' },
     { question: 'Trả xe trễ thì sao?', answer: g ? `Trả xe trễ trong ${g} không tính phí. Trễ lâu hơn có thể phát sinh phụ phí, mức cụ thể xem ở mục Chính sách.` : 'Trả xe trễ có thể phát sinh phụ phí, mức cụ thể xem ở mục Chính sách.' },
     { question: 'Tôi muốn thuê thêm giờ thì làm thế nào?', answer: 'Khi đang thuê, vào Đơn của tôi và chọn Gia hạn. Hệ thống báo giá phần thêm trước khi bạn xác nhận.' },
@@ -79,7 +79,7 @@ export function HomePage() {
 
       <section className="hero stack" aria-labelledby="hero-title">
         <h1 id="hero-title" className="text-display" style={{ margin: 0 }}>Thuê xe tự lái dễ dàng</h1>
-        <p className="text-muted" style={{ margin: 0 }}>Chọn thời gian, xem mẫu xe còn trống, đặt cọc trực tuyến và nhận xe tại chi nhánh.</p>
+        <p className="text-muted" style={{ margin: 0 }}>Chọn thời gian, xem mẫu xe còn trống và nhận xe tại chi nhánh.</p>
         <form className="hero-form" onSubmit={search} noValidate>
           <Select label="Chi nhánh" value={branchId} onChange={(e) => setForm({ ...form, branch: e.target.value })}>
             {(branches.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}

@@ -8,7 +8,7 @@ import { ErrorBanner } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
 import type { ListResponse, Refund } from '../types';
 
-/** Khoản hoàn của đơn; khoản cọc thu tiền mặt được chi lại tại quầy và ghi vào Cash Float của ca. */
+/** Khoản hoàn của đơn; khoản cọc thu tiền mặt được chi lại tại quầy và ghi vào két của ca. */
 export function RefundPanel({ orderId, pendingCashRefund }: { orderId: string; pendingCashRefund?: number }) {
   const queryClient = useQueryClient();
   const online = useOnlineNow();
@@ -33,6 +33,7 @@ export function RefundPanel({ orderId, pendingCashRefund }: { orderId: string; p
     },
     onSuccess: async (_res, r) => {
       setTarget(null); setPaid(r.amount);
+      void queryClient.invalidateQueries({ queryKey: ['current-shift'] });
       await queryClient.invalidateQueries({ queryKey: ['orders', orderId] });
       await queryClient.invalidateQueries({ queryKey: ['work-queue'] });
     },
@@ -44,7 +45,7 @@ export function RefundPanel({ orderId, pendingCashRefund }: { orderId: string; p
   return (
     <section className="card stack" aria-label="Hoàn tiền">
       <h2 className="text-h2" style={{ margin: 0 }}>Hoàn tiền</h2>
-      {paid !== null ? <Banner tone="good">Đã ghi nhận chi hoàn {formatMoney(paid)} tại quầy vào Cash Float của ca.</Banner> : null}
+      {paid !== null ? <Banner tone="good">Đã ghi nhận chi hoàn {formatMoney(paid)} tại quầy vào két của ca.</Banner> : null}
       <ErrorBanner error={pay.error} />
       <ul className="plain-list stack">
         {refunds.data.map((r) => {
@@ -71,7 +72,7 @@ export function RefundPanel({ orderId, pendingCashRefund }: { orderId: string; p
       {target ? (
         <ConfirmDialog title="Chi tiền hoàn tại quầy?" confirmLabel={`Chi ${formatMoney(target.amount)}`} kind="danger" pending={pay.isPending}
           onConfirm={() => { if (online && !pay.isPending && (pendingCashRefund === undefined || pendingCashRefund === target.amount)) pay.mutate(target); }} onCancel={() => setTarget(null)}>
-          <p style={{ margin: 0 }}>Giao {formatMoney(target.amount)} tiền mặt cho khách. Khoản chi được ghi vào Cash Float của ca hiện tại và không sửa được sau khi ghi.</p>
+          <p style={{ margin: 0 }}>Chỉ giao {formatMoney(target.amount)} cho khách sau khi hệ thống xác nhận ghi chi thành công. Khoản chi không sửa được sau khi ghi.</p>
         </ConfirmDialog>
       ) : null}
     </section>

@@ -2,7 +2,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { CircleCheck, Clock, Hourglass, PackageX } from 'lucide-react';
 import { formatDateTime, formatMoney } from '@vehicleops/domain';
 import { Banner, Button, EmptyState } from '@vehicleops/ui';
-import { api } from '../api/client';
+import { api, isDemoApi } from '../api/client';
 import type { ReservationRequest } from '../api/types';
 import { writeBooking } from '../booking';
 import { formatClock, usePolling, useSecondsUntil } from '../lib';
@@ -33,7 +33,7 @@ function Succeeded({ orderId, orderStatus }: { orderId: string; orderStatus: str
         <EmptyState
           icon={Clock}
           title="Chờ cơ sở xác nhận"
-          body="Yêu cầu của bạn đang được cơ sở xem xét. Bạn sẽ nhận thông báo khi có kết quả."
+          body="Cơ sở đang xem xét yêu cầu. Bạn có thể theo dõi kết quả trong Đơn của tôi."
           action={
             <div className="row" style={{ justifyContent: 'center' }}>
               <Link to="/tim-xe" className="btn btn--secondary btn--md">Tìm xe khác</Link>
@@ -51,7 +51,7 @@ function Succeeded({ orderId, orderStatus }: { orderId: string; orderStatus: str
         icon={CircleCheck}
         tone="good"
         title="Đã giữ chỗ"
-        body="Hãy ký hợp đồng và đặt cọc để hoàn tất."
+        body={isDemoApi() ? 'Hãy ký hợp đồng và đặt cọc để hoàn tất.' : 'Hãy ký hợp đồng và đặt cọc bằng tiền mặt tại quầy trước khi hết hạn giữ chỗ.'}
         action={
           <div className="row" style={{ justifyContent: 'center' }}>
             <Link to="/don" className="btn btn--secondary btn--lg">Xem đơn</Link>

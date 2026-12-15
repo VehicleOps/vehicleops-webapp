@@ -68,8 +68,7 @@ export function CancelOrderDialog({ orderId, etag, onClose }: CancelOrderDialogP
         body: reason.trim() ? { reason: reason.trim() } : {},
       });
       await queryClient.invalidateQueries({ queryKey: ['orders'] });
-      await queryClient.invalidateQueries({ queryKey: ['orders', orderId] });
-      navigate(`/don/${orderId}/da-huy`, { replace: true, state: { refund: held } });
+      navigate(`/don/${orderId}/da-huy`, { replace: true });
     } catch (e) {
       if (isConnectionProblem(e)) setError('Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.');
       else if (e instanceof ApiError) {

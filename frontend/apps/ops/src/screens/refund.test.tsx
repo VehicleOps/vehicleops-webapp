@@ -23,6 +23,41 @@ describe('Chi tiền hoàn tại quầy', () => {
     const section = await screen.findByRole('region', { name: 'Chờ hoàn tiền tại quầy' });
     expect(within(section).getByRole('link')).toHaveAttribute('href', '/don/DT-1');
   });
+  it.each(['cọc', 'thuê'])('F-46: thiếu tiền mặt giữ khoản hoàn %s để thử lại', async (kind) => {
+    stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: makeOrder({ status: 'CANCELLED', pendingCashRefund: 2000000, pendingRentalRefund: 125000 }) };
+      if (path === '/refunds') return { body: { items: [refund()] } };
+      if (path === '/payments/cash') return { status: 422, body: { status: 422, code: 'GUARD_FAILED', errors: [{ code: 'INSUFFICIENT_CASH', target: 'cashFloat' }] } };
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderApp(kind === 'cọc' ? '/don/DT-1' : '/don/DT-1/thu-tien?muc=hoan-tien-thue');
+    if (kind === 'cọc') {
+      await user.click(await screen.findByRole('button', { name: 'Chi tiền hoàn' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Chi 2.000.000 đ' }));
+    } else {
+      await user.type(await screen.findByLabelText(/Số tiền chi/), '125000');
+      await user.click(screen.getByRole('button', { name: 'Xác nhận chi hoàn tiền thuê' }));
+    }
+    expect(await screen.findByText('Két không đủ tiền mặt để chi khoản này')).toBeInTheDocument();
+    expect(screen.getByText(kind === 'cọc' ? 'Đang hoàn' : 'Tiền thuê chờ hoàn')).toBeInTheDocument();
+    expect(screen.queryByText(/Đã ghi nhận/)).not.toBeInTheDocument();
+  });
+
+  it('R13: quầy thấy số dư dự phòng đã giải tỏa và không có lệnh chi thêm', async () => {
+    stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: makeOrder({ status: 'SETTLED' }) };
+      if (path.endsWith('/deposit')) return { body: { ...makeOrder().deposit, status: 'REFUNDED', pendingCashRefund: 0, holdbackAmount: 1500000, refundAmount: 5000000, deductions: [] } };
+      if (path === '/refunds') return { body: { items: [refund({ status: 'SUCCEEDED' })] } };
+      return undefined;
+    });
+    renderApp('/don/DT-1/quyet-toan');
+    expect((await screen.findByText('Còn giữ dự phòng')).nextElementSibling).toHaveTextContent('0 đ');
+    expect(screen.getByText('Chờ chi tại quầy').nextElementSibling).toHaveTextContent('0 đ');
+    expect(screen.queryByText(/1\.500\.000 đ/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chi tiền hoàn' })).not.toBeInTheDocument();
+  });
+
   it('chi cọc theo số tiền chờ hoàn từ máy chủ', async () => {
     const calls = stubApi(({ path }) => {
       if (path === '/rental-orders/DT-1') return { body: makeOrder({ status: 'CANCELLED', pendingCashRefund: 2000000 }) };

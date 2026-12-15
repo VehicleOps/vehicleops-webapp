@@ -32,9 +32,9 @@ export function stubApi(handler: Handler) {
   return calls;
 }
 
-export function renderApp(path: string) {
+export function renderApp(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <InternalSessionProvider>
           <App />

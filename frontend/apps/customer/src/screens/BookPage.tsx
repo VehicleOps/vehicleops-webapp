@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError, newIdempotencyKey } from '@vehicleops/api-client';
 import { rentalModel, type RentalModelResponse, describeProblem, formatDateTime, formatMoney, formatRates, formatRentalDuration } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, SkeletonList } from '@vehicleops/ui';
-import { api } from '../api/client';
+import { api, isDemoApi } from '../api/client';
 import type { Quote } from '../api/types';
 import { toApiIso, validateTimes, writeBooking } from '../booking';
 import { isConnectionProblem } from '../lib';
@@ -141,13 +141,13 @@ export function BookPage() {
             <dl className="kv">
               <dt className="text-body-strong">Tiền cọc (hoàn lại)</dt><dd className="text-body-strong">{formatMoney(quote.depositAmount)}</dd>
             </dl>
-            <p className="text-small" style={{ margin: 0 }}>Đặt cọc trực tuyến sau khi ký hợp đồng. Cọc được hoàn sau khi trả xe, trừ khoản phát sinh nếu có.</p>
+            <p className="text-small" style={{ margin: 0 }}>{isDemoApi() ? 'Đặt cọc qua VNPay giả lập sau khi ký hợp đồng.' : 'VNPay chưa khả dụng. Sau khi ký hợp đồng, hãy đặt cọc bằng tiền mặt tại quầy trước khi hết hạn giữ chỗ.'}</p>
           </div>
           <dl className="kv">
             <dt>Tổng gồm cả tiền cọc</dt><dd>{formatMoney(quote.totalAmount)}</dd>
           </dl>
           <p className="text-small text-muted" style={{ margin: 0 }}>
-            Sau khi gửi yêu cầu, chỗ được giữ trong {quote.holdMinutes} phút để bạn ký hợp đồng và đặt cọc.
+            Sau khi đơn được xác nhận, bạn có {quote.holdMinutes} phút để ký hợp đồng và đặt cọc. Quá hạn, đơn sẽ tự hủy.
           </p>
         </section>
       </div>

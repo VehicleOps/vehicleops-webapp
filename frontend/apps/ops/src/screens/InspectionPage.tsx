@@ -159,7 +159,10 @@ export function InspectionPage() {
             <span>{failed.length} mục chưa đồng bộ được. Xem lại, rồi gửi lại hoặc bỏ mục đó.</span>
             {failed.map((c) => (
               <span key={c.id} className="row">
-                <span className="text-small">{c.failure?.code === 'INSPECTION_ALREADY_EXISTS' ? guardMessage(c.failure.code) : c.failure?.kind === 'conflict' ? 'Xung đột phiên bản' : 'Dữ liệu bị từ chối'}</span>
+                <span className="text-small">{c.failure?.code === 'INSPECTION_ALREADY_EXISTS' ? guardMessage(c.failure.code) : c.failure?.httpStatus === 412 ? 'Xung đột phiên bản'
+                  : c.failure?.code === 'INVALID_TRANSITION' && c.path === `/inspections/${id}` && type !== 'RETURN'
+                    ? 'Chưa thể lập biên bản. Kiểm tra lại đơn và xe đã được giữ cho lượt giao này rồi gửi lại.'
+                    : c.failure?.httpStatus === 409 ? 'Trạng thái hiện tại không cho phép thao tác này.' : 'Dữ liệu bị từ chối'}</span>
                 <Button kind="secondary" onClick={() => void opsQueue.retry(c.id)}>Gửi lại</Button>
                 <Button kind="ghost" onClick={() => void opsQueue.discard(c.id)}>Bỏ</Button>
               </span>

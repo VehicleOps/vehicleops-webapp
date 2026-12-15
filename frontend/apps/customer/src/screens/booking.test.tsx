@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BRANCHES, VIOS, makeOrder, renderApp, stubApi, withSession } from '../test-utils';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const FROM = '2099-12-10T08:00';
 const TO = '2099-12-12T08:00';
@@ -71,6 +71,7 @@ describe('KH-06 Xác nhận đặt xe', () => {
     const calls = stubApi(handler());
     renderApp(`/dat-xe?model=VIOS&${QUERY}`);
     expect(await screen.findByText('6.600.000 đ')).toBeInTheDocument();
+    expect(screen.getByText(/VNPay chưa khả dụng.*tiền mặt tại quầy/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu đặt xe' }));
     expect(await screen.findByText('Mẫu xe vừa hết xe')).toBeInTheDocument();
     const post = calls.find((c) => c.method === 'POST' && c.path === '/rental-orders');
@@ -123,7 +124,21 @@ describe('KH-07 Kết quả đặt xe', () => {
 describe('KH-08 Hợp đồng và đặt cọc', () => {
   const contract = { rentalOrderId: 'DT-002', termsVersion: '2.1', accepted: false, sections: ['Thông tin bên thuê và phương tiện'] };
 
+  it('sửa hồ sơ từ hợp đồng rồi quay về đúng đơn', async () => {
+    stubApi(withSession(({ url }) => {
+      if (url.pathname.endsWith('/rental-orders/DT-002')) return { body: makeOrder({ contractAccepted: false }) };
+      if (url.pathname.endsWith('/rental-orders/DT-002/contract')) return { body: contract };
+      return undefined;
+    }));
+    renderApp('/don/DT-002/hop-dong');
+    await userEvent.click(await screen.findByText('Sửa thông tin'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lưu' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Về hợp đồng' }));
+    expect(await screen.findByRole('button', { name: 'Đồng ý hợp đồng' })).toBeInTheDocument();
+  });
+
   it('nút đồng ý tắt tới khi đánh dấu; đồng ý gửi If-Match; sau đó mới thanh toán', async () => {
+    vi.stubEnv('MODE', 'demo');
     let accepted = false;
     const calls = stubApi(withSession(({ url, method }) => {
       const p = url.pathname.replace('/api/v1', '');
@@ -149,6 +164,7 @@ describe('KH-08 Hợp đồng và đặt cọc', () => {
     ['FAILED', 'Thanh toán chưa thành công'],
     ['EXPIRED', 'Hết thời hạn giữ chỗ'],
   ])('quay về từ VNPay với kết quả %s', async (status, title) => {
+    vi.stubEnv('MODE', 'demo');
     stubApi(withSession(({ url }) => {
       const p = url.pathname.replace('/api/v1', '');
       if (p === '/rental-orders/DT-002') return { body: makeOrder({ contractAccepted: true }) };
@@ -160,10 +176,10 @@ describe('KH-08 Hợp đồng và đặt cọc', () => {
     expect(await screen.findByText(title)).toBeInTheDocument();
   });
 
-  it('hết hạn giữ chỗ khóa thanh toán', async () => {
+  it.each(['HOLD_EXPIRED', 'Hết thời hạn giữ chỗ chờ đặt cọc'])('hết hạn giữ chỗ khóa thanh toán (%s)', async (cancelReason) => {
     stubApi(withSession(({ url }) => {
       const p = url.pathname.replace('/api/v1', '');
-      if (p === '/rental-orders/DT-002') return { body: makeOrder({ status: 'CANCELLED', cancelReason: 'HOLD_EXPIRED' }) };
+      if (p === '/rental-orders/DT-002') return { body: makeOrder({ status: 'CANCELLED', cancelReason }) };
       if (p === '/rental-orders/DT-002/contract') return { body: contract };
       return undefined;
     }));
@@ -174,6 +190,18 @@ describe('KH-08 Hợp đồng và đặt cọc', () => {
 });
 
 describe('KH-09 và KH-11', () => {
+  it.each([
+    ['HOLD_EXPIRED', true],
+    ['Hết thời hạn giữ chỗ chờ đặt cọc', true],
+    ['Khách yêu cầu hủy', false],
+  ] as const)('chi tiết đơn phân biệt hết hạn giữ chỗ (%s)', async (cancelReason, expired) => {
+    const order = makeOrder({ status: 'CANCELLED', allowedActions: [], deposit: null, cancelReason });
+    stubApi(withSession(({ url }) => url.pathname.endsWith('/rental-orders/DT-002') ? { body: order } : undefined));
+    renderApp('/don/DT-002');
+    expect(await screen.findByText('Đơn DT-002')).toBeInTheDocument();
+    expect(!!screen.queryByText(/Đơn đã tự hủy vì hết thời hạn giữ chỗ/)).toBe(expired);
+  });
+
   const list = (items: unknown[]) => ({ items, meta: { total: items.length, page: 1, pageSize: 20 } });
 
   it('chia đơn đang hiệu lực và đã kết thúc, nút theo trạng thái', async () => {
@@ -206,15 +234,60 @@ describe('KH-09 và KH-11', () => {
     expect(within(screen.getByRole('main')).getByRole('link', { name: 'Tìm xe' })).toHaveAttribute('href', '/tim-xe');
   });
 
+  it.each([
+    [5000000, 2400000],
+    [5000000, 0],
+    [0, 2400000],
+    [0, 0],
+  ])('phân biệt cọc chờ chi %i và tiền thuê chờ chi %i', async (pendingCashRefund, pendingRentalRefund) => {
+    const deposit = { ...makeOrder().deposit, status: 'REFUNDED', refundAmount: 5000000 - pendingCashRefund };
+    const order = makeOrder({ status: 'CANCELLED', allowedActions: [], rentalFeeDue: 0, deposit, pendingCashRefund, pendingRentalRefund });
+    stubApi(withSession(({ url }) => url.pathname.endsWith('/rental-orders/DT-002') ? { body: order } : undefined));
+    renderApp('/don/DT-002');
+    expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith('/api/v1/rental-orders/DT-002', expect.objectContaining({ cache: 'no-store' }));
+    expect(!!screen.queryByText('Chờ hoàn cọc tại quầy · 5.000.000 đ')).toBe(pendingCashRefund > 0);
+    expect(!!screen.queryByText('Chờ hoàn tiền thuê tại quầy · 2.400.000 đ')).toBe(pendingRentalRefund > 0);
+    expect(!!screen.queryByText('Đã hoàn cọc')).toBe(pendingCashRefund === 0);
+  });
+
+  it('R13: có lịch sử khi tiền thuê còn phải thu bằng 0, không hứa hoàn lại dự phòng đã chi', async () => {
+    const deposit = { ...makeOrder().deposit, status: 'REFUNDED', holdbackAmount: 1500000, refundAmount: 5000000 };
+    stubApi(withSession(({ url }) => {
+      if (url.pathname.endsWith('/rental-orders/DT-002')) return { body: makeOrder({ status: 'SETTLED', allowedActions: [], rentalFeeDue: 0, pendingCashRefund: 0, deposit }) };
+      if (url.pathname.endsWith('/timeline')) return { body: { items: [{ at: '2026-12-14T03:00:00Z', actor: 'SYSTEM', label: 'Đã giải tỏa tiền cọc' }] } };
+      return undefined;
+    }));
+    renderApp('/don/DT-002');
+    expect(await screen.findByText(/Đã giải tỏa tiền cọc/)).toBeInTheDocument();
+    expect(screen.getByText('Còn giữ dự phòng').nextElementSibling).toHaveTextContent('0 đ');
+    expect(screen.getByText('Chờ chi tại quầy').nextElementSibling).toHaveTextContent('0 đ');
+    expect(screen.queryByText(/1\.500\.000 đ/)).not.toBeInTheDocument();
+  });
+
+  it('không đòi nợ sau khi khách trả đủ trước lúc tất toán', async () => {
+    const deposit = { ...makeOrder().deposit, status: 'DEBT', debtAmount: 0 };
+    stubApi(withSession(({ url }) => url.pathname.endsWith('/rental-orders/DT-002')
+      ? { body: makeOrder({ status: 'OPERATIONALLY_CLOSED', allowedActions: [], rentalFeeDue: 0, deposit }) } : undefined));
+    renderApp('/don/DT-002');
+    expect(await screen.findByText('Đã trả đủ công nợ, chờ tất toán')).toBeInTheDocument();
+    expect(screen.queryByText(/Còn công nợ|Bạn còn nợ/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thanh toán' })).not.toBeInTheDocument();
+  });
+
   function cancelHandler(quote: Record<string, unknown>) {
+    let cancelled = false;
     return withSession(({ url, method }) => {
       const p = url.pathname.replace('/api/v1', '');
       if (p === '/branches') return { body: BRANCHES };
       if (p === '/vehicle-models') return { body: { items: [VIOS] } };
-      if (p === '/rental-orders/DT-002' && method === 'GET') return { body: makeOrder(), headers: { ETag: '"v1"' } };
+      if (p === '/rental-orders/DT-002' && method === 'GET') return { body: cancelled ? makeOrder({ status: 'CANCELLED', deposit: null, pendingCashRefund: Number(quote.refundAmount) }) : makeOrder(), headers: { ETag: '"v1"' } };
       if (p === '/rental-orders/DT-002/timeline') return { body: { items: [] } };
       if (p === '/rental-orders/DT-002/cancellation-quote') return { body: { rentalOrderId: 'DT-002', policy: { H: 24, forfeitRate: 20 }, ...quote } };
-      if (p === '/rental-orders/DT-002/cancel') return { body: makeOrder({ status: 'CANCELLED' }) };
+      if (p === '/rental-orders/DT-002/cancel') {
+        cancelled = true;
+        return { body: makeOrder({ status: 'CANCELLED' }) };
+      }
       return undefined;
     });
   }
@@ -227,7 +300,8 @@ describe('KH-09 và KH-11', () => {
     expect(within(dialog).getByText('4.000.000 đ')).toBeInTheDocument();
     expect(within(dialog).getByText('1.000.000 đ')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
-    expect(await screen.findByText('Tiền cọc được hoàn khi cổng thanh toán xác nhận. Bạn sẽ nhận thông báo khi hoàn tất.')).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Đã hủy đơn' });
+    expect(screen.getByText('Chờ hoàn cọc tại quầy · 4.000.000 đ')).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith('/cancel'))?.headers.get('If-Match')).toBe('"v1"');
   });
 
@@ -238,7 +312,21 @@ describe('KH-09 và KH-11', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Đơn chưa đặt cọc nên không phát sinh khoản tiền nào.')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
-    expect(await screen.findByText('Đơn chưa đặt cọc nên không phát sinh hoàn tiền.')).toBeInTheDocument();
+    expect(await screen.findByText('Không có khoản tiền nào đang chờ hoàn.')).toBeInTheDocument();
+  });
+
+  it('mở trực tiếp kết quả hủy không báo thành công cho đơn còn hiệu lực', async () => {
+    stubApi(withSession(({ url }) => url.pathname.endsWith('/rental-orders/DT-002') ? { body: makeOrder({ status: 'CONFIRMED' }) } : undefined));
+    renderApp('/don/DT-002/da-huy');
+    expect(await screen.findByText('Đơn chưa hủy')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem chi tiết đơn' })).toHaveAttribute('href', '/don/DT-002');
+  });
+
+  it('sau khi chi cọc vẫn thấy khoản tiền thuê chờ hoàn khi tải lại', async () => {
+    const order = makeOrder({ status: 'CANCELLED', pendingCashRefund: 0, pendingRentalRefund: 800000 });
+    stubApi(withSession(({ url }) => url.pathname.endsWith('/rental-orders/DT-002') ? { body: order } : undefined));
+    renderApp('/don/DT-002/da-huy');
+    expect(await screen.findByText('Chờ hoàn tiền thuê tại quầy · 800.000 đ')).toBeInTheDocument();
   });
 
   it('không hủy được thì chỉ có nút đóng', async () => {

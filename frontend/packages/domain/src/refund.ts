@@ -1,5 +1,10 @@
 import type { StatusPresentation } from './status';
 
+/** Sau D09 máy chủ giữ số dự phòng ban đầu để đối soát lịch sử. */
+export function activeHoldback(deposit: { status: string; holdbackAmount: number }): number {
+  return deposit.status === 'HOLDBACK' ? deposit.holdbackAmount : 0;
+}
+
 export type RefundStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED';
 export type RefundChannel = 'VNPAY' | 'CASH';
 

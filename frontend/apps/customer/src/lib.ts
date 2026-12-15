@@ -2,6 +2,12 @@ import { ApiError, NetworkError } from '@vehicleops/api-client';
 import { fieldErrorMessage } from '@vehicleops/domain';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { Order } from './api/types';
+
+export function cancelledForExpiredHold(order: Pick<Order, 'status' | 'cancelReason'>): boolean {
+  return order.status === 'CANCELLED' &&
+    (order.cancelReason === 'HOLD_EXPIRED' || order.cancelReason === 'Hết thời hạn giữ chỗ chờ đặt cọc');
+}
 
 /** Gom lỗi theo trường của một ApiError 400 thành bản đồ trường → thông báo. */
 export function fieldErrorsOf(error: unknown): Record<string, string> {

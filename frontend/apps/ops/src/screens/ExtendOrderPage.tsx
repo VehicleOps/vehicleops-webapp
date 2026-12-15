@@ -33,16 +33,18 @@ export function ExtendOrderPage() {
   const [returnAt, setReturnAt] = useState('');
   const [requestId, setRequestId] = useState<string | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
-  const quote = useQuery({
-    queryKey: ['extension-quote', id, returnAt],
-    enabled: Boolean(returnAt) && orderQuery.isSuccess,
-    gcTime: 0,
-    retry: false,
-    queryFn: async () => (await internalApi.post<ExtensionQuote>('/rental-orders/quote', { body: { rentalOrderId: id, returnAt: toApiIso(returnAt) } })).data,
-  });
   const send = useMutation({
     mutationFn: () => internalApi.post<{ requestId: string }>(`/rental-orders/${id}/extend`, { idempotencyKey: key, body: { returnAt: toApiIso(returnAt) } }),
     onSuccess: (res) => setRequestId(res.data.requestId),
+  });
+  const currentOrder = orderQuery.data?.order;
+  const invalid = Boolean(returnAt && currentOrder && Date.parse(toApiIso(returnAt)) <= Date.parse(currentOrder.returnAt));
+  const quote = useQuery({
+    queryKey: ['extension-quote', id, returnAt],
+    enabled: Boolean(returnAt && !invalid && !requestId && !send.isPending && orderQuery.isSuccess && currentOrder?.allowedActions.includes('extend')),
+    gcTime: 0,
+    retry: false,
+    queryFn: async () => (await internalApi.post<ExtensionQuote>('/rental-orders/quote', { body: { rentalOrderId: id, returnAt: toApiIso(returnAt) } })).data,
   });
 
   if (orderQuery.isPending) return <SkeletonList rows={3} />;
@@ -53,7 +55,6 @@ export function ExtendOrderPage() {
   if (!order.allowedActions.includes('extend')) return <div className="stack">{back}<Banner tone="info">Đơn này hiện không gia hạn được.</Banner></div>;
   if (requestId) return <div className="stack">{back}<h1 className="text-h1" style={{ margin: 0 }}>Gia hạn hộ</h1><Outcome requestId={requestId} orderId={id} onRetry={() => { setRequestId(null); setReturnAt(''); setKey(newIdempotencyKey()); }} /></div>;
 
-  const invalid = Boolean(returnAt) && new Date(toApiIso(returnAt)).getTime() <= new Date(order.returnAt).getTime();
   const codes = send.error instanceof ApiError ? send.error.fieldErrors.map((e) => e.code).filter((c): c is string => Boolean(c)) : [];
   return (
     <div className="stack">

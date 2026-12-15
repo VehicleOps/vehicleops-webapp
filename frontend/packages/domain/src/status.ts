@@ -94,6 +94,14 @@ export function statusPresentation(fsm: FsmName, value: string): StatusPresentat
   return STATUS[fsm][value] ?? { label: value, tone: 'neutral' };
 }
 
+/** Cọc có thể đã đóng trước lúc chi tiền, hoặc còn chờ tất toán sau khi trả hết nợ. */
+export function depositPresentation(deposit: { status: string; debtAmount: number }, pendingCashRefund?: number): StatusPresentation {
+  if (pendingCashRefund && pendingCashRefund > 0) return { label: 'Chờ hoàn cọc tại quầy', tone: 'waiting' };
+  if (deposit.status === 'DEBT' && deposit.debtAmount === 0) return { label: 'Đã trả đủ công nợ, chờ tất toán', tone: 'waiting' };
+  if (deposit.status === 'REFUNDED' && pendingCashRefund === undefined) return { label: 'Đã quyết toán cọc', tone: 'neutral' };
+  return statusPresentation('Deposit', deposit.status);
+}
+
 export type SeverityLevel = 'Thấp' | 'Trung bình' | 'Cao' | 'Rất cao';
 export type PriorityLevel = 'Khẩn nhất' | 'Khẩn' | 'Không khẩn' | 'Không cần xử lý';
 

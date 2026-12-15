@@ -81,6 +81,25 @@ describe('TN-03 Khách xác nhận biên bản', () => {
     sections: { ODO: { odo: 1200, photoFileIds: ['F-1'], items: [{ code: 'OVERALL', condition: 'OK' }] } }, ...over,
   });
 
+  it('xem ảnh theo yêu cầu, đóng và mở lại lấy đường dẫn mới', async () => {
+    const calls = stubApi(({ path }) => {
+      if (path === '/inspections/INSP-C') return { body: view() };
+      if (path === '/files/F-1') return { body: { downloadUrl: 'https://store.test/anh' } };
+      return undefined;
+    });
+    renderApp('/bien-ban/INSP-C/xac-nhan?don=DT-1&loai=HANDOVER');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Tình trạng chung')).toBeInTheDocument();
+    const photo = screen.getByRole('button', { name: /Xem ảnh 1/ });
+    expect(calls.some((r) => r.path === '/files/F-1')).toBe(false);
+    await user.click(photo);
+    expect(await screen.findByRole('img', { name: /Ảnh 1/ })).toHaveAttribute('src', 'https://store.test/anh');
+    await user.click(screen.getByRole('button', { name: 'Đóng ảnh' }));
+    expect(screen.queryByRole('img', { name: /Ảnh 1/ })).toBeNull();
+    await user.click(photo);
+    await waitFor(() => expect(calls.filter((r) => r.path === '/files/F-1')).toHaveLength(2));
+  });
+
   it('chỉ bật nút chốt khi đã ký và đánh dấu đã xem; chữ ký tải lên rồi gửi kèm lệnh xác nhận', async () => {
     HTMLCanvasElement.prototype.toBlob = (cb) => cb(new Blob(['sig'], { type: 'image/png' }));
     const calls = stubApi(({ path }) => {

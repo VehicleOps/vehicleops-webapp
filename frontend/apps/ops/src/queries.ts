@@ -1,7 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { ApiError } from '@vehicleops/api-client';
-import { internalApi } from '@vehicleops/internal-auth';
+import { internalApi, isDemoApi } from '@vehicleops/internal-auth';
 import type { Incident, Vehicle, WorkOrderItem, Handover, ListResponse, Order, Readiness, WorkQueue } from './types';
+
+export function useVehicle(id: string, enabled = true) {
+  return useQuery({
+    enabled, refetchOnMount: 'always',
+    queryKey: ['vehicles', id],
+    queryFn: async () => {
+      const res = await internalApi.get<Vehicle>(`/vehicles/${id}`);
+      return { vehicle: res.data, etag: res.etag };
+    },
+  });
+}
 
 async function listByStatus<T>(path: string, status: string) {
   const rows: T[] = [];
@@ -46,10 +57,26 @@ async function loadWorkQueue(): Promise<WorkQueue> {
 }
 
 /** Việc trong ngày của chi nhánh được gán (TN-00, TN-01). */
-export function useWorkQueue() {
+export function useWorkQueue(enabled = true) {
   return useQuery({
     queryKey: ['work-queue'],
+    enabled,
     queryFn: loadWorkQueue,
+  });
+}
+
+export interface CurrentShift {
+  shiftId: string | null;
+  openingBalance: number | null;
+  balance: number | null;
+  pendingHandoverId: string | null;
+}
+
+export function useCurrentShift() {
+  return useQuery({
+    queryKey: ['current-shift'], enabled: !isDemoApi(), refetchOnMount: 'always',
+    refetchInterval: (q) => q.state.data?.shiftId && q.state.data.openingBalance === null ? 15000 : false,
+    queryFn: async () => (await internalApi.get<CurrentShift>('/shifts/current')).data,
   });
 }
 
@@ -73,7 +100,7 @@ export function useOrder(id: string) {
   return useQuery({
     queryKey: ['orders', id],
     queryFn: async () => {
-      const res = await internalApi.get<Order>(`/rental-orders/${id}`);
+      const res = await internalApi.get<Order>(`/rental-orders/${id}`, { cache: 'no-store' });
       return { order: res.data, etag: res.etag };
     },
   });

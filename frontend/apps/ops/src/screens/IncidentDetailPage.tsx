@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, incidentTypeLabel, priorityPresentation, severityPresentation, statusPresentation } from '@vehicleops/domain';
+import { formatDateTime, formatMoney, incidentDescription, incidentTypeLabel, priorityPresentation, severityPresentation, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, ConfirmDialog, PhotoPicker, SkeletonList, StatusBadge, TextArea } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useNow, useOnlineNow } from '../lib';
 import { usePhotoUploads } from '../photos';
-import type { Incident, Proposal, Vehicle, WorkQueue } from '../types';
+import { useWorkQueue } from '../queries';
+import type { Incident, Proposal, Vehicle } from '../types';
 import { VerifyDeadline } from './IncidentListPage';
 
 function useIncident(id: string) {
@@ -52,13 +53,9 @@ export function IncidentDetailPage() {
     enabled: incident?.status === 'PROPOSAL',
     queryFn: async () => (await internalApi.get<Proposal>(`/incidents/${id}/proposal`)).data,
   });
-  const queue = useQuery({
-    queryKey: ['work-queue'],
-    // Chỉ bản demo có quyết định kèm adjusted và hàng đợi phân công.
-    enabled: incident?.status === 'PROCESSED' && incident.decision?.adjusted !== undefined,
-    queryFn: async () => (await internalApi.get<WorkQueue>('/work-queue')).data,
-  });
-  const assignment = incident?.decision?.adjusted !== undefined ? queue.data?.incidentActions.find((a) => a.incidentId === id) : undefined;
+  const decided = incident?.status === 'PROCESSED' || incident?.status === 'DISPUTED' || incident?.status === 'CLOSED';
+  const queue = useWorkQueue(decided);
+  const assignment = decided ? queue.data?.incidentActions.find((a) => a.incidentId === id) : undefined;
 
   const refresh = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ['incidents'] }),
@@ -83,7 +80,7 @@ export function IncidentDetailPage() {
     },
   });
   const complete = useMutation({
-    mutationFn: () => internalApi.post(`/assignments/${assignment?.assignmentId}/complete`, { body: note.trim() ? { note: note.trim() } : {} }),
+    mutationFn: (assignmentId: string) => internalApi.post(`/assignments/${assignmentId}/complete`, { body: note.trim() ? { note: note.trim() } : {} }),
     onSuccess: refresh,
   });
 
@@ -113,10 +110,10 @@ export function IncidentDetailPage() {
           {incident.customerName ? <><dt>Khách</dt><dd>{incident.customerName}</dd></> : null}
           {incident.returnedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{incident.returnedByName}</dd></> : null}
           {incident.rentalOrderId ? <><dt>Đơn thuê</dt><dd><Link to={`/don/${incident.rentalOrderId}`} className="link">{incident.rentalOrderId}</Link></dd></> : null}
-          <dt>Nguồn</dt><dd>{incident.source === 'CUSTOMER' ? 'Khách gửi' : 'Nhân viên ghi nhận'}</dd>
+          <dt>Nguồn</dt><dd>{incident.source === 'SYSTEM' ? 'Hệ thống' : incident.source === 'CUSTOMER' ? 'Khách gửi' : 'Nhân viên ghi nhận'}</dd>
           {incident.reportedByName ? <><dt>Người ghi nhận</dt><dd>{incident.reportedByName}</dd></> : null}
           <dt>Ghi nhận lúc</dt><dd>{formatDateTime(incident.createdAt)}</dd>
-          <dt>Mô tả</dt><dd>{incident.description}</dd>
+          <dt>Mô tả</dt><dd>{incidentDescription(incident.description)}</dd>
           <dt>Ảnh</dt><dd>{incident.photoFileIds.length} ảnh</dd>
           {incident.verification?.findings ? <><dt>Kết quả xác minh</dt><dd>{incident.verification.findings}</dd></> : null}
         </dl>
@@ -149,7 +146,7 @@ export function IncidentDetailPage() {
 
       {incident.status === 'VERIFIED' ? <Banner tone="waiting">Đang chờ đề xuất xử lý. Nếu chưa có đề xuất từ hệ thống, mức nền theo luật sẽ được dùng.</Banner> : null}
 
-      {incident.status === 'PROPOSAL' || incident.status === 'PROCESSED' || incident.status === 'DISPUTED' || incident.status === 'CLOSED' ? (
+      {incident.status === 'PROPOSAL' || decided ? (
         <>
           {incident.status === 'PROPOSAL' ? <Banner tone="waiting">Chờ quản lý duyệt phương án. Bạn sẽ nhận việc thực hiện sau khi quản lý quyết định.</Banner> : null}
           <ErrorBanner error={proposal.error} onRetry={() => void proposal.refetch()} />
@@ -174,18 +171,19 @@ export function IncidentDetailPage() {
               </dl>
             </section>
           ) : null}
-          {incident.status === 'PROCESSED' && assignment ? (
+          {decided && <ErrorBanner error={queue.error} onRetry={() => void queue.refetch()} />}
+          {assignment ? (
             <>
               <section className="card stack" aria-label="Thực hiện phương án">
                 <h2 className="text-h2" style={{ margin: 0 }}>Thực hiện phương án</h2>
                 <TextArea label="Ghi chú thực hiện" value={note} onChange={(e) => setNote(e.target.value)} />
               </section>
               <BottomActionBar>
-                <Button size="lg" disabled={!online} loading={complete.isPending} loadingLabel="Đang gửi..." onClick={() => complete.mutate()}>Hoàn tất phương án</Button>
+                <Button size="lg" disabled={!online} loading={complete.isPending} loadingLabel="Đang gửi..." onClick={() => complete.mutate(assignment.assignmentId)}>Hoàn tất phương án</Button>
               </BottomActionBar>
             </>
           ) : null}
-          {incident.status === 'PROCESSED' && !assignment ? <Banner tone="good">Đã có quyết định xử lý.</Banner> : null}
+          {incident.status === 'PROCESSED' && queue.isSuccess && !assignment ? <Banner tone="good">Đã có quyết định xử lý.</Banner> : null}
           {incident.status === 'DISPUTED' ? <Banner tone="attention">Khách đang khiếu nại kết quả; quản lý sẽ giải quyết.</Banner> : null}
           {incident.status === 'CLOSED' ? <Banner tone="good">Sự cố đã đóng.</Banner> : null}
         </>

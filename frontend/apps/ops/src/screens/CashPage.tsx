@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatMoney } from '@vehicleops/domain';
 import { newIdempotencyKey } from '@vehicleops/api-client';
@@ -36,6 +36,7 @@ function CashForm({ id, purpose, chargeId }: { id: string; purpose: keyof typeof
     queryFn: async () => (await internalApi.get<DepositDetail>('/rental-orders/' + id + '/deposit')).data,
   });
   const navigate = useNavigate();
+  const fromSearch = useLocation().state === 'deposit-search' && purpose === 'DEPOSIT';
   const queryClient = useQueryClient();
   const query = useOrder(id);
   const online = useOnlineNow();
@@ -56,6 +57,7 @@ function CashForm({ id, purpose, chargeId }: { id: string; purpose: keyof typeof
     },
     onSuccess: async (_r, value) => {
       setDone({ amount: value });
+      void queryClient.invalidateQueries({ queryKey: ['current-shift'] });
       await queryClient.invalidateQueries({ queryKey: ['orders', id] });
       await queryClient.invalidateQueries({ queryKey: ['work-queue'] });
     },
@@ -71,7 +73,7 @@ function CashForm({ id, purpose, chargeId }: { id: string; purpose: keyof typeof
     DEBT: order.deposit?.debtAmount, CHARGE: fee?.amount, RENTAL_REFUND: order.pendingRentalRefund,
     RENTAL: order.rentalFeeDue, DEPOSIT: order.deposit?.status === 'PENDING' ? order.deposit.amount : 0,
   })[purpose] ?? 0;
-  const back = charge ? '/don/' + id + '/quyet-toan' : refund || debt ? '/don/' + id : '/don/' + id + '/giao-xe/kiem-tra';
+  const back = fromSearch ? '/viec-hom-nay' : charge ? '/don/' + id + '/quyet-toan' : refund || debt ? '/don/' + id : '/don/' + id + '/giao-xe/kiem-tra';
   const value = /^\d+$|^\d{1,3}(\.\d{3})+$/.test(amount) ? Number(amount.replace(/\./g, '')) : NaN;
   const valid = Number.isSafeInteger(value) && value > 0 && (debt ? value <= due : value === due);
   const fieldError = fieldErrorsOf(pay.error).amount;
@@ -83,7 +85,7 @@ function CashForm({ id, purpose, chargeId }: { id: string; purpose: keyof typeof
         <Banner tone="good">Đã ghi nhận {refund ? 'hoàn tiền thuê' : 'khoản thu'} {formatMoney(done.amount)} cho đơn {id}.</Banner>
         {debt && order.deposit && order.deposit.debtAmount > 0 ? <Banner tone="info">Công nợ còn lại {formatMoney(order.deposit.debtAmount)}.</Banner> : null}
         <BottomActionBar>
-          <Button size="lg" onClick={() => navigate(debt ? '/viec-hom-nay' : back)}>{debt ? 'Về việc hôm nay' : charge ? 'Về quyết toán' : refund ? 'Về đơn thuê' : 'Tiếp: kiểm tra trước giao xe'}</Button>
+          <Button size="lg" onClick={() => navigate(debt ? '/viec-hom-nay' : back)}>{debt || fromSearch ? 'Về việc hôm nay' : charge ? 'Về quyết toán' : refund ? 'Về đơn thuê' : 'Tiếp: kiểm tra trước giao xe'}</Button>
         </BottomActionBar>
       </div>
     );
@@ -105,7 +107,7 @@ function CashForm({ id, purpose, chargeId }: { id: string; purpose: keyof typeof
         <TextInput label={refund ? "Số tiền chi" : "Số tiền nhận"} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.trim())} error={fieldError ?? mismatch} hint={`${refund ? "Phải chi" : "Phải thu"} ${formatMoney(due)}`} />
       </section>
       <BottomActionBar>
-        <Button size="lg" disabled={!valid || !online || query.isFetching || (charge && detail.isFetching)} loading={pay.isPending} loadingLabel="Đang ghi nhận..." onClick={() => pay.mutate(value)}>{refund ? 'Xác nhận đã hoàn tiền thuê' : 'Ghi nhận khoản thu'}</Button>
+        <Button size="lg" disabled={!valid || !online || query.isFetching || (charge && detail.isFetching)} loading={pay.isPending} loadingLabel="Đang ghi nhận..." onClick={() => pay.mutate(value)}>{refund ? 'Xác nhận chi hoàn tiền thuê' : 'Ghi nhận khoản thu'}</Button>
       </BottomActionBar>
     </div>
   );

@@ -37,8 +37,7 @@ export const ME = {
   email: 'kh1@vehicleops.local', phone: '0900000001', branchIds: [], status: 'ACTIVE', version: 1,
 };
 
-export function renderApp(path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+export function renderApp(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>

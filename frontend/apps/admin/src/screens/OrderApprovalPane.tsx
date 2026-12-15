@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { rentalModel, type RentalModelResponse, formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
-import { internalApi } from '@vehicleops/internal-auth';
+import { formatRiskPercent, rentalModel, type RentalModelResponse, formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { internalApi, isDemoApi } from '@vehicleops/internal-auth';
 import { AiPanel, Banner, BottomActionBar, Button, ConfirmDialog, SkeletonList, StatusBadge, TextArea } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useBranches, useOnlineNow, useRequestOutcome } from '../lib';
@@ -14,7 +14,6 @@ const FACTOR_LABEL: Record<string, string> = {
   CANCELLATIONS: 'Số lần hủy hoặc không đến nhận',
   OUTSTANDING_DEBT: 'Công nợ chưa thanh toán',
 };
-const percent = (n: number) => `${Math.round(n * 100)}%`;
 
 /**
  * QT-02 Xét duyệt đơn chờ duyệt. Hiện khối AI (tỷ lệ rủi ro, yếu tố, nguồn) và lịch sử thuê của khách.
@@ -100,8 +99,8 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
 
       {risk?.score != null ? (
         <AiPanel label="Tỷ lệ rủi ro của khách">
-          <p className="text-num" style={{ margin: 0 }} aria-label={`Tỷ lệ rủi ro ${percent(risk.score)}`}>{percent(risk.score)}</p>
-          <p className="text-small" style={{ margin: 0 }}>Ngưỡng chuyển sang chờ duyệt: {percent(risk.threshold)}. Điểm tính từ lịch sử thuê của khách, không phải kết quả của mô hình học máy.</p>
+          <p className="text-num" style={{ margin: 0 }} aria-label={`Tỷ lệ rủi ro ${formatRiskPercent(risk.score, isDemoApi())}`}>{formatRiskPercent(risk.score, isDemoApi())}</p>
+          <p className="text-small" style={{ margin: 0 }}>Ngưỡng chuyển sang chờ duyệt: {formatRiskPercent(risk.threshold, isDemoApi())}. Điểm được tính theo thang Bonus-Malus từ lịch sử thuê của khách.</p>
           <ul className="plain-list">
             {risk.factors?.map((f) => (
               <li key={f.code}>{FACTOR_LABEL[f.code] ?? 'Yếu tố khác'}: {f.amount !== undefined ? formatMoney(f.amount) : f.count}</li>
@@ -126,7 +125,7 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
       ) : null}
 
       {soldOut ? <Banner tone="attention">Mẫu xe đã hết xe trống trong khung giờ này nên chưa duyệt được. Bạn có thể từ chối đơn và gợi ý khách chọn mẫu khác.</Banner> : null}
-      {approved ? <Banner tone="good" action={<Button kind="secondary" onClick={() => void finish()}>Tiếp tục</Button>}>Đã duyệt đơn. Khách nhận thông báo để ký hợp đồng và đặt cọc.</Banner> : null}
+      {approved ? <Banner tone="good" action={<Button kind="secondary" onClick={() => void finish()}>Tiếp tục</Button>}>Đã duyệt đơn. Khách có thể ký hợp đồng và đặt cọc.</Banner> : null}
       {exhausted ? <Banner tone="info">Hệ thống đang bận, kiểm tra lại kết quả sau ít phút.</Banner> : null}
       {outcome?.status === 'REJECTED' && !soldOut ? <Banner tone="attention">Đơn không còn ở trạng thái chờ duyệt.</Banner> : null}
       <ErrorBanner error={approve.error} onReload={() => void order.refetch()} onRetry={() => approve.mutate()} />

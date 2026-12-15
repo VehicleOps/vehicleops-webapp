@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
+import { activeHoldback, depositPresentation, formatDateTime, formatMoney, guardMessage, incidentTypeLabel, statusPresentation } from '@vehicleops/domain';
+import { ApiError } from '@vehicleops/api-client';
 import { internalApi, useInternalSession } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, ConfirmDialog, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
@@ -83,6 +84,10 @@ export function DisputePane({ incidentId, nextTo }: PaneProps & { incidentId: st
   const dispute = i.disputes?.[0];
   const old = i.decision?.deductionAmount ?? 0;
   const errors = fieldErrorsOf(resolve.error);
+  if (resolve.error instanceof ApiError && resolve.error.status === 422) {
+    const code = resolve.error.fieldErrors.find((e) => e.target === 'newAmount')?.code;
+    if (code) errors.newAmount = guardMessage(code);
+  }
   const amountOk = /^\d+$/.test(amount) && Number(amount) <= old;
   const valid = outcome === 'UPHOLD' || amountOk;
   const canAct = (i.allowedActions?.includes('resolve') ?? i.status === 'DISPUTED') && !f.result;
@@ -109,12 +114,12 @@ export function DisputePane({ incidentId, nextTo }: PaneProps & { incidentId: st
       ) : null}
       {f.result ? <ResultBanner text={f.result} by={f.by} onNext={() => void f.next()} /> : (
         <section className="card stack" aria-label="Quyết định của quản lý">
-          <Select label="Quyết định" value={outcome} onChange={(e) => setOutcome(e.target.value as 'UPHOLD' | 'ADJUST')} error={errors.outcome}>
+          <Select label="Quyết định" value={outcome} disabled={resolve.isPending} onChange={(e) => { if (resolve.isError) resolve.reset(); setOutcome(e.target.value as 'UPHOLD' | 'ADJUST'); }} error={errors.outcome}>
             <option value="UPHOLD">Giữ nguyên</option>
             <option value="ADJUST">Điều chỉnh</option>
           </Select>
           {outcome === 'ADJUST' ? (
-            <TextInput label="Số tiền khấu trừ mới (đ)" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.trim())}
+            <TextInput label="Số tiền khấu trừ mới (đ)" inputMode="numeric" value={amount} disabled={resolve.isPending} onChange={(e) => { if (resolve.isError) resolve.reset(); setAmount(e.target.value.trim()); }}
               hint={`Chỉ được giảm, tối đa ${formatMoney(old)}`}
               error={errors.newAmount ?? (amount !== '' && !amountOk ? 'Nhập số không vượt khoản khấu trừ hiện tại.' : undefined)} />
           ) : null}
@@ -261,14 +266,13 @@ export function DebtPane(props: DebtPaneProps) {
   const etag = deposit.data.etag;
   const hasDebt = d.status === 'DEBT' && d.debtAmount > 0 && !f.result;
   const canWriteOff = hasDebt && d.overdueDebt && online && !!etag && !deposit.isFetching && !remind.isPending && !writeOff.isPending;
-  // Chỉ bản demo có lịch sử và lệnh nhắc nợ.
   const canRemind = hasDebt && Array.isArray(d.reminders);
   const reload = () => {
     setConfirm(null);
     writeOff.reset();
     void deposit.refetch();
   };
-  const st = statusPresentation('Deposit', d.status);
+  const st = depositPresentation(d);
   return (
     <div className="inbox__detail">
       <section className="card stack" aria-label="Khoản nợ">
@@ -278,7 +282,7 @@ export function DebtPane(props: DebtPaneProps) {
           <dt>Số tiền còn nợ</dt><dd>{formatMoney(d.debtAmount)}</dd>
           {d.debtSince ? <><dt>Nợ từ</dt><dd>{formatDateTime(d.debtSince)}</dd></> : null}
           <dt>Tiền cọc</dt><dd>{formatMoney(d.amount)}</dd>
-          <dt>Giữ cọc dự phòng</dt><dd>{formatMoney(d.holdbackAmount)}</dd>
+          <dt>Giữ cọc dự phòng</dt><dd>{formatMoney(activeHoldback(d))}</dd>
           {d.holdbackUntil ? <><dt>Hết hạn giữ</dt><dd>{formatDateTime(d.holdbackUntil)}</dd></> : null}
           <dt>Đã khấu trừ</dt><dd>{formatMoney(d.deductedAmount)}</dd>
         </dl>
@@ -384,13 +388,14 @@ export function ObjectionPane({ inspectionId, nextTo }: PaneProps & { inspection
   return (
     <div className="inbox__detail">
       <section className="card stack" aria-label="Phản đối của khách">
-        <Head title={`Biên bản nhận lại ${i.id}`} status={i.status} fsm="Inspection" />
+        <Head title={`Biên bản nhận lại ${i.id}`} status={i.objection && i.status === 'RECORDED' ? undefined : i.status} fsm="Inspection" />
         <dl className="kv">
           <dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd>
-          {i.objection ? <><dt>Lý do phản đối</dt><dd>{i.objection.reason}</dd><dt>Phản đối lúc</dt><dd>{formatDateTime(i.objection.at)}</dd></> : null}
+          {i.objection ? <><dt>Lý do phản đối</dt><dd>{i.objection.reason}</dd></> : null}
+          {i.objection?.at ? <><dt>Phản đối lúc</dt><dd>{formatDateTime(i.objection.at)}</dd></> : null}
         </dl>
       </section>
-      {['ODO', 'NHIEN_LIEU'].map((g) => (i.sections[g]?.photoFileIds?.length ? (
+      {Object.keys(GROUP_LABEL).map((g) => (i.sections[g]?.photoFileIds?.length ? (
         <section key={g} className="card stack" aria-label={`Ảnh ${GROUP_LABEL[g]}`}>
           <h3 className="text-title" style={{ margin: 0 }}>Ảnh {GROUP_LABEL[g]}</h3>
           <FilePhotos fileIds={i.sections[g]!.photoFileIds!} label={`Ảnh ${GROUP_LABEL[g]}`} />
@@ -411,7 +416,7 @@ export function ObjectionPane({ inspectionId, nextTo }: PaneProps & { inspection
       )}
       <ErrorBanner error={decide.error && Object.keys(errors).length === 0 ? decide.error : null} onReload={() => void insp.refetch()} />
       <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
-        <Button size="lg" disabled={!valid || !online || Boolean(f.result)} loading={decide.isPending} loadingLabel="Đang lưu..." onClick={() => decide.mutate()}>Ra quyết định</Button>
+        <Button size="lg" disabled={!valid || !online || Boolean(f.result) || !diff.isSuccess || i.allowedActions?.includes(choice) === false} loading={decide.isPending} loadingLabel="Đang lưu..." onClick={() => decide.mutate()}>Ra quyết định</Button>
       </BottomActionBar>
     </div>
   );

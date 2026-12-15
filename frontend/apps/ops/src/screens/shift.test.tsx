@@ -111,13 +111,63 @@ describe('TN-18 Lệnh bảo dưỡng', () => {
 });
 
 describe('TN-09 Bàn giao ca', () => {
-  const list = (h: unknown): Handler => (r) => (r.path === '/shift-handovers' && r.method === 'GET' ? { body: { items: h ? [h] : [] } } : undefined);
+  const list = (h: unknown): Handler => (r) => {
+    if (r.path === '/shifts/current') return { body: { shiftId: 'CA-1', openingBalance: 0, balance: 2400000, pendingHandoverId: null } };
+    if (r.path === '/shift-handovers' && r.method === 'GET') return { body: { items: h ? [h] : [] } };
+    return undefined;
+  };
+
+  it('đường dẫn trực tiếp không cho gửi nháp khi còn chờ xử lý ca trước', async () => {
+    stubApi((r) => r.path === '/shifts/current'
+      ? { body: { shiftId: 'CA-1', openingBalance: null, balance: null, pendingHandoverId: 'BG-2' } }
+      : list(handover('DRAFT'))(r));
+    renderApp('/ca/ban-giao');
+    expect(await screen.findByText(/Cần hoàn tất tiếp nhận ca/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gửi bàn giao' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Về Ca của tôi' })).toHaveAttribute('href', '/ca');
+  });
+
+  it('biên bản cũ của cùng nhân viên không chặn lập bàn giao cho ca mới', async () => {
+    stubApi(list(handover('SUBMITTED', { shift: { id: 'CA-0' } })));
+    renderApp('/ca/ban-giao');
+    expect(await screen.findByRole('button', { name: 'Lập bàn giao ca' })).toBeEnabled();
+  });
 
   it('chưa có bàn giao: lập bàn giao', async () => {
     const calls = stubApi((r) => (r.method === 'POST' && r.path === '/shift-handovers' ? { status: 201, body: handover('DRAFT') } : list(null)(r)));
     renderApp('/ca/ban-giao');
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Lập bàn giao ca' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/shift-handovers')).toBe(true));
+  });
+
+  it('số dư thay đổi khi gửi: yêu cầu tải lại, bỏ số đếm cũ và giữ ghi chú', async () => {
+    let changed = false;
+    const calls = stubApi((r) => {
+      if (r.path === '/shift-handovers/BG-1' && r.method === 'PATCH') {
+        changed = true;
+        return { status: 412, body: { status: 412, code: 'VERSION_CONFLICT' } };
+      }
+      if (r.path === '/shift-handovers/BG-1') return {
+        body: handover('DRAFT', { summary: { ...summary, cashBalance: changed ? 10890000 : 4890000 } }),
+        headers: { ETag: changed ? '"v2"' : '"v1"' },
+      };
+      return list(handover('DRAFT'))(r);
+    });
+    renderApp('/ca/ban-giao');
+    const user = userEvent.setup();
+    await screen.findByText('4.890.000 đ');
+    const input = screen.getByLabelText(/Tiền mặt đếm trong két/);
+    await user.type(input, '4890000');
+    await user.type(screen.getByLabelText('Ghi chú cho ca sau'), 'Kiểm xe');
+    const send = screen.getByRole('button', { name: 'Gửi bàn giao' });
+    await user.click(send);
+    expect(await screen.findByText(/kiểm đếm lại trước khi gửi/)).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Tải lại' }));
+    expect(await screen.findByText('10.890.000 đ')).toBeInTheDocument();
+    expect(input).toHaveValue('');
+    expect(screen.getByLabelText('Ghi chú cho ca sau')).toHaveValue('Kiểm xe');
+    expect(calls.some((r) => r.path.endsWith('/submit'))).toBe(false);
   });
 
   it('bản nháp: sửa ghi chú rồi gửi (PATCH rồi submit, If-Match)', async () => {
@@ -177,9 +227,15 @@ describe('TN-10 Tiếp nhận ca', () => {
     renderApp('/ca/tiep-nhan/BG-2');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Báo chênh lệch' }));
+    const count = screen.getByLabelText(/Tiền mặt đếm khi tiếp nhận/);
+    await user.type(count, '2400000');
     await user.type(screen.getByLabelText(/Mô tả/), 'Thiếu 200.000 đ trong két');
+    expect(screen.getByText(/Số tiền đã khớp/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gửi báo chênh lệch' })).toBeDisabled();
+    await user.clear(count);
+    await user.type(count, '2200000');
     await user.click(screen.getByRole('button', { name: 'Gửi báo chênh lệch' }));
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/discrepancies'))?.body).toEqual({ items: [{ type: 'CASH', description: 'Thiếu 200.000 đ trong két' }] }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/discrepancies'))?.body).toEqual({ items: [{ type: 'CASH', countedValue: 2200000, description: 'Thiếu 200.000 đ trong két' }] }));
   });
 
   it('người gửi bị 403 khi tự tiếp nhận', async () => {
@@ -226,6 +282,7 @@ describe('Trường bổ sung theo mock mới', () => {
       if (r.path === '/shift-handovers/BG-1' && r.method === 'PATCH') return { body: handover('DRAFT'), headers: { ETag: '"h2"' } };
       if (r.path.endsWith('/submit')) return { body: handover('SUBMITTED') };
       if (r.path === '/shift-handovers') return { body: { items: [handover('DRAFT')] } };
+      if (r.path === '/shifts/current') return { body: { shiftId: 'CA-1', openingBalance: 0, balance: 2400000, pendingHandoverId: null } };
       return undefined;
     });
     renderApp('/ca/ban-giao');

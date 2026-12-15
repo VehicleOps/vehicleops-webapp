@@ -59,7 +59,7 @@ export function HandoverResolvePage() {
     <div className="stack">
       <Link to="/ca" className="link">← Theo dõi bàn giao ca</Link>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h1 className="text-h1" style={{ margin: 0 }}>{escalated ? 'Xử lý quá hạn bàn giao ca' : 'Xử lý chênh lệch bàn giao ca'} {h.id}</h1>
+        <h1 className="text-h1" style={{ margin: 0 }}>{canAct ? (escalated ? 'Xử lý quá hạn bàn giao ca' : 'Xử lý chênh lệch bàn giao ca') : 'Chi tiết bàn giao ca'} {h.id}</h1>
         <StatusBadge tone={st.tone} label={st.label} />
       </div>
       <section className="card stack" aria-label="Bàn giao">
@@ -67,11 +67,13 @@ export function HandoverResolvePage() {
           <dt>Người gửi</dt><dd>{h.submittedByName ?? h.submittedBy}</dd>
           <dt>Gửi lúc</dt><dd>{h.submittedAt ? formatDateTime(h.submittedAt) : 'Chưa gửi'}</dd>
           {h.deadlineAt ? <><dt>Hạn tiếp nhận</dt><dd>{formatDateTime(h.deadlineAt)}</dd></> : null}
-          <dt>Tiền mặt hệ thống ghi</dt><dd>{formatMoney(h.summary.cashCollected)}</dd>
+          <dt>Tiền mặt hệ thống ghi</dt><dd>{formatMoney(h.summary.cashBalance ?? h.summary.cashCollected)}</dd>
           {h.cashInDrawer !== undefined ? <><dt>Tiền mặt trong két</dt><dd>{formatMoney(h.cashInDrawer)}</dd></> : null}
           <dt>Đơn đang mở</dt><dd>{h.summary.openOrders.length}</dd>
           <dt>Sự cố đang mở</dt><dd>{h.summary.openIncidents.length}</dd>
           {h.notes ? <><dt>Ghi chú</dt><dd>{h.notes}</dd></> : null}
+          {h.resolvedByName ? <><dt>Người giải quyết</dt><dd>{h.resolvedByName}</dd></> : null}
+          {h.resolution ? <><dt>Kết luận</dt><dd>{h.resolution}</dd></> : null}
         </dl>
       </section>
       {(h.comparison ?? []).length > 0 ? (
@@ -97,7 +99,7 @@ export function HandoverResolvePage() {
         </section>
       ) : null}
       {escalated && !done ? <Banner tone="attention">Ca sau chưa tiếp nhận trong thời hạn. Hãy chỉ định người tiếp nhận hoặc tự tiếp nhận.</Banner> : null}
-      {done ? <Banner tone="good" action={<Button kind="secondary" onClick={() => navigate('/ca')}>Về danh sách</Button>}>{done}</Banner> : (
+      {done ? <Banner tone="good" action={<Button kind="secondary" onClick={() => navigate('/ca')}>Về danh sách</Button>}>{done}</Banner> : canAct && (
         <section className="card stack" aria-label="Kết luận của quản lý">
           {escalated ? (
             <>
@@ -114,9 +116,9 @@ export function HandoverResolvePage() {
         </section>
       )}
       <ErrorBanner error={resolve.error && Object.keys(errors).length === 0 ? resolve.error : null} onReload={() => void handover.refetch()} onRetry={() => resolve.mutate()} />
-      <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
+      {canAct && <BottomActionBar note={online ? undefined : 'Cần kết nối mạng'}>
         <Button size="lg" disabled={!canAct || !valid || !online} loading={resolve.isPending} loadingLabel="Đang lưu..." onClick={() => resolve.mutate()}>{escalated ? 'Chỉ định người tiếp nhận' : 'Ghi nhận kết luận'}</Button>
-      </BottomActionBar>
+      </BottomActionBar>}
     </div>
   );
 }

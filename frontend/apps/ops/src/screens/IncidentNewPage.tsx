@@ -9,11 +9,33 @@ import type { PhotoItem } from '@vehicleops/ui';
 import type { UploadRef } from '@vehicleops/offline';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
-import { opsQueue } from '../offline';
+import { opsQueue, useQueuedCommands } from '../offline';
 import { usePhotoUploads } from '../photos';
 import type { Incident, Vehicle } from '../types';
 
 const MAX_PHOTOS = 6;
+
+function OfflineIncidentStatus({ recordKey, description, photoCount }: { recordKey: string; description: string; photoCount: number }) {
+  const [command] = useQueuedCommands(recordKey);
+  return (
+    <div className="stack">
+      <h1 className="text-h1" style={{ margin: 0 }}>Ghi nhận sự cố</h1>
+      {command?.status === 'failed' ? (
+        <Banner tone="attention">Chưa gửi được sự cố. Mở hàng đợi đồng bộ để kiểm tra và thử lại.</Banner>
+      ) : command ? (
+        <Banner tone="good">Đã lưu sự cố trên máy, chờ đồng bộ.</Banner>
+      ) : (
+        <Banner tone="info">Kiểm tra kết quả trong danh sách sự cố.</Banner>
+      )}
+      <section className="card stack">
+        <strong>Mô tả</strong>
+        <span>{description}</span>
+        <span>{photoCount} ảnh bằng chứng</span>
+      </section>
+      <Link to="/su-co" className="btn btn--secondary btn--md">Về danh sách sự cố</Link>
+    </div>
+  );
+}
 
 /**
  * TN-16 Ghi nhận sự cố. Đối tượng là xe hoặc đơn (điền sẵn từ đường dẫn); có thể tạm giữ xe (xe sang ngưng khai thác).
@@ -34,7 +56,6 @@ export function IncidentNewPage() {
   const [held, setHeld] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [queuedPhotos, setQueuedPhotos] = useState<{ ref: UploadRef; name: string; url?: string }[]>([]);
-  const [savedOffline, setSavedOffline] = useState(false);
   const key = useRef<{ sig: string; value: string } | null>(null);
 
   const create = useMutation({
@@ -76,22 +97,21 @@ export function IncidentNewPage() {
   const saveOffline = useMutation({
     mutationFn: async () => {
       const body = { id: crypto.randomUUID(), type, description: description.trim(), photoFileIds: [...photos.fileIds, ...queuedPhotos.map((q) => q.ref)], ...(vehicleId && { vehicleId }), ...(orderId && { rentalOrderId: orderId }) };
-      await opsQueue.enqueue({ recordKey: `incident:${body.id}`, method: 'POST', path: '/incidents', body });
+      return opsQueue.enqueue({ recordKey: `incident:${body.id}`, method: 'POST', path: '/incidents', body });
     },
-    onSuccess: () => setSavedOffline(true),
   });
 
   const errors = fieldErrorsOf(create.error);
   const target = vehicleId.trim() !== '' || orderId.trim() !== '';
-  const valid = target && description.trim().length >= 5 && !photos.busy && !photos.hasFailed && !savedOffline;
+  if (saveOffline.data) {
+    return <OfflineIncidentStatus recordKey={saveOffline.data.recordKey} description={description} photoCount={pickerItems.length} />;
+  }
+  const valid = target && description.trim().length >= 5 && !photos.busy && !photos.hasFailed;
   return (
     <div className="stack">
       <Link to="/su-co" className="link">← Sự cố</Link>
       <h1 className="text-h1" style={{ margin: 0 }}>Ghi nhận sự cố</h1>
       {!online ? <Banner tone="warning">Đang ngoại tuyến. Sự cố và ảnh sẽ được lưu trên máy và gửi khi có mạng.</Banner> : null}
-      {savedOffline ? (
-        <Banner tone="good" action={<Link to="/su-co" className="btn btn--secondary btn--md">Về danh sách sự cố</Link>}>Đã lưu sự cố trên máy, chờ đồng bộ.</Banner>
-      ) : null}
       <ErrorBanner error={create.error && Object.keys(errors).length === 0 ? create.error : null} onRetry={() => create.mutate()} />
       {created && create.isError ? <Banner tone="info">Sự cố {created} đã được ghi nhận; bước tạm giữ xe chưa xong, bấm thử lại.</Banner> : null}
       <section className="card stack">

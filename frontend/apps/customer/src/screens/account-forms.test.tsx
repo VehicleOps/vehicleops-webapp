@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ME, renderApp, stubApi, withSession, type Handler } from '../test-utils';
@@ -86,6 +86,18 @@ describe('KH-19 Đổi mật khẩu', () => {
 });
 
 describe('KH-20 Khôi phục mật khẩu', () => {
+  it('giữ biểu mẫu và báo lỗi khi máy chủ từ chối thông tin nhập', async () => {
+    stubApi(({ url }) => url.pathname.endsWith('/auth/password-reset')
+      ? { status: 400, body: { status: 400, code: 'VALIDATION_ERROR', errors: [{ field: 'identifier', code: 'TOO_LONG' }] } }
+      : undefined);
+    renderApp('/quen-mat-khau');
+    const input = await screen.findByLabelText(/^Email hoặc số điện thoại/);
+    await userEvent.type(input, 'test@example.com');
+    await userEvent.click(screen.getByRole('button', { name: /Gửi liên kết/ }));
+    await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'));
+    expect(input).toHaveValue('test@example.com');
+  });
+
   it('b: luôn hiện cùng thông báo dù tài khoản có tồn tại hay không', async () => {
     stubApi(({ url }) => (url.pathname.endsWith('/auth/password-reset') ? { status: 202, body: {} } : undefined));
     renderApp('/quen-mat-khau');
@@ -93,6 +105,7 @@ describe('KH-20 Khôi phục mật khẩu', () => {
     await user.type(await screen.findByLabelText(/^Email hoặc số điện thoại/), 'khong-ton-tai@example.com');
     await user.click(screen.getByRole('button', { name: /Gửi liên kết/ }));
     expect(await screen.findByText(/Nếu thông tin này thuộc một tài khoản/)).toBeInTheDocument();
+    expect(screen.getByText('Đã tiếp nhận yêu cầu')).toBeInTheDocument();
   });
 
   it('d: token hết hạn thì báo liên kết không còn hiệu lực', async () => {

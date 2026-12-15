@@ -1,4 +1,5 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeOrder, renderApp, stubApi } from '../test-utils';
@@ -136,7 +137,8 @@ describe('TN-05 Gia hạn đơn hộ', () => {
       if (r.path === '/reservation-requests/REQ-5') return { body: { requestId: 'REQ-5', status: 'SUCCEEDED', newReturnAt: '2099-12-13T08:00:00+07:00' } };
       return undefined;
     }));
-    renderApp('/don/DT-1/gia-han');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp('/don/DT-1/gia-han', client);
     const user = userEvent.setup();
     const send = await screen.findByRole('button', { name: 'Gửi yêu cầu gia hạn' });
     expect(send).toBeDisabled();
@@ -144,6 +146,8 @@ describe('TN-05 Gia hạn đơn hộ', () => {
     expect(await screen.findByText('800.000 đ')).toBeInTheDocument();
     await user.click(send);
     expect(await screen.findByText(/Gia hạn thành công/)).toBeInTheDocument();
+    await act(() => client.invalidateQueries());
+    expect(calls.filter((c) => c.path.endsWith('/quote'))).toHaveLength(1);
     const post = calls.find((c) => c.path.endsWith('/extend'));
     expect(post?.headers.get('Idempotency-Key')).toBeTruthy();
     expect(post?.body).toEqual({ returnAt: '2099-12-13T08:00:00+07:00' });

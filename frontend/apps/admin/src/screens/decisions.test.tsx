@@ -17,6 +17,27 @@ describe('QT-07 Giải quyết khiếu nại', () => {
     decision: { action: 'Khấu trừ theo biên bản', deductionAmount: 1500000 }, disputes: [{ id: 'KN-1', reason: 'Vết trầy có từ trước', photoFileIds: ['F1'], status: 'OPEN', createdAt: '2026-12-06T09:00:00+07:00' }] };
   const h = (extra?: Handler) => withInbox('DISPUTE', 'SC-1', 'Incident', (r) => (r.path === '/incidents/SC-1' ? { body: incident, headers: { ETag: '"i3"' } } : extra?.(r)));
 
+  it.each([
+    ['DEBT_ALREADY_PAID', /Mức giảm bao gồm cả công nợ khách đã trả/],
+    ['CHARGE_ALREADY_PAID', /Khách đã trả trực tiếp khoản phí này/],
+  ] as const)('giải thích lỗi %s tại ô số tiền và giữ nội dung', async (code, message) => {
+    stubApi(h((r) => r.path.endsWith('/resolve') ? {
+      status: 422, body: { status: 422, code: 'GUARD_FAILED', errors: [{ code, target: 'newAmount' }] },
+    } : undefined));
+    renderApp('/hop-thu/DISPUTE~SC-1');
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Quyết định'), 'ADJUST');
+    const input = screen.getByLabelText(/Số tiền khấu trừ mới/);
+    await user.type(input, '0');
+    await user.click(screen.getByRole('button', { name: 'Ghi nhận quyết định' }));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveValue('0');
+    expect(screen.queryByText(/Đã ghi nhận quyết định/)).not.toBeInTheDocument();
+    await user.clear(input);
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
   it('hiện kết quả ban đầu và nội dung khiếu nại; điều chỉnh chỉ được giảm', async () => {
     const calls = stubApi(h((r) => (r.path === '/incidents/SC-1/resolve' ? { body: {} } : undefined)));
     renderApp('/hop-thu/DISPUTE~SC-1');
@@ -196,6 +217,23 @@ describe('QT-23 Biên bản nhận lại bị phản đối', () => {
     if (r.path === '/inspections/BB-2') return { body: insp, headers: { ETag: '"b4"' } };
     if (r.path === '/inspections/BB-2/diff') return { body: { differences: [{ group: 'NGOAI_THAT', code: 'VO', before: 'OK', after: 'DAMAGED', note: null }], odoDelta: 100 } };
     return extra?.(r);
+  });
+
+  it('API chỉ gửi lý do, không có thời điểm phản đối và không cho xác nhận', async () => {
+    stubApi(withInbox('INSPECTION_OBJECTION', 'BB-2', 'Inspection', (r) => {
+      if (r.path === '/inspections/BB-2') return { body: { ...insp, objection: { reason: 'Đề nghị đối chiếu ảnh' }, allowedActions: ['request-revision'] } };
+      if (r.path === '/inspections/BB-2/diff') return { body: { differences: [], odoDelta: 0 } };
+      return undefined;
+    }));
+    renderApp('/hop-thu/INSPECTION_OBJECTION~BB-2');
+    expect(await screen.findByText('Đề nghị đối chiếu ảnh')).toBeInTheDocument();
+    expect(screen.queryByText('Phản đối lúc')).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Ghi chú của quản lý/), 'Kiểm tra lại');
+    const button = screen.getByRole('button', { name: 'Ra quyết định' });
+    expect(button).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Quyết định'), 'request-revision');
+    expect(button).toBeEnabled();
   });
 
   it('hiện lý do phản đối và khác biệt; xác nhận có phản đối gửi ghi chú', async () => {

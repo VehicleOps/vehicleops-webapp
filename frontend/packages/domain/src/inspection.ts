@@ -30,6 +30,15 @@ export function inspectionItemLabel(code: string): string {
   return INSPECTION_ITEM_LABEL[code] ?? code;
 }
 
+/** Chỉ dịch phần tự sinh từ biên bản, giữ nguyên ghi chú sau mã mục. */
+export function incidentDescription(description: string): string {
+  return description.replace(/^Hư hỏng phát hiện khi nhận lại: ([A-Z_]+)\.([A-Z_0-9]+)(?=,|$)/, (_, group: string, item: string) => {
+    const section = INSPECTION_GROUP_LABEL[group as keyof typeof INSPECTION_GROUP_LABEL];
+    const label = [section?.replace(/ \(.*\)$/, ''), INSPECTION_ITEM_LABEL[item]].filter(Boolean).join(' · ');
+    return label ? `Hư hỏng phát hiện khi nhận lại · ${label}` : 'Hư hỏng phát hiện khi nhận lại';
+  });
+}
+
 export function inspectionConditionLabel(condition: string): string {
   return condition === 'OK' ? 'Tốt' : condition === 'DAMAGED' ? 'Có hư hỏng' : condition;
 }

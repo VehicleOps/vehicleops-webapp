@@ -5,6 +5,8 @@ import { newIdempotencyKey } from '@vehicleops/api-client';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, Checkbox, ConfirmDialog, SignaturePad, SkeletonList, TextArea } from '@vehicleops/ui';
 import type { SignaturePadHandle } from '@vehicleops/ui';
+import { inspectionItemLabel } from '@vehicleops/domain';
+import { InspectionPhotos } from './InspectionPhotos';
 import { ErrorBanner } from '../ErrorBanner';
 import { GROUPS, GROUP_LABEL } from '../inspection';
 import type { Group } from '../inspection';
@@ -149,7 +151,7 @@ export function CustomerConfirmPage() {
               <tbody>
                 {diff.data.differences.map((d) => (
                   <tr key={`${d.group}-${d.code}`} className="diff-table__changed">
-                    <td>{GROUP_LABEL[d.group as Group] ?? d.group} · {d.code}</td><td>{COND[d.before] ?? d.before}</td><td>{COND[d.after] ?? d.after}</td>
+                    <td>{GROUP_LABEL[d.group as Group] ?? d.group} · {inspectionItemLabel(d.code)}</td><td>{COND[d.before] ?? d.before}</td><td>{COND[d.after] ?? d.after}</td>
                   </tr>
                 ))}
               </tbody>
@@ -168,8 +170,8 @@ export function CustomerConfirmPage() {
                 <dl className="kv">
                   {s.odo !== undefined ? <><dt>Số km</dt><dd>{s.odo}</dd></> : null}
                   {s.energyLevel !== undefined ? <><dt>Mức nhiên liệu hoặc pin</dt><dd>{s.energyLevel}%</dd></> : null}
-                  {(s.items ?? []).map((it) => <Fragment key={it.code}><dt>{it.code}</dt><dd>{COND[it.condition] ?? it.condition}{it.note ? `: ${it.note}` : ''}</dd></Fragment>)}
-                  <dt>Ảnh</dt><dd>{s.photoFileIds?.length ?? 0} ảnh</dd>
+                  {(s.items ?? []).map((it) => <Fragment key={it.code}><dt>{inspectionItemLabel(it.code)}</dt><dd>{COND[it.condition] ?? it.condition}{it.note ? `: ${it.note}` : ''}</dd></Fragment>)}
+                  <dt>Ảnh</dt><dd><InspectionPhotos ids={s.photoFileIds ?? []} label={GROUP_LABEL[g]} /></dd>
                 </dl>
               )}
             </div>

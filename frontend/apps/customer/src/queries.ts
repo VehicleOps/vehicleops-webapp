@@ -33,7 +33,7 @@ export function useOrder(id: string, options?: { refetchInterval?: number | fals
   return useQuery({
     queryKey: ['orders', id],
     queryFn: async () => {
-      const res = await api.get<Order>(`/rental-orders/${id}`);
+      const res = await api.get<Order>(`/rental-orders/${id}`, { cache: 'no-store' });
       return { order: res.data, etag: res.etag };
     },
     ...(options?.refetchInterval !== undefined && { refetchInterval: options.refetchInterval }),

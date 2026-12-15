@@ -12,3 +12,7 @@ export interface ReviewsData {
 }
 export interface BranchLite { id: string; name: string }
 export type PeriodKey = 'today' | '7d' | 'month';
+export interface ReportProps {
+  branches: BranchLite[];
+  filters?: { branchId: string; period: PeriodKey; onBranch: (id: string) => void; onPeriod: (period: PeriodKey) => void };
+}

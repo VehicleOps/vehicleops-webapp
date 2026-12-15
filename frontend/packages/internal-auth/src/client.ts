@@ -11,6 +11,8 @@ export const setSessionLostHandler = (handler: () => void) => {
   onSessionLost = handler;
 };
 
+export const isDemoApi = () => import.meta.env.MODE === 'demo';
+
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 export async function refreshAccessToken(): Promise<string | null> {

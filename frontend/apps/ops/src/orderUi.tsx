@@ -1,4 +1,4 @@
-import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
+import { depositPresentation, formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
 import { StatusBadge } from '@vehicleops/ui';
 import { RiskScore } from './RiskScore';
 import type { Order } from './types';
@@ -7,7 +7,7 @@ import { vehicleText } from './vehicleText';
 /** Thông tin đầu trang chi tiết đơn, dùng lại ở các bước giao xe. `showRisk` chỉ bật ở TN-04. */
 export function OrderSummary({ order, showRisk = false }: { order: Order; showRisk?: boolean }) {
   const status = statusPresentation('RentalOrder', order.status);
-  const deposit = order.deposit ? statusPresentation('Deposit', order.deposit.status) : null;
+  const deposit = order.deposit ? depositPresentation(order.deposit, order.pendingCashRefund) : null;
   return (
     <section className="card stack" aria-label="Thông tin đơn">
       <div className="row row--between">
@@ -32,6 +32,7 @@ export function OrderSummary({ order, showRisk = false }: { order: Order; showRi
           {deposit ? <StatusBadge tone={deposit.tone} label={deposit.label} /> : null}
         </dd>
         </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
+        {order.pendingCashRefund ? <><dt>Cọc chờ hoàn</dt><dd>{formatMoney(order.pendingCashRefund)}</dd></> : null}
         {order.rentalFeeDue ? <><dt>Tiền thuê còn phải thu</dt><dd>{formatMoney(order.rentalFeeDue)}</dd></> : null}
       </dl>
     </section>

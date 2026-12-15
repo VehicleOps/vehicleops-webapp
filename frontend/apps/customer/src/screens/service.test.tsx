@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BRANCHES, VIOS, makeOrder, renderApp, stubApi, withSession } from '../test-utils';
@@ -62,12 +63,18 @@ describe('KH-12 Gia hạn', () => {
       if (p === '/reservation-requests/REQ-5') return { body: { requestId: 'REQ-5', status: 'SUCCEEDED', rentalOrderId: 'DT-002', newReturnAt: '2099-12-14T01:00:00.000Z' } };
       return undefined;
     }));
-    renderApp('/don/DT-002/gia-han');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp('/don/DT-002/gia-han', client);
     const input = await screen.findByLabelText(/^Giờ trả mới/);
+    await userEvent.type(input, '2099-12-12T08:00');
+    expect(calls.some((c) => c.path.endsWith('/quote'))).toBe(false);
+    await userEvent.clear(input);
     await userEvent.type(input, '2099-12-14T08:00');
     expect(await screen.findByText('1.600.000 đ')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu gia hạn' }));
     expect(await screen.findByText('Gia hạn thành công')).toBeInTheDocument();
+    await act(() => client.invalidateQueries());
+    expect(calls.filter((c) => c.path.endsWith('/quote'))).toHaveLength(1);
     expect(calls.find((c) => c.path.endsWith('/extend'))?.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
@@ -176,6 +183,24 @@ describe('KH-13 Kết quả sự cố, khiếu nại', () => {
     expect(await screen.findByText('Đã hết hạn khiếu nại kết quả này.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Khiếu nại' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chấp nhận' })).toBeInTheDocument();
+  });
+
+  it.each([500000, 0, 2000000])('sau khiếu nại chỉ hiện khoản cuối cùng %i trong kết quả', async (amount) => {
+    const message = 'Sự cố đã được xử lý, khoản khấu trừ 2.000.000 đ.';
+    stubApi(incidentRoutes({
+      ...processed, status: 'CLOSED', canDispute: false, canAccept: false,
+      description: 'Hư hỏng phát hiện khi nhận lại: NGOAI_THAT.DEN, Nứt đèn',
+      result: { ...processed.result, message, deductionAmount: amount },
+      dispute: { status: 'RESOLVED', reason: 'Vết nứt có từ trước', response: 'Đã xem xét lại.' },
+    }));
+    renderApp('/su-co/SC-1');
+    const result = await screen.findByRole('region', { name: 'Kết quả xử lý' });
+    expect(result).toHaveTextContent(amount.toLocaleString('vi-VN') + ' đ');
+    expect(result).not.toHaveTextContent(message);
+    expect(screen.getByText(message)).not.toBeVisible();
+    expect(screen.getByText(/Ngoại thất · Đèn, Nứt đèn/)).toBeVisible();
+    await userEvent.click(screen.getByText('Thông báo ban đầu trước khiếu nại'));
+    expect(screen.getByText(message)).toBeVisible();
   });
 
   it('khiếu nại đã được giải quyết hiện phản hồi', async () => {
