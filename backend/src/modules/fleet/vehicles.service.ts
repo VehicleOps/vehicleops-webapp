@@ -7,10 +7,10 @@ import { Database, type Tx } from '../../platform/database';
 import { assertIfMatch, etagOf } from '../../platform/occ';
 import { type Page, pageWindow } from '../../platform/pagination';
 import { problems, type ProblemDetail } from '../../platform/problem';
-import { isVnDate, vnDateOf } from '../../platform/vn-date';
+import { isVnDate, parseInstant, vnDateOf } from '../../platform/vn-date';
 import { periodicDue } from '../maintenance/periodic';
 import { vehicleRecovery } from './vehicle-recovery';
-import { DOCUMENT_TYPES, EXPIRING_TYPES, type AddDocumentDto, type CreateVehicleDto, type ListVehiclesQuery, type ReadingsDto, type UpdateVehicleDto, type VehicleDocumentView, type VehicleView } from './vehicles.dto';
+import { DOCUMENT_TYPES, EXPIRING_TYPES, type AddDocumentDto, type CreateVehicleDto, type ListVehiclesQuery, type ReadingsDto, type ScheduleQuery, type UpdateVehicleDto, type VehicleDocumentView, type VehicleSchedule, type VehicleView } from './vehicles.dto';
 
 type Row = Vehicle & { documents: VehicleDocument[]; model: { brand: string; model_name: string; vehicle_type: VehicleType } };
 const INCLUDE = { documents: { orderBy: { valid_until: 'asc' as const } }, model: { select: { brand: true, model_name: true, vehicle_type: true } } };
@@ -42,16 +42,48 @@ export class VehiclesService {
     return new Set(events.map((e) => e.entity_id));
   }
 
-  private view(v: Row, maintenanceDue: boolean, unrecoverable: boolean): VehicleView {
+  private view(v: Row, maintenanceDue: boolean, unrecoverable: boolean, allowedActions: string[]): VehicleView {
     return {
       id: v.id, plate: v.plate_number, vin: v.vin, color: v.color, modelId: v.model_id, modelName: `${v.model.brand} ${v.model.model_name}`, branchId: v.managing_branch_id,
       maintenanceDue, unrecoverable, status: v.status, odo: v.odometer, commissionedAt: v.commissioned_at.toISOString(), retiredAt: v.retired_at?.toISOString() ?? null,
-      docsExpireAt: dateOnly(nearestExpiry(v.documents)), documents: v.documents.map((d) => this.docView(d)), version: v.version, etag: etagOf(v.version),
+      docsExpireAt: dateOnly(nearestExpiry(v.documents)), documents: v.documents.map((d) => this.docView(d)), version: v.version, etag: etagOf(v.version), allowedActions,
     };
   }
 
-  private async detailView(v: Row): Promise<VehicleView> {
-    return this.view(v, (await periodicDue(this.db.client, { ids: [v.id] })).length > 0, (await this.lostVehicles(this.db.client, [v])).has(v.id));
+  /**
+   * D-63: lệnh người gọi được thực hiện ở trạng thái hiện tại, tính theo vai trò và các guard trạng thái đã có.
+   * Điều kiện về dữ liệu (giấy tờ còn hạn...) không tính ở đây: lệnh vẫn có trong danh sách và máy chủ trả 422 kèm lý do.
+   */
+  private async actionsOf(scope: AccessScope, rows: Row[], tx: Tx = this.db.client, lost?: Set<string | null>): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>(rows.map((v) => [v.id, []]));
+    const rom = scope.activeRole === 'ROM';
+    if (!rom && scope.activeRole !== 'NVVH') return result;
+    const relevant = rows.filter((v) => v.status === 'OUT_OF_SERVICE' || v.status === 'IN_USE');
+    const orders = relevant.length ? await tx.rentalOrder.findMany({
+      where: { vehicle_id: { in: relevant.map((v) => v.id) }, status: { in: ['IN_PROGRESS', 'OVERDUE'] } }, select: { id: true, vehicle_id: true },
+    }) : [];
+    const active = new Map(orders.map((o) => [o.vehicle_id, o.id]));
+    for (const v of relevant) {
+      const actions = result.get(v.id)!;
+      const orderId = active.get(v.id);
+      if (v.status === 'IN_USE') {
+        if (orderId) actions.push('out-of-service');
+        continue;
+      }
+      if (!rom) continue;
+      const recovery = orderId ? await vehicleRecovery(tx, v.id, orderId) : undefined;
+      if (!v.activated_at) actions.push('activate');
+      else if (!orderId && !(lost ?? await this.lostVehicles(tx, [v])).has(v.id)) actions.push('restore');
+      if (orderId && recovery && !recovery.recoveredAt) actions.push('recover');
+      if (!(orderId && recovery?.recoveredAt)) actions.push('retire');
+    }
+    return result;
+  }
+
+  private async detailView(v: Row, scope: AccessScope, tx: Tx = this.db.client): Promise<VehicleView> {
+    const lost = await this.lostVehicles(tx, [v]);
+    const actions = await this.actionsOf(scope, [v], tx, lost);
+    return this.view(v, (await periodicDue(this.db.client, { ids: [v.id] })).length > 0, lost.has(v.id), actions.get(v.id)!);
   }
 
   private load(id: string, tx: Tx = this.db.client) {
@@ -64,6 +96,40 @@ export class VehiclesService {
     if (!v) throw problems.notFound('Không có phương tiện');
     if (!canAccessBranch(scope, v.managing_branch_id)) throw problems.forbidden('Phương tiện thuộc chi nhánh khác');
     return v;
+  }
+
+  async schedule(scope: AccessScope, query: ScheduleQuery): Promise<VehicleSchedule> {
+    if (!canAccessBranch(scope, query.branchId)) throw problems.forbidden('Chi nhánh ngoài phạm vi');
+    const from = parseInstant(query.from);
+    const to = parseInstant(query.to);
+    if (!from || !to || to <= from) throw problems.validation([{ field: !from ? 'from' : 'to', code: 'INVALID_VALUE' }]);
+    const vehicles = await this.db.client.vehicle.findMany({
+      where: { managing_branch_id: query.branchId },
+      orderBy: { plate_number: 'asc' },
+      select: {
+        id: true, plate_number: true, status: true, model: { select: { brand: true, model_name: true } },
+        schedule_holds: {
+          where: { is_active: true, start_at: { lt: to }, end_at: { gt: from } },
+          orderBy: { start_at: 'asc' },
+          select: {
+            start_at: true, end_at: true,
+            rental_order: { select: { id: true, status: true, return_at: true, actual_return_at: true, pickup_branch_id: true, return_branch_id: true } },
+            maintenance_order: { select: { id: true, status: true } },
+          },
+        },
+      },
+    });
+    return {
+      from: from.toISOString(), to: to.toISOString(),
+      items: vehicles.map((v) => ({
+        vehicle: { id: v.id, plate: v.plate_number, modelName: `${v.model.brand} ${v.model.model_name}`, status: v.status },
+        bookings: v.schedule_holds.flatMap(({ rental_order: order, start_at, end_at }) =>
+          order && (canAccessBranch(scope, order.pickup_branch_id) || canAccessBranch(scope, order.return_branch_id))
+            ? [{ orderId: order.id, status: order.status, from: start_at.toISOString(), to: end_at.toISOString(), returnAt: (order.actual_return_at ?? order.return_at).toISOString() }] : []),
+        maintenance: v.schedule_holds.flatMap(({ maintenance_order: job, start_at, end_at }) =>
+          job ? [{ ...job, from: start_at.toISOString(), to: end_at.toISOString() }] : []),
+      })),
+    };
   }
 
   async list(scope: AccessScope, query: ListVehiclesQuery): Promise<Page<VehicleView>> {
@@ -82,11 +148,12 @@ export class VehiclesService {
     ]);
     const due = new Set((await periodicDue(this.db.client, { ids: rows.map((r) => r.id) })).map((v) => v.id));
     const lost = await this.lostVehicles(this.db.client, rows);
-    return { items: rows.map((r) => this.view(r, due.has(r.id), lost.has(r.id))), meta: { total, page, pageSize } };
+    const actions = await this.actionsOf(scope, rows, this.db.client, lost);
+    return { items: rows.map((r) => this.view(r, due.has(r.id), lost.has(r.id), actions.get(r.id)!)), meta: { total, page, pageSize } };
   }
 
   async get(scope: AccessScope, id: string): Promise<VehicleView> {
-    return this.detailView(await this.loadScoped(id, scope));
+    return this.detailView(await this.loadScoped(id, scope), scope);
   }
 
   async create(scope: AccessScope, dto: CreateVehicleDto): Promise<VehicleView> {
@@ -105,7 +172,7 @@ export class VehiclesService {
         data: { vin: dto.vin.toUpperCase(), plate_number: plate, color: dto.color?.trim() ?? null, status: 'OUT_OF_SERVICE', odometer: dto.odo ?? 0, commissioned_at: this.clock.now(), managing_branch_id: dto.branchId, model_id: dto.modelId },
       });
       await this.audit.record({ action: 'CREATE', entityType: 'Vehicle', entityId: created.id, entityVersion: 1, toState: 'OUT_OF_SERVICE', branchId: dto.branchId, payload: { odometer: created.odometer } });
-      return this.detailView((await this.load(created.id, tx))!);
+      return this.detailView((await this.load(created.id, tx))!, scope, tx);
     });
   }
 
@@ -124,7 +191,7 @@ export class VehiclesService {
         data: { ...(plate && { plate_number: plate }), ...(vin && { vin }), ...(dto.color !== undefined && { color: dto.color.trim() || null }), version: { increment: 1 } },
       });
       await this.audit.record({ action: 'UPDATE', entityType: 'Vehicle', entityId: id, entityVersion: updated.version, branchId: cur.managing_branch_id });
-      return this.detailView((await this.load(id, tx))!);
+      return this.detailView((await this.load(id, tx))!, scope, tx);
     });
   }
 
@@ -156,7 +223,7 @@ export class VehiclesService {
       if (dto.odo !== undefined && dto.odo < v.odometer) throw problems.validation([{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }]);
       const updated = await tx.vehicle.update({ where: { id }, data: { ...(dto.odo !== undefined && { odometer: dto.odo }), version: { increment: 1 } } });
       await this.audit.record({ action: 'READINGS', entityType: 'Vehicle', entityId: id, entityVersion: updated.version, branchId: v.managing_branch_id, payload: { odometer: updated.odometer, ...(dto.energyLevel !== undefined && { energyLevel: dto.energyLevel }) } });
-      return this.detailView(await this.loadScoped(id, scope, tx));
+      return this.detailView(await this.loadScoped(id, scope, tx), scope, tx);
     });
   }
 
@@ -196,7 +263,7 @@ export class VehiclesService {
       }
       const updated = await tx.vehicle.update({ where: { id }, data: { status: to, version: { increment: 1 }, ...extra } });
       await this.audit.record({ action, entityType: 'Vehicle', entityId: id, entityVersion: updated.version, fromState: v.status, toState: to, branchId: v.managing_branch_id, payload: { transition: code, ...(code === 'V01' && { odometer: updated.odometer }) } });
-      return this.detailView((await this.load(id, tx))!);
+      return this.detailView((await this.load(id, tx))!, scope, tx);
     });
   }
 

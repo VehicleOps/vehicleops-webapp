@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.0",
+  "openapi": "3.0.3",
   "paths": {
     "/api/v1/audit-events": {
       "get": {
@@ -62,14 +62,21 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "Mảng khi không có page, pageSize; { items, meta } khi có",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AuditEventDto"
-                  }
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AuditEventDto"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuditPage"
+                    }
+                  ]
                 }
               }
             }
@@ -3659,6 +3666,89 @@
         ]
       }
     },
+    "/api/v1/vehicles/schedule": {
+      "get": {
+        "operationId": "VehiclesController_schedule",
+        "parameters": [
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "vehicles"
+        ]
+      }
+    },
     "/api/v1/vehicles/{id}": {
       "get": {
         "operationId": "VehiclesController_get",
@@ -4787,6 +4877,155 @@
           },
           "403": {
             "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chưa đủ điều kiện nghiệp vụ (GUARD_FAILED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "shifts"
+        ]
+      }
+    },
+    "/api/v1/shifts/current": {
+      "get": {
+        "operationId": "ShiftsController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShiftView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "shifts"
+        ]
+      }
+    },
+    "/api/v1/shifts/{id}/open": {
+      "post": {
+        "operationId": "ShiftsController_open",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShiftView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dữ liệu không hợp lệ (VALIDATION_ERROR)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Thiếu hoặc hết hạn token (UNAUTHENTICATED)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Không có quyền (FORBIDDEN)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy (NOT_FOUND)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14255,6 +14494,24 @@
           "actorRole"
         ]
       },
+      "AuditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEventDto"
+            }
+          },
+          "meta": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "items",
+          "meta"
+        ]
+      },
       "ConsentDocument": {
         "type": "object",
         "properties": {
@@ -15812,6 +16069,13 @@
               "$ref": "#/components/schemas/VehicleDocumentView"
             }
           },
+          "allowedActions": {
+            "description": "Lệnh người gọi được thực hiện ở trạng thái hiện tại: activate, restore, recover, retire, out-of-service",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "version": {
             "type": "number"
           },
@@ -15835,6 +16099,7 @@
           "retiredAt",
           "docsExpireAt",
           "documents",
+          "allowedActions",
           "version",
           "etag"
         ]
@@ -15885,6 +16150,126 @@
           "branchId",
           "plate",
           "vin"
+        ]
+      },
+      "ScheduleVehicle": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "plate": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "plate",
+          "modelName",
+          "status"
+        ]
+      },
+      "ScheduleBooking": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "returnAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "status",
+          "orderId",
+          "returnAt"
+        ]
+      },
+      "ScheduleMaintenance": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "status",
+          "id"
+        ]
+      },
+      "ScheduleRow": {
+        "type": "object",
+        "properties": {
+          "vehicle": {
+            "$ref": "#/components/schemas/ScheduleVehicle"
+          },
+          "bookings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleBooking"
+            }
+          },
+          "maintenance": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleMaintenance"
+            }
+          }
+        },
+        "required": [
+          "vehicle",
+          "bookings",
+          "maintenance"
+        ]
+      },
+      "VehicleSchedule": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleRow"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "items"
         ]
       },
       "UpdateVehicleDto": {
@@ -16077,6 +16462,47 @@
         "required": [
           "items",
           "meta"
+        ]
+      },
+      "CurrentShiftView": {
+        "type": "object",
+        "properties": {
+          "shiftId": {
+            "type": "string",
+            "nullable": true
+          },
+          "openingBalance": {
+            "type": "number",
+            "nullable": true,
+            "description": "Chưa mở két thì trả null"
+          },
+          "balance": {
+            "type": "number",
+            "nullable": true
+          },
+          "pendingHandoverId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "shiftId",
+          "openingBalance",
+          "balance",
+          "pendingHandoverId"
+        ]
+      },
+      "OpenShiftDto": {
+        "type": "object",
+        "properties": {
+          "openingBalance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999999999999
+          }
+        },
+        "required": [
+          "openingBalance"
         ]
       },
       "CreateShiftDto": {
@@ -16340,7 +16766,8 @@
           "reason": {
             "type": "string",
             "enum": [
-              "ORDER_CANCELLED"
+              "ORDER_CANCELLED",
+              "DEPOSIT_SETTLEMENT"
             ]
           },
           "channel": {
@@ -16605,6 +17032,10 @@
         "properties": {
           "cashCollected": {
             "type": "number"
+          },
+          "cashBalance": {
+            "type": "number",
+            "description": "Số dư gồm tiền đầu ca và thu trừ chi"
           },
           "openOrders": {
             "type": "array",
@@ -17200,6 +17631,16 @@
           "reportedBy": {
             "type": "string",
             "nullable": true
+          },
+          "recordedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nội bộ, chỉ ở chi tiết"
+          },
+          "verifiedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nội bộ, chỉ ở chi tiết"
           },
           "severity": {
             "type": "string"

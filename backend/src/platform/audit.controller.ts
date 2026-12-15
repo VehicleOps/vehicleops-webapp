@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Roles, Scope } from './access/decorators';
 import type { AccessScope } from './access/scope';
@@ -20,6 +20,11 @@ class AuditEventDto {
   @ApiProperty({ nullable: true, type: String }) actorRole!: string | null;
 }
 
+class AuditPage {
+  @ApiProperty({ type: [AuditEventDto] }) items!: AuditEventDto[];
+  @ApiProperty() meta!: { total: number; page: number; pageSize: number };
+}
+
 class AuditQuery extends PageQuery {
   @ApiPropertyOptional() @IsOptional() @IsUUID() actorId?: string;
   @ApiPropertyOptional({ description: 'Nhiều giá trị, phân tách bằng dấu phẩy' }) @IsOptional() @IsString() @MaxLength(200) entityType?: string;
@@ -30,6 +35,7 @@ class AuditQuery extends PageQuery {
 // Giám đốc chỉ xem thay đổi tham số, văn bản điều khoản (docs/backend/04, C-55); ROM chỉ xem sự kiện của chi nhánh mình.
 const DIRECTOR_ENTITIES = ['PolicyParameter', 'PolicyVersion'];
 
+@ApiExtraModels(AuditEventDto, AuditPage)
 @ApiTags('audit')
 @ApiBearerAuth()
 @Controller('audit-events')
@@ -37,7 +43,10 @@ export class AuditController {
   constructor(private readonly db: Database) {}
 
   // Có page hoặc pageSize thì trả { items, meta }; không có thì trả mảng (màn lịch sử chính sách GD-04).
-  @Get() @Roles('IT_ADMIN', 'GIAM_DOC', 'ROM') @ApiOkResponse({ type: [AuditEventDto] })
+  @Get() @Roles('IT_ADMIN', 'GIAM_DOC', 'ROM') @ApiOkResponse({ description: 'Mảng khi không có page, pageSize; { items, meta } khi có', schema: { oneOf: [
+    { type: 'array', items: { $ref: getSchemaPath(AuditEventDto) } },
+    { $ref: getSchemaPath(AuditPage) },
+  ] } })
   async list(@Scope() scope: AccessScope, @Query() query: AuditQuery) {
     const errors = [];
     for (const field of ['from', 'to'] as const) {

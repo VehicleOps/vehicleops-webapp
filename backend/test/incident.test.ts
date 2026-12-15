@@ -55,6 +55,22 @@ describe('I01, TC-INC-001', () => {
       FROM incident i JOIN audit_event a ON a.entity_id = i.id::text WHERE i.id = $1`, [id])).toEqual([{ transition: 'I01', owner: true }]);
   });
 
+  it('T-76: chi tiết sự cố có tên người ghi nhận và xác minh cho nội bộ, khách không có', async () => {
+    const { orderId, nvvh, rom } = await deliveredOrder();
+    const kh = await bearer(t, 'kh1');
+    const id = (await report(kh, { rentalOrderId: orderId })).body.id as string;
+    const path = '/incidents/' + id;
+    expect((await api(rom).get(path)).body).toMatchObject({ recordedByName: 'Lê Thảo', verifiedByName: null });
+    const version = (await api(nvvh).get(path)).body.version as number;
+    expect((await api(nvvh).post(path + '/verify', version, { findings: 'Đã kiểm tra xe tại quầy' })).status).toBe(200);
+    const asRom = (await api(rom).get(path)).body;
+    expect(typeof asRom.verifiedByName).toBe('string');
+    expect(asRom.verifiedByName).not.toBe('');
+    const asCustomer = (await api(kh).get(path)).body;
+    expect(asCustomer).not.toHaveProperty('recordedByName');
+    expect(asCustomer).not.toHaveProperty('verifiedByName');
+  });
+
   it('NVVH gửi mã ngoại tuyến, suy ra lượt thuê khi chỉ có xe và liên kết được V06', async () => {
     const { nvvh, orderId, vehicleId, rom } = await deliveredOrder();
     const id = randomUUID();

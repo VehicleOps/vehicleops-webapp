@@ -30,6 +30,18 @@ function validate(path: string, method: string, status: number, body: unknown): 
   expect(ok, JSON.stringify(ajv.errors)).toBe(true);
 }
 
+describe('D-63 hợp đồng bổ sung', () => {
+  it('T-78: OpenAPI 3.0.3, RefundView.reason đủ hai giá trị, /audit-events mô tả hai dạng', () => {
+    expect((doc as unknown as { openapi: string }).openapi).toBe('3.0.3');
+    const schemas = doc.components!.schemas as Record<string, { properties: Record<string, { enum?: string[] }> }>;
+    expect(schemas.RefundView!.properties.reason!.enum).toEqual(['ORDER_CANCELLED', 'DEPOSIT_SETTLEMENT']);
+    const op = (doc.paths['/api/v1/audit-events'] as Record<string, { responses: Record<string, { content: Record<string, { schema: { oneOf: { type?: string; $ref?: string }[] } }> }> }>).get!;
+    const oneOf = op.responses['200']!.content['application/json']!.schema.oneOf;
+    expect(oneOf).toHaveLength(2);
+    expect(oneOf.some((s) => s.type === 'array')).toBe(true);
+  });
+});
+
 describe('OpenAPI (P1-11)', () => {
   it('có endpoint xác thực và P2, không có route test-support hay health', () => {
     const operations = Object.entries(doc.paths).flatMap(([p, item]) => Object.keys(item as object).map((m) => `${m.toUpperCase()} ${p}`));

@@ -81,7 +81,7 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
   const options = new DocumentBuilder()
     .setTitle('VehicleOps API')
     .setVersion('0.1.0')
-    .setOpenAPIVersion('3.1.0')
+    .setOpenAPIVersion('3.0.3')
     .addBearerAuth()
     .addCookieAuth('refresh_token')
     .build();

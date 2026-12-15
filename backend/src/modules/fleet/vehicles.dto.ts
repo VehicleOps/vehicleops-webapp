@@ -31,8 +31,49 @@ export class VehicleView {
   @ApiProperty({ nullable: true, type: String }) retiredAt!: string | null;
   @ApiProperty({ nullable: true, type: String, description: 'Ngày hết hạn sớm nhất của các giấy tờ có thời hạn' }) docsExpireAt!: string | null;
   @ApiProperty({ type: [VehicleDocumentView] }) documents!: VehicleDocumentView[];
+  @ApiProperty({ type: [String], description: 'Lệnh người gọi được thực hiện ở trạng thái hiện tại: activate, restore, recover, retire, out-of-service' }) allowedActions!: string[];
   @ApiProperty() version!: number;
   @ApiProperty() etag!: string;
+}
+
+export class ScheduleQuery {
+  @ApiProperty() @IsUUID() branchId!: string;
+  @ApiProperty({ format: 'date-time' }) @IsString() from!: string;
+  @ApiProperty({ format: 'date-time' }) @IsString() to!: string;
+}
+
+class ScheduleVehicle {
+  @ApiProperty() id!: string;
+  @ApiProperty() plate!: string;
+  @ApiProperty() modelName!: string;
+  @ApiProperty() status!: string;
+}
+
+class ScheduleBlock {
+  @ApiProperty() from!: string;
+  @ApiProperty() to!: string;
+  @ApiProperty() status!: string;
+}
+
+class ScheduleBooking extends ScheduleBlock {
+  @ApiProperty() orderId!: string;
+  @ApiProperty() returnAt!: string;
+}
+
+class ScheduleMaintenance extends ScheduleBlock {
+  @ApiProperty() id!: string;
+}
+
+class ScheduleRow {
+  @ApiProperty({ type: ScheduleVehicle }) vehicle!: ScheduleVehicle;
+  @ApiProperty({ type: [ScheduleBooking] }) bookings!: ScheduleBooking[];
+  @ApiProperty({ type: [ScheduleMaintenance] }) maintenance!: ScheduleMaintenance[];
+}
+
+export class VehicleSchedule {
+  @ApiProperty() from!: string;
+  @ApiProperty() to!: string;
+  @ApiProperty({ type: [ScheduleRow] }) items!: ScheduleRow[];
 }
 
 export class VehiclePage {

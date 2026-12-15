@@ -235,6 +235,14 @@ export class IncidentService {
   async detail(scope: AccessScope, id: string): Promise<IncidentView> {
     const row = await this.scopedIncident(scope, id);
     const view = (await this.views(scope, [row]))[0]!;
+    if (scope.audience === 'internal') {
+      // D-63: tên người ghi nhận (nhân viên hoặc khách gửi) và người xác minh, chỉ cho người dùng nội bộ.
+      const ids = [row.recorded_by_staff_id ?? row.reported_by_customer_id, row.verified_by_staff_id].filter((v): v is string => Boolean(v));
+      const accounts = ids.length ? await this.db.client.account.findMany({ where: { id: { in: ids } }, select: { id: true, full_name: true } }) : [];
+      const names = new Map(accounts.map((a) => [a.id, a.full_name]));
+      view.recordedByName = names.get(row.recorded_by_staff_id ?? row.reported_by_customer_id ?? '') ?? null;
+      view.verifiedByName = row.verified_by_staff_id ? names.get(row.verified_by_staff_id) ?? null : null;
+    }
     if (scope.audience === 'internal' && row.verified_by_staff_id && row.verified_at) {
       const findings = await verificationFindings(this.db.client, row.id);
       if (findings) view.verification = { findings, by: row.verified_by_staff_id, at: row.verified_at.toISOString() };

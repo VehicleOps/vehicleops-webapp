@@ -156,6 +156,7 @@ describe('phương tiện (WI-13)', () => {
     const { rom, vehicle } = await setup();
     const path = `/api/v1/vehicles/${vehicle.id as string}`;
     const activate = (ifMatch: string) => t.http().post(`${path}/activate`).set('Authorization', rom).set('If-Match', ifMatch);
+    expect((await t.http().get(path).set('Authorization', rom)).body.allowedActions).toEqual(['activate', 'retire']);
     const none = await activate('"v1"');
     expect(none.status).toBe(422);
     expect(none.body.errors.map((e: { target: string }) => e.target)).toEqual(['REGISTRATION', 'TECHNICAL_INSPECTION', 'LIABILITY_INSURANCE']);
@@ -174,6 +175,11 @@ describe('phương tiện (WI-13)', () => {
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ status: 'AVAILABLE', version: 2, docsExpireAt: '2030-01-01' });
     expect((await activate('"v2"')).status).toBe(409);
+    // D-63: xe vừa khôi phục sau khi từng khai thác chỉ cho khôi phục và thanh lý, không cho kích hoạt lần đầu.
+    expect((await t.http().get(path).set('Authorization', rom)).body.allowedActions).toEqual([]);
+    await ownerQuery(`UPDATE vehicle SET status = 'OUT_OF_SERVICE' WHERE id = $1`, [vehicle.id]);
+    expect((await t.http().get(path).set('Authorization', rom)).body.allowedActions).toEqual(['restore', 'retire']);
+    expect((await t.http().get(path).set('Authorization', await bearer(t, 'nvvh-q1'))).body.allowedActions).toEqual([]);
     expect(await ownerQuery(`SELECT 1 FROM audit_event WHERE entity_type = 'Vehicle' AND entity_id = $1 AND action = 'ACTIVATE' AND from_state = 'OUT_OF_SERVICE' AND to_state = 'AVAILABLE'`, [vehicle.id])).toHaveLength(1);
   });
 

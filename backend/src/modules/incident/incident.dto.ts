@@ -140,6 +140,8 @@ export class IncidentView {
   @ApiPropertyOptional() branchId?: string;
   @ApiPropertyOptional() source?: string;
   @ApiPropertyOptional({ type: String, nullable: true }) reportedBy?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nội bộ, chỉ ở chi tiết' }) recordedByName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nội bộ, chỉ ở chi tiết' }) verifiedByName?: string | null;
   @ApiPropertyOptional() severity?: string;
   @ApiPropertyOptional() priority?: string;
   @ApiPropertyOptional({ type: String, nullable: true }) verifyDeadlineAt?: string | null;

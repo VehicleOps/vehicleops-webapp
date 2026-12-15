@@ -73,6 +73,23 @@ describe('nhận lại xe (R09, R10, R11, V05)', () => {
     expect((await api(rom).post(path + '/retire', version + 1)).body.status).toBe('RETIRED');
   });
 
+  it('T-77: allowedActions của xe theo vai trò, V06 và thu hồi; danh sách trả cùng kết quả', async () => {
+    const { vehicleId, nvvh, rom } = await deliveredOrder();
+    const path = `/vehicles/${vehicleId}`;
+    const actions = async (auth: string) => (await api(auth).get(path)).body.allowedActions as string[];
+    expect(await actions(nvvh)).toEqual(['out-of-service']);
+    expect(await actions(rom)).toEqual(['out-of-service']);
+    expect(await actions(await bearer(t, 'gd1'))).toEqual([]);
+    const version = (await api(nvvh).get(path)).body.version as number;
+    expect((await api(nvvh).post(path + '/out-of-service', version, { reason: 'Xe bị tạm giữ' })).status).toBe(200);
+    expect(await actions(nvvh)).toEqual([]);
+    expect(await actions(rom)).toEqual(['recover', 'retire']);
+    const listed = (await api(rom).get('/vehicles?status=OUT_OF_SERVICE')).body.items as { id: string; allowedActions: string[] }[];
+    expect(listed.find((v) => v.id === vehicleId)?.allowedActions).toEqual(['recover', 'retire']);
+    expect((await api(rom).post(path + '/recover', version + 1)).status).toBe(200);
+    expect(await actions(rom)).toEqual([]);
+  });
+
   it('V05 và thu hồi bị chặn nếu thiếu V06 của đơn', async () => {
     const { orderId, vehicleId, nvvh, rom } = await deliveredOrder();
     await ownerQuery("UPDATE vehicle SET status = 'OUT_OF_SERVICE' WHERE id = $1", [vehicleId]);
@@ -111,7 +128,7 @@ describe('nhận lại xe (R09, R10, R11, V05)', () => {
 });
 
 describe('đối chiếu và quyết toán cọc (K05, R12, D05 đến D09)', () => {
-  it('trả đúng hạn, không hư hỏng: giữ cọc dự phòng 30%, phần còn lại chờ hoàn; hết hạn giữ thì tất toán', async () => {
+  it('T-73, T-74: trả đúng hạn, không hư hỏng: giữ cọc dự phòng 30%, phần còn lại chờ hoàn; hết hạn giữ thì tất toán', async () => {
     const { orderId, q1, nvvh } = await deliveredOrder();
     const done = await returnedAndSigned(nvvh, orderId);
     expect(done.status).toBe(200);
@@ -128,7 +145,16 @@ describe('đối chiếu và quyết toán cọc (K05, R12, D05 đến D09)', ()
     const later = await bearer(t, 'nvvh-q1');
     expect(await order(later, orderId)).toMatchObject({ status: 'SETTLED', pendingCashRefund: 1500000, deposit: { status: 'REFUNDED' } });
     await openShift(await bearer(t, 'rom1'), q1, 'nvvh-q1');
-    expect((await pay(later, 1500000)).status).toBe(201);
+    const denied = await pay(later, 1500000);
+    expect(denied.status).toBe(422);
+    expect(denied.body.errors).toEqual([{ code: 'INSUFFICIENT_CASH', target: 'cashFloat' }]);
+    expect((await api(later).get('/shifts/current')).body.balance).toBe(0);
+    expect(await order(later, orderId)).toMatchObject({ pendingCashRefund: 1500000 });
+    expect(await depositRow(orderId)).toMatchObject({ refunded: 3500000 });
+    await openShift(await bearer(t, 'rom1'), q1, 'nvvh-q1b', 2000000);
+    const next = await bearer(t, 'nvvh-q1b');
+    expect((await pay(next, 1500000)).status).toBe(201);
+    expect((await api(next).get('/shifts/current')).body.balance).toBe(500000);
     expect(await depositRow(orderId)).toMatchObject({ status: 'REFUNDED', refunded: 5000000 });
     expect((await api(later).get('/refunds')).body.items.map((r: { reason: string; status: string }) => [r.reason, r.status])).toEqual([['DEPOSIT_SETTLEMENT', 'SUCCEEDED'], ['DEPOSIT_SETTLEMENT', 'SUCCEEDED']]);
   });
