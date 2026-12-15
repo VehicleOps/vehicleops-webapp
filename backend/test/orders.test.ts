@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OrderCommandsService } from '../src/modules/rental/order-commands.service';
 import { bearer, ownerQuery, resetData, startApp, type Started } from './helpers';
-import { at, bodyFor, customerId, rentalApi } from './rental-fixtures';
+import { at, bodyFor, branch, customerId, rentalApi } from './rental-fixtures';
 
 let t: Started;
 beforeAll(async () => { t = await startApp(); });
@@ -16,6 +16,33 @@ const command = (auth: string, id: string, name: string, ifMatch: string, body: 
 const activeHolds = () => ownerQuery(`SELECT 1 FROM vehicle_schedule_hold WHERE is_active`);
 
 describe('danh sách, chi tiết đơn', () => {
+  it('QT-11 chỉ ROM đúng chi nhánh xem lịch giữ đang hiệu lực, có đệm và bảo dưỡng', async () => {
+    const { q1, q3, vios, car, rom } = await setup();
+    const vehicle = await car(vios, q1);
+    await car(vios, q3);
+    const kh = await bearer(t, 'kh1');
+    const orderId = await book(kh, bodyFor(vios, q1));
+    const schedule = (auth: string, branchId = q1, from = at(2), to = at(6)) =>
+      get(auth, '/vehicles/schedule').query({ branchId, from, to });
+    expect((await schedule(kh)).status).toBe(403);
+    expect((await schedule(await bearer(t, 'nvvh-q1'))).status).toBe(403);
+    expect((await schedule(rom, await branch('Chi nhánh Thủ Đức'))).status).toBe(403);
+    expect((await schedule(rom, q1, at(6), at(6))).status).toBe(400);
+    expect((await schedule(rom, q1, '2026-12-10T00:00:00')).status).toBe(400);
+    const rows = (await schedule(rom)).body.items;
+    expect(rows).toMatchObject([{ vehicle: { id: vehicle }, bookings: [{ orderId, from: at(3), returnAt: at(5), status: 'CONFIRMED' }], maintenance: [] }]);
+    const end = rows[0].bookings[0].to as string;
+    expect(Date.parse(end)).toBeGreaterThanOrEqual(Date.parse(at(5)));
+    expect((await schedule(rom, q1, at(2), at(3))).body.items[0].bookings).toEqual([]);
+    expect((await schedule(rom, q1, end, at(8))).body.items[0].bookings).toEqual([]);
+    expect((await get(kh, '/notifications')).body.items).toMatchObject([{ link: `/don/${orderId}`, read: false }]);
+    const job = await t.http().post('/api/v1/maintenance-orders').set('Authorization', rom)
+      .send({ vehicleId: vehicle, scheduledStartAt: at(9).slice(0, 10), reason: 'Bảo dưỡng định kỳ' });
+    expect(job.status).toBe(201);
+    expect((await schedule(rom, q1, at(8), at(11))).body.items[0].maintenance).toMatchObject([{ id: job.body.id, status: 'OPEN' }]);
+    expect((await schedule(rom)).body.items[0].maintenance).toEqual([]);
+  });
+
   it('khách chỉ thấy đơn của mình, không thấy xe, số điện thoại, điểm rủi ro; nhân viên theo chi nhánh', async () => {
     const { q1, q3, vios, car } = await setup();
     const vehicle = await car(vios, q1);
@@ -79,13 +106,18 @@ describe('duyệt và từ chối', () => {
     expect(await activeHolds()).toHaveLength(1);
     expect((await command(rom, id, 'approve', '"v2"')).status).toBe(409);
     expect((await get(kh, `/rental-orders/${id}`)).body.status).toBe('CONFIRMED');
+    expect((await get(kh, '/notifications')).body.items).toMatchObject([
+      { title: expect.stringContaining('Hạn ký hợp đồng và đặt cọc'), link: `/don/${id}`, read: false },
+    ]);
+    expect((await get(await bearer(t, 'kh2'), '/notifications')).body.items).toEqual([]);
   });
 
   it('T-05: xe vừa bị giữ thì yêu cầu duyệt bị từ chối, đơn vẫn chờ duyệt', async () => {
-    const { rom, q1, vios, id } = await pendingOrder();
+    const { rom, q1, vios, id, kh } = await pendingOrder();
     await book(await bearer(t, 'kh2'), bodyFor(vios, q1));
     const accepted = await command(rom, id, 'approve', '"v1"');
     expect(await result(rom, accepted.body.requestId)).toMatchObject({ status: 'REJECTED', reason: 'NO_VEHICLE_AVAILABLE', rentalOrderId: id, orderStatus: 'PENDING_APPROVAL' });
+    expect((await get(kh, '/notifications')).body.items).toEqual([]);
     expect(await activeHolds()).toHaveLength(1);
   });
 

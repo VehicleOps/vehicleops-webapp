@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, ValidateIf, Matches, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, ValidateIf, Matches, Max, Min } from 'class-validator';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -9,6 +9,17 @@ export class CreateShiftDto {
   @ApiProperty({ description: 'HH:mm' }) @Matches(TIME) startTime!: string;
   @ApiProperty({ description: 'HH:mm; không sau giờ bắt đầu thì là ngày hôm sau' }) @Matches(TIME) endTime!: string;
   @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @ArrayUnique() @IsUUID(undefined, { each: true }) staffIds!: string[];
+}
+
+export class OpenShiftDto {
+  @ApiProperty({ minimum: 0, maximum: 999999999999 }) @IsInt() @Min(0) @Max(999999999999) openingBalance!: number;
+}
+
+export class CurrentShiftView {
+  @ApiProperty({ type: String, nullable: true }) shiftId!: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Chưa mở két thì trả null' }) openingBalance!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) balance!: number | null;
+  @ApiProperty({ type: String, nullable: true }) pendingHandoverId!: string | null;
 }
 
 export class ShiftView {
@@ -86,7 +97,7 @@ export class RefundView {
   @ApiProperty() id!: string;
   @ApiProperty() rentalOrderId!: string;
   @ApiProperty() amount!: number;
-  @ApiProperty({ enum: ['ORDER_CANCELLED'] }) reason!: string;
+  @ApiProperty({ enum: ['ORDER_CANCELLED', 'DEPOSIT_SETTLEMENT'] }) reason!: string;
   @ApiProperty() channel!: string;
   @ApiProperty({ enum: ['PENDING', 'SUCCEEDED'] }) status!: string;
   @ApiProperty({ nullable: true, type: String }) completedAt!: string | null;

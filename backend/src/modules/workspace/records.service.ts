@@ -4,7 +4,7 @@ import { type AccessScope, canAccessBranch } from '../../platform/access/scope';
 import { Clock } from '../../platform/clock';
 import { Database } from '../../platform/database';
 import { problems } from '../../platform/problem';
-import { vnDateOf } from '../../platform/vn-date';
+import { startOfVnDay, vnDateOf } from '../../platform/vn-date';
 import { isRentalCharge } from '../finance/rental-fee';
 import type { CreateReviewDto, Kpi, OperationsReport, OrderTimeline, ReportQuery, ReviewComments, ReviewsReport, ReviewStat, ReviewView, TimelineItem, VehicleTimeline } from './records.dto';
 
@@ -143,7 +143,11 @@ export class RecordsService {
       return [key, { value, previous: last, changePercent: change }];
     }));
     const days = new Map<string, { date: string; revenue: number; orders: number; incidents: number }>();
-    for (let t = from.getTime(); t < to.getTime(); t += DAY) days.set(vnDateOf(new Date(t)), { date: vnDateOf(new Date(t)), revenue: 0, orders: 0, incidents: 0 });
+    // Kỳ 168 giờ có thể phủ hai ngày lẻ ở hai đầu. Chỉ làm tròn nhãn, giữ nguyên khoảng truy vấn.
+    for (let t = startOfVnDay(vnDateOf(from)).getTime(); t < to.getTime(); t += DAY) {
+      const date = vnDateOf(new Date(t));
+      days.set(date, { date, revenue: 0, orders: 0, incidents: 0 });
+    }
     for (const order of data.orders) {
       const day = days.get(vnDateOf(order.created_at));
       if (!day) continue;

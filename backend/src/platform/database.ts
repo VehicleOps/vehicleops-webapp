@@ -9,7 +9,7 @@ export type Tx = Prisma.TransactionClient;
 // Thứ tự khóa toàn cục (docs/backend/05 mục 9). `account` đứng đầu vì lệnh tài khoản không chạm bảng khác.
 export const LOCK_ORDER = [
   'account', 'rental_order', 'deposit', 'vehicle', 'vehicle_schedule_hold', 'inspection',
-  'incident', 'maintenance_order', 'shift_handover', 'payment',
+  'incident', 'maintenance_order', 'shift_handover', 'shift', 'cash_float', 'payment',
 ] as const;
 export type LockableTable = (typeof LOCK_ORDER)[number];
 

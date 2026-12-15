@@ -51,7 +51,10 @@ export class WorkQueueService {
       client.vehicle.findMany({ where: { status: { in: ['CLEANING', 'RETURNED_INSPECTING'] }, ...(branch && { managing_branch_id: branch }) }, include: { model: true }, orderBy: { plate_number: 'asc' }, take: LIMIT }),
       this.incidents.list(scope, { status: 'RECORDED', pageSize: LIMIT }),
       this.maintenance.list(scope, { status: 'OPEN,IN_PROGRESS,AT_GARAGE', pageSize: LIMIT }),
-      client.incidentAssignment.findMany({ where: { staff_id: scope.accountId, status: 'ASSIGNED' }, include: { incident: { include: { vehicle: { include: { model: true } } } } }, take: LIMIT }),
+      client.incidentAssignment.findMany({
+        where: { staff_id: scope.accountId, status: 'ASSIGNED', incident: { status: { in: ['PROCESSED', 'DISPUTED', 'CLOSED'] } } },
+        include: { incident: { include: { vehicle: { include: { model: true } } } } }, take: LIMIT,
+      }),
     ]);
 
     // Khoản chờ hoàn: tiền cọc (tính từ cọc) và tiền thuê của đơn ROM đã hủy (D-45).

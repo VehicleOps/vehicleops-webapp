@@ -64,10 +64,13 @@ export function handoverApi(app: () => Started) {
     return { ...s, orderId, vehicleId, nvvh: await bearer(app(), 'nvvh-q1') };
   }
 
-  async function openShift(rom: string, branchId: string, staff: string) {
+  async function openShift(rom: string, branchId: string, staff: string, openingBalance = 0) {
     const start = vnTime(app, -1);
     const res = await api(rom).post('/shifts', undefined, { branchId, date: start.slice(0, 10), startTime: start.slice(11, 16), endTime: vnTime(app, 7).slice(11, 16), staffIds: [await customerId(staff)] });
     expect(res.status).toBe(201);
+    const opened = await app().http().post('/api/v1/shifts/' + (res.body.id as string) + '/open')
+      .set('Authorization', await bearer(app(), staff)).set('Idempotency-Key', randomUUID()).send({ openingBalance });
+    expect(opened.status).toBe(201);
   }
 
   async function payDeposit(rom: string, branchId: string, nvvh: string, orderId: string) {

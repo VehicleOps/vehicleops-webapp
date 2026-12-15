@@ -13,12 +13,12 @@ let key = 0;
 export function rentalApi(app: () => Started) {
   const http = () => app().http();
 
-  async function setup() {
+  async function setup(depositAmount = 5000000) {
     const rom = await bearer(app(), 'rom1');
     const q1 = await branch('Chi nhánh Quận 1');
     const q3 = await branch('Chi nhánh Quận 3');
     const model = async (modelName: string) =>
-      (await http().post('/api/v1/vehicle-models').set('Authorization', rom).send({ brand: 'Toyota', modelName, modelYear: 2024, vehicleType: 'CAR', energySource: 'GASOLINE', seatingCapacity: 5, engineCc: 1496, dailyRate: 800000, hourlyRate: 120000, depositAmount: 5000000 })).body.id as string;
+      (await http().post('/api/v1/vehicle-models').set('Authorization', rom).send({ brand: 'Toyota', modelName, modelYear: 2024, vehicleType: 'CAR', energySource: 'GASOLINE', seatingCapacity: 5, engineCc: 1496, dailyRate: 800000, hourlyRate: 120000, depositAmount })).body.id as string;
     let n = 0;
     const car = async (modelId: string, branchId: string, insuredUntil = '2030-01-01') => {
       n += 1;

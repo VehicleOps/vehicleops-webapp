@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Shift } from '@prisma/client';
 import { type AccessScope, branchFilter, canAccessBranch } from '../../platform/access/scope';
 import { AuditService } from '../../platform/audit';
 import { Clock } from '../../platform/clock';
@@ -9,6 +9,7 @@ import { assertIfMatch } from '../../platform/occ';
 import { pageWindow } from '../../platform/pagination';
 import { problems } from '../../platform/problem';
 import { startOfVnDay, vnDateOf } from '../../platform/vn-date';
+import { assertHandoverReady, cashTotals } from './shifts.service';
 import { specOf } from '../policy/parameters.registry';
 import type {
   CreateHandoverDto, DiscrepancyDto, HandoverPage, HandoverSummary, HandoverView, ListHandoversQuery, ReportDiscrepanciesDto, ResolveHandoverDto, UpdateHandoverDto,
@@ -25,7 +26,7 @@ const INCLUDE = {
   assignees: { include: { staff: NAME }, orderBy: { assigned_at: 'desc' } },
 } satisfies Prisma.ShiftHandoverInclude;
 type Row = Prisma.ShiftHandoverGetPayload<{ include: typeof INCLUDE }>;
-type Stored = HandoverSummary & { cashInDrawer?: number };
+type Stored = HandoverSummary & { cashInDrawer?: number; cashRevision?: number };
 interface Notes {
   items?: DiscrepancyDto[];
   reportedByName?: string;
@@ -51,20 +52,30 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.sweeper);
   }
 
-  private async summary(branchId: string, shiftId: string): Promise<HandoverSummary> {
+  private async summary(branchId: string, shiftId: string): Promise<Stored> {
     const client = this.db.client;
-    const [payments, open, pickups, vehicles, incidents] = await Promise.all([
-      client.payment.findMany({ where: { method: 'CASH', status: 'SUCCESS', cash_float: { shift_id: shiftId } }, select: { amount: true, direction: true } }),
+    const [cash, open, pickups, vehicles, incidents] = await Promise.all([
+      cashTotals(client, shiftId),
       client.rentalOrder.findMany({ where: { status: { in: ['IN_PROGRESS', 'OVERDUE'] }, return_branch_id: branchId }, select: { id: true }, orderBy: { return_at: 'asc' } }),
       client.rentalOrder.findMany({ where: { status: 'CONFIRMED', pickup_branch_id: branchId }, select: { id: true }, orderBy: { pickup_at: 'asc' } }),
       client.vehicle.findMany({ where: { managing_branch_id: branchId, status: { notIn: ['RETIRED', 'IN_USE'] } }, select: { id: true, status: true }, orderBy: { plate_number: 'asc' } }),
       client.incident.findMany({ where: { branch_id: branchId, status: { not: 'CLOSED' } }, select: { id: true }, orderBy: { recorded_at: 'asc' } }),
     ]);
     return {
-      cashCollected: payments.reduce((sum, p) => sum + (p.direction === 'IN' ? 1 : -1) * Number(p.amount), 0),
+      cashCollected: cash?.net ?? 0, cashBalance: cash?.balance ?? 0, cashRevision: cash?.revision ?? 0,
       openOrders: open.map((o) => o.id), pendingPickups: pickups.map((o) => o.id),
       vehiclesAtBranch: vehicles.map((v) => ({ id: v.id, status: v.status })), openIncidents: incidents.map((i) => i.id),
     };
+  }
+
+  // Phiên bản nháp gồm cả các biến động két kể từ lần lưu gần nhất. GET không ghi vào CSDL.
+  private async refreshDraft(row: Row): Promise<Row> {
+    if (row.status !== 'DRAFT') return row;
+    const stored = row.summary as unknown as Stored;
+    const summary = await this.summary(row.from_shift.branch_id, row.from_shift_id);
+    const changes = (summary.cashRevision ?? 0) - (stored.cashRevision ?? 0);
+    if (!changes && stored.cashInDrawer !== undefined) summary.cashInDrawer = stored.cashInDrawer;
+    return { ...row, version: row.version + changes, summary: summary as unknown as Prisma.JsonValue };
   }
 
   private async deadlines(ids: string[]): Promise<Map<string, Date>> {
@@ -81,9 +92,11 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
       this.deadlines(ids),
       this.db.client.auditEvent.findMany({ where: { entity_type: 'ShiftHandover', entity_id: { in: ids }, action: { in: ['REPORT_DISCREPANCY', 'RESOLVE'] } }, select: { entity_id: true, payload: true } }),
     ]);
-    return rows.map((row) => {
+    const current = await Promise.all(rows.map((row) => this.refreshDraft(row)));
+    return current.map((row) => {
       const notes = Object.assign({}, ...events.filter((e) => e.entity_id === row.id).map((e) => e.payload as Notes)) as Notes;
       const { cashInDrawer, ...summary } = row.summary as unknown as Stored;
+      delete summary.cashRevision;
       const shift = row.from_shift;
       const submitter = shift.staff_id;
       const receiver = row.acknowledged_by?.account.full_name;
@@ -100,7 +113,7 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
         summary, ...(cashInDrawer !== undefined && { cashInDrawer }),
         discrepancies: items,
         comparison: items.map((x) => {
-          const declared = x.type === 'CASH' ? (cashInDrawer ?? summary.cashCollected) : null;
+          const declared = x.type === 'CASH' ? (cashInDrawer ?? summary.cashBalance ?? summary.cashCollected) : null;
           const counted = x.countedValue ?? null;
           return { type: x.type, description: x.description, declaredValue: declared, countedValue: counted, difference: declared !== null && counted !== null ? counted - declared : null, photoFileIds: [] };
         }),
@@ -149,10 +162,15 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
       await this.db.lock('account', [scope.accountId]);
       const now = this.clock.now();
       const shift = await tx.shift.findFirst({
-        where: { staff_id: scope.accountId, branch_id: { in: scope.branchIds }, started_at: { lte: now }, OR: [{ ended_at: null }, { ended_at: { gt: new Date(now.getTime() - 86400_000) } }], handover_from: null },
+        where: { staff_id: scope.accountId, branch_id: { in: scope.branchIds }, started_at: { lte: now }, OR: [{ ended_at: null }, { ended_at: { gt: new Date(now.getTime() - 86400_000) } }] },
         orderBy: { started_at: 'desc' },
       });
       if (!shift) throw problems.guardFailed('Không có ca để bàn giao', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
+      await this.db.lock('shift', [shift.id]);
+      if (await tx.shiftHandover.findUnique({ where: { from_shift_id: shift.id } })) {
+        throw problems.guardFailed('Ca đã có biên bản bàn giao', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
+      }
+      await this.checkIncoming(tx, shift);
       const created = await tx.shiftHandover.create({
         data: { from_shift_id: shift.id, status: 'DRAFT', handover_note: dto.notes?.trim() || null, summary: (await this.summary(shift.branch_id, shift.id)) as unknown as Prisma.InputJsonValue, submitted_at: now },
       });
@@ -161,16 +179,25 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private async checkIncoming(tx: Tx, shift: Shift) {
+    // Két đã mở độc lập không nhận thêm tiền từ ca khác trong cùng chi nhánh.
+    if (!await tx.cashFloat.findUnique({ where: { shift_id: shift.id }, select: { id: true } })) {
+      await assertHandoverReady(tx, shift);
+    }
+  }
+
   private async locked(scope: AccessScope, id: string, ifMatch: string | undefined, command: string, from: string[]): Promise<Row> {
     await this.db.lock('shift_handover', [id]);
-    const row = await this.load(scope, id);
+    const stored = await this.load(scope, id);
+    if (stored.status === 'DRAFT') await this.db.lock('shift', [stored.from_shift_id]);
+    const row = await this.refreshDraft(stored);
     assertIfMatch(ifMatch, row.version);
     if (!from.includes(row.status)) throw problems.conflict('INVALID_TRANSITION', `Không có chuyển trạng thái "${command}" từ ${row.status}`);
     return row;
   }
 
   private async save(row: Row, data: Prisma.ShiftHandoverUncheckedUpdateInput, action: string, payload: Record<string, unknown>, actorId?: null): Promise<void> {
-    const updated = await this.db.client.shiftHandover.update({ where: { id: row.id }, data: { ...data, version: { increment: 1 } } });
+    const updated = await this.db.client.shiftHandover.update({ where: { id: row.id }, data: { ...data, version: row.version + 1 } });
     await this.audit.record({ action, entityType: 'ShiftHandover', entityId: row.id, entityVersion: updated.version, fromState: row.status, toState: updated.status, branchId: row.from_shift.branch_id, ...(actorId === null && { actorId }), payload });
   }
 
@@ -184,7 +211,7 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
       this.assertSubmitter(scope, row);
       await this.save(row, {
         ...(dto.notes !== undefined && { handover_note: dto.notes.trim() || null }),
-        ...(dto.cashInDrawer !== undefined && { summary: { ...(row.summary as object), cashInDrawer: dto.cashInDrawer } }),
+        summary: { ...(row.summary as object), ...(dto.cashInDrawer !== undefined && { cashInDrawer: dto.cashInDrawer }) },
       }, 'EDIT', {});
       return this.detail(scope, id);
     });
@@ -195,8 +222,8 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
     return this.db.run(async (tx) => {
       const row = await this.locked(scope, id, ifMatch, 'submit', ['DRAFT']);
       this.assertSubmitter(scope, row);
-      const { cashInDrawer } = row.summary as unknown as Stored;
-      const summary = { ...(await this.summary(row.from_shift.branch_id, row.from_shift_id)), ...(cashInDrawer !== undefined && { cashInDrawer }) };
+      await this.checkIncoming(tx, row.from_shift);
+      const summary = row.summary;
       await this.save(row, { status: 'SUBMITTED', submitted_at: this.clock.now(), summary: summary as unknown as Prisma.InputJsonValue }, 'SUBMIT', { transition: 'H02' });
       await this.notify(tx, row, 'NVVH', 'HANDOVER_SUBMITTED', 'Có bàn giao ca cần tiếp nhận.');
       return this.detail(scope, id);
@@ -208,6 +235,17 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
     await tx.notification.createMany({ data: people.map((p) => ({ recipient_account_id: p.staff_id, notif_type: type, channel: 'IN_APP' as const, ref_type: 'ShiftHandover', ref_id: row.id, sent_at: this.clock.now(), content })) });
   }
 
+  private async lockTransfer(row: Row, receiverId: string | null) {
+    // Nháp ca sau có thể đã lập trước H01 của ca này. Khóa theo chiều bàn giao, trước khóa ca.
+    if (receiverId) {
+      const draft = await this.db.client.shiftHandover.findUnique({
+        where: { from_shift_id: receiverId }, select: { id: true, status: true },
+      });
+      if (draft?.status === 'DRAFT') await this.db.lock('shift_handover', [draft.id]);
+    }
+    await this.db.lock('shift', [row.from_shift_id, ...(receiverId ? [receiverId] : [])]);
+  }
+
   // Người nhận phải khác người gửi và đang trong ca bắt đầu sau ca bàn giao.
   private async receivingShift(tx: Tx, scope: AccessScope, row: Row) {
     if (row.from_shift.staff_id === scope.accountId) throw problems.forbidden('Người tiếp nhận không được là người gửi', 'CONFLICT_OF_DUTY');
@@ -216,7 +254,12 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
       where: { staff_id: scope.accountId, branch_id: row.from_shift.branch_id, started_at: { lte: now, gt: row.from_shift.started_at }, OR: [{ ended_at: null }, { ended_at: { gt: now } }], handover_to: null },
     });
     if (!shift) throw problems.guardFailed('Bạn chưa có ca tiếp nhận đang mở', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
-    return shift;
+    await this.lockTransfer(row, shift.id);
+    const receiver = await tx.shift.findUniqueOrThrow({ where: { id: shift.id }, include: { cash_float: true, handover_to: true, handover_from: true } });
+    if (receiver.cash_float || receiver.handover_to || (receiver.handover_from && receiver.handover_from.status !== 'DRAFT') || (receiver.ended_at && receiver.ended_at <= this.clock.now())) {
+      throw problems.guardFailed('Ca không thể nhận thêm két', [{ code: 'CASH_FLOAT_ALREADY_OPEN', target: 'shift' }]);
+    }
+    return receiver;
   }
 
   // Đóng ca trước; két của ca sau mở bằng số tiền bàn giao.
@@ -226,9 +269,20 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
     if ((!shift.ended_at || shift.ended_at > now) && now > shift.started_at) await tx.shift.update({ where: { id: shift.id }, data: { ended_at: now } });
     const stored = row.summary as unknown as Stored;
     const float = await tx.cashFloat.findUnique({ where: { shift_id: shift.id } });
-    const balance = stored.cashInDrawer ?? Number(float?.opening_balance ?? 0) + stored.cashCollected;
+    const report = row.status === 'DISCREPANCY' ? await tx.auditEvent.findFirst({
+      where: { entity_type: 'ShiftHandover', entity_id: row.id, action: 'REPORT_DISCREPANCY' }, select: { payload: true },
+    }) : null;
+    const counted = (report?.payload as Notes | undefined)?.items?.find((i) => i.type === 'CASH')?.countedValue;
+    const balance = counted ?? stored.cashInDrawer ?? Number(float?.opening_balance ?? 0) + stored.cashCollected;
     await tx.cashFloat.upsert({ where: { shift_id: shift.id }, create: { shift_id: shift.id, opening_balance: 0, closing_balance: balance }, update: { closing_balance: balance } });
-    if (toShiftId) await tx.cashFloat.upsert({ where: { shift_id: toShiftId }, create: { shift_id: toShiftId, opening_balance: balance }, update: { opening_balance: balance } });
+    if (!toShiftId) return;
+    await tx.cashFloat.create({ data: { shift_id: toShiftId, opening_balance: balance } });
+    const draft = await tx.shiftHandover.findUnique({ where: { from_shift_id: toShiftId }, include: INCLUDE });
+    if (draft?.status === 'DRAFT') {
+      // Số đếm trước khi nhận két không còn giá trị. Giữ ghi chú và yêu cầu đối chiếu lại.
+      const summary = await this.summary(shift.branch_id, toShiftId);
+      await this.save(draft, { summary: summary as unknown as Prisma.InputJsonValue }, 'EDIT', { incomingHandoverId: row.id });
+    }
   }
 
   // H03
@@ -250,12 +304,19 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
       const row = await this.locked(scope, id, ifMatch, 'discrepancies', ['SUBMITTED']);
       const shift = await this.receivingShift(tx, scope, row);
       const stored = row.summary as unknown as Stored;
+      const declared = stored.cashInDrawer ?? stored.cashBalance ?? stored.cashCollected;
+      const cashIndex = items.findIndex((item) => item.type === 'CASH');
       await tx.handoverDiscrepancy.createMany({
-        data: items.map((i) => {
-          const expected = i.type === 'CASH' ? (stored.cashInDrawer ?? stored.cashCollected) : 1;
-          // Ràng buộc của nhóm đòi hai giá trị khác nhau; mục không đo được ghi 1 và 0, nội dung khai báo ở lưu vết.
-          const actual = i.countedValue !== undefined && i.countedValue !== expected ? i.countedValue : expected === 0 ? 1 : 0;
-          return { handover_id: id, kind: i.type, expected_value: expected, actual_value: actual, note: i.description };
+        data: items.map((i, index) => {
+          const row = { handover_id: id, kind: i.type, note: i.description };
+          if (i.type === 'CASH') {
+            const field = `items[${index}].countedValue`;
+            if (i.countedValue == null) throw problems.validation([{ field, code: 'REQUIRED' }]);
+            if (i.countedValue === declared || index !== cashIndex) throw problems.validation([{ field, code: 'INVALID_VALUE' }]);
+            return { ...row, expected_value: declared, actual_value: i.countedValue };
+          }
+          // Ràng buộc đòi hai giá trị khác nhau cho cả mục không đo được.
+          return { ...row, expected_value: 1, actual_value: i.countedValue != null && i.countedValue !== 1 ? i.countedValue : 0 };
         }),
       });
       const me = await tx.account.findUniqueOrThrow({ where: { id: scope.accountId }, select: { full_name: true } });
@@ -291,6 +352,7 @@ export class HandoversService implements OnModuleInit, OnModuleDestroy {
     if (resolution.length < 3) throw problems.validation([{ field: 'resolution', code: 'TOO_SHORT' }]);
     return this.db.run(async (tx) => {
       const row = await this.locked(scope, id, ifMatch, 'resolve', ['DISCREPANCY', 'ESCALATED']);
+      await this.lockTransfer(row, row.to_shift_id);
       const branchId = row.from_shift.branch_id;
       const now = this.clock.now();
       let responsiblePersonName: string | undefined;

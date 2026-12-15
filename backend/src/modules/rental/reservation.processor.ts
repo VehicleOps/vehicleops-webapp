@@ -103,6 +103,18 @@ export class ReservationProcessor implements OnModuleInit {
     await this.audit.record({ action: from ? 'APPROVE' : 'CREATE', entityType: 'RentalOrder', entityId: orderId, entityVersion: version, ...(from && { fromState: from }), toState: to, branchId: request.pickup_branch_id, actorId: request.created_by_account_id, payload: { transition } });
   }
 
+  private async notifyConfirmed(tx: Tx, order: { id: string; customer_id: string; hold_expires_at: Date | null }, now: Date) {
+    const deadline = order.hold_expires_at?.toLocaleString('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit',
+      day: '2-digit', month: '2-digit', year: 'numeric',
+    });
+    await tx.notification.create({ data: {
+      recipient_account_id: order.customer_id, channel: 'IN_APP', notif_type: 'ORDER_CONFIRMED',
+      ref_type: 'RentalOrder', ref_id: order.id, sent_at: now,
+      content: deadline ? `Đơn đã được xác nhận. Hạn ký hợp đồng và đặt cọc là ${deadline} (giờ Việt Nam).` : 'Đơn đã được xác nhận tại quầy.',
+    } });
+  }
+
   // R01: chờ ROM duyệt, chưa giữ lịch, chưa chốt giá, chưa tạo cọc.
   private async createPending(tx: Tx, request: ReservationRequest): Promise<string> {
     const order = await tx.rentalOrder.create({ data: { ...(await this.orderData(tx, request, this.clock.now())), status: 'PENDING_APPROVAL' } });
@@ -120,6 +132,7 @@ export class ReservationProcessor implements OnModuleInit {
     });
     await this.reserve(tx, order.id, request, allocation);
     await this.record(order.id, request, order.version, null, order.status, 'R02');
+    await this.notifyConfirmed(tx, order, allocation.now);
     return order.id;
   }
 
@@ -143,6 +156,7 @@ export class ReservationProcessor implements OnModuleInit {
       });
       await this.reserve(tx, orderId, request, allocation);
       await this.record(orderId, request, updated.version, order.status, updated.status, 'R03');
+      await this.notifyConfirmed(tx, updated, allocation.now);
       await this.succeed(tx, requestId, {});
     });
   }

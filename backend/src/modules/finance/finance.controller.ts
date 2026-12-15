@@ -6,7 +6,7 @@ import { Roles, Scope } from '../../platform/access/decorators';
 import type { AccessScope } from '../../platform/access/scope';
 import { ApiConflict } from '../../platform/api-conflict';
 import { Idempotent } from '../../platform/idempotency';
-import { CashPaymentDto, CashPaymentView, CreateShiftDto, DepositDetailView, RefundList, ShiftList, ShiftView } from './finance.dto';
+import { CashPaymentDto, CashPaymentView, CreateShiftDto, CurrentShiftView, OpenShiftDto, DepositDetailView, RefundList, ShiftList, ShiftView } from './finance.dto';
 import { DepositListQuery, DepositPage, DepositRecord, RemindDebtDto } from './deposits.dto';
 import { DepositsService } from './deposits.service';
 import { PaymentsService } from './payments.service';
@@ -21,6 +21,16 @@ export class ShiftsController {
   @Get() @Roles('NVVH', 'ROM') @ApiOkResponse({ type: ShiftList })
   list(@Scope() scope: AccessScope) {
     return this.shifts.list(scope);
+  }
+
+  @Get('current') @Roles('NVVH') @ApiOkResponse({ type: CurrentShiftView })
+  current(@Scope() scope: AccessScope) {
+    return this.shifts.viewCurrent(scope);
+  }
+
+  @Post(':id/open') @Roles('NVVH') @Idempotent({ required: true }) @ApiHeader({ name: 'Idempotency-Key', required: true }) @ApiCreatedResponse({ type: CurrentShiftView })
+  open(@Param('id', ParseUUIDPipe) id: string, @Body() dto: OpenShiftDto, @Scope() scope: AccessScope) {
+    return this.shifts.open(scope, id, dto.openingBalance);
   }
 
   @Post() @Roles('ROM') @ApiCreatedResponse({ type: ShiftView })

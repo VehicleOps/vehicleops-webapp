@@ -26,10 +26,13 @@ export class PaymentsService {
       await this.db.lock('deposit', [order.deposit.id]);
       if (dto.amount !== Number(order.deposit.required_amount)) throw problems.guardFailed('Số tiền không khớp mức cọc', [{ code: 'AMOUNT_MISMATCH', target: 'amount' }]);
       const { shiftId, cashFloatId } = await this.shifts.current(tx, scope.accountId, order.pickup_branch_id);
+      // Có thể đã hết hạn trong lúc đợi khóa két, trước lượt quét hủy đơn.
+      const now = this.clock.now();
+      if (order.hold_expires_at && order.hold_expires_at <= now) throw problems.conflict('INVALID_TRANSITION', 'Đã hết hạn thu cọc');
       const payment = await tx.payment.create({
         data: {
           rental_order_id: order.id, deposit_id: order.deposit.id, cash_float_id: cashFloatId, collected_by_staff_id: scope.accountId,
-          purpose: 'DEPOSIT', direction: 'IN', method: 'CASH', amount: dto.amount, status: 'SUCCESS', created_at: this.clock.now(),
+          purpose: 'DEPOSIT', direction: 'IN', method: 'CASH', amount: dto.amount, status: 'SUCCESS', created_at: now,
         },
       });
       // held_amount do trigger của nhóm cộng từ payment.
@@ -112,7 +115,7 @@ export class PaymentsService {
 
   private async payOutRental(tx: Tx, scope: AccessScope, order: RentalOrder, chargeId: string): Promise<{ paymentId: string; amount: number; shiftId: string }> {
     const paid = await tx.payment.findFirstOrThrow({ where: { order_charge_id: chargeId, direction: 'IN', status: 'SUCCESS' } });
-    const { shiftId, cashFloatId } = await this.shifts.current(tx, scope.accountId, order.pickup_branch_id);
+    const { shiftId, cashFloatId } = await this.shifts.current(tx, scope.accountId, order.pickup_branch_id, Number(paid.amount));
     const refund = await tx.payment.create({
       data: {
         rental_order_id: order.id, order_charge_id: chargeId, reversal_of_payment_id: paid.id, cash_float_id: cashFloatId, collected_by_staff_id: scope.accountId,
@@ -199,7 +202,7 @@ export class PaymentsService {
       const due = pendingCashRefund(deposit, await this.depositMethod(tx, deposit.id));
       if (due <= 0) throw problems.conflict('INVALID_TRANSITION', 'Đơn không có khoản chờ hoàn');
       if (dto.amount > due) throw problems.guardFailed('Số tiền vượt khoản đang chờ hoàn', [{ code: 'AMOUNT_MISMATCH', target: 'amount' }]);
-      const { shiftId, cashFloatId } = await this.shifts.current(tx, scope.accountId, branchId);
+      const { shiftId, cashFloatId } = await this.shifts.current(tx, scope.accountId, branchId, dto.amount);
       // Hoàn cọc là khoản chi riêng, không phải giao dịch hoàn tác (ERD-28).
       const payment = await tx.payment.create({
         data: {

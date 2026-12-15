@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { HandoversService } from '../src/modules/finance/handovers.service';
 import { AssignmentsService } from '../src/modules/incident/assignments.service';
+import { startOfVnDay, vnDateOf } from '../src/platform/vn-date';
 import { handoverApi, inspectionApi } from './handover-fixtures';
 import { bearer, ownerQuery, resetData, startApp, type Started } from './helpers';
 import { at, branch, customerId, rentalApi } from './rental-fixtures';
@@ -30,6 +31,75 @@ describe('bàn giao ca (H01 đến H07)', () => {
     return { rom, q1, from, to, path: '/shift-handovers/' + (created.body.id as string), created: created.body };
   }
 
+  it('chờ từ lúc ca trước lập nháp, không tự mở két hay lập bàn giao trước khi nhận', async () => {
+    const { from, to, q1, path, created } = await world();
+    await shift('nvvh-q1b', q1, 1);
+    const current = (await api(to).get('/shifts/current')).body;
+    expect(current.pendingHandoverId).toBe(created.id);
+    const open = () => t.http().post('/api/v1/shifts/' + (current.shiftId as string) + '/open')
+      .set('Authorization', to).set('Idempotency-Key', randomUUID()).send({ openingBalance: 500000 });
+    const blocked = [{ code: 'HANDOVER_REQUIRED', target: 'shift' }];
+    expect((await open()).body.errors).toEqual(blocked);
+    const sent = await api(from).post(path + '/submit', 1);
+    expect((await api(to).post('/shift-handovers', undefined, {})).body.errors).toEqual(blocked);
+    expect((await open()).body.errors).toEqual(blocked);
+    expect((await api(to).post(path + '/acknowledge', sent.body.version)).body.status).toBe('ACKNOWLEDGED');
+    expect((await api(to).post('/shift-handovers', undefined, {})).status).toBe(201);
+  });
+
+  it('nháp của ca đã kết thúc từ ngày trước không chặn mở két đầu ngày', async () => {
+    const { q1 } = await world();
+    t.clock.advance(48 * 60);
+    const now = t.clock.now();
+    await ownerQuery(`INSERT INTO shift (branch_id, staff_id, started_at, ended_at)
+      VALUES ($1, $2, $3::timestamptz - interval '1 minute', $3::timestamptz + interval '8 hours')`,
+    [q1, await customerId('nvvh-q1b'), now]);
+    const to = await bearer(t, 'nvvh-q1b');
+    const current = (await api(to).get('/shifts/current')).body;
+    expect(current.pendingHandoverId).toBeNull();
+    const opened = await t.http().post('/api/v1/shifts/' + (current.shiftId as string) + '/open')
+      .set('Authorization', to).set('Idempotency-Key', randomUUID()).send({ openingBalance: 200000 });
+    expect(opened.body).toMatchObject({ openingBalance: 200000, balance: 200000 });
+  });
+
+  it('H02 đồng thời với mở két ca sau vẫn chỉ chuyển tiền qua H03 một lần', async () => {
+    const { from, to, q1, path } = await world();
+    await shift('nvvh-q1b', q1, 1);
+    const shiftId = (await api(to).get('/shifts/current')).body.shiftId as string;
+    const patch = await t.http().patch('/api/v1' + path).set('Authorization', from).set('If-Match', '"v1"').send({ cashInDrawer: 320000 });
+    const [sent, opened] = await Promise.all([
+      api(from).post(path + '/submit', patch.body.version),
+      t.http().post('/api/v1/shifts/' + shiftId + '/open').set('Authorization', to).set('Idempotency-Key', randomUUID()).send({ openingBalance: 0 }),
+    ]);
+    expect(opened.body.errors).toEqual([{ code: 'HANDOVER_REQUIRED', target: 'shift' }]);
+    expect((await api(to).post(path + '/acknowledge', sent.body.version)).status).toBe(200);
+    expect((await api(to).get('/shifts/current')).body).toMatchObject({ openingBalance: 320000, balance: 320000, pendingHandoverId: null });
+  });
+
+  it('nháp có sẵn không cản nhận, chỉ được gửi sau khi xử lý chênh lệch', async () => {
+    const { q1, rom } = await setup();
+    await shift('nvvh-q1', q1, 240);
+    await shift('nvvh-q1b', q1, 1);
+    const from = await bearer(t, 'nvvh-q1');
+    const to = await bearer(t, 'nvvh-q1b');
+    const draft = (await api(to).post('/shift-handovers', undefined, { notes: 'Kiểm lại xe' })).body;
+    const outgoing = '/shift-handovers/' + (draft.id as string);
+    const edited = await t.http().patch('/api/v1' + outgoing).set('Authorization', to).set('If-Match', '"v1"').send({ cashInDrawer: 10000 });
+    const path = '/shift-handovers/' + ((await api(from).post('/shift-handovers', undefined, {})).body.id as string);
+    const sent = await api(from).post(path + '/submit', 1);
+    const submit = () => api(to).post(outgoing + '/submit', edited.body.version);
+    expect((await submit()).body.errors[0].code).toBe('HANDOVER_REQUIRED');
+    const reported = await api(to).post(path + '/discrepancies', sent.body.version, { items: [{ type: 'CASH', description: 'Kiểm tiền', countedValue: 450000 }] });
+    expect(reported.body.status).toBe('DISCREPANCY');
+    expect((await submit()).body.errors[0].code).toBe('HANDOVER_REQUIRED');
+    expect((await api(rom).post(path + '/resolve', reported.body.version, { resolution: 'Đã kiểm lại' })).body.status).toBe('RESOLVED');
+    expect((await submit()).status).toBe(412);
+    const refreshed = (await api(to).get(outgoing)).body;
+    expect(refreshed.cashInDrawer).toBeUndefined();
+    expect(refreshed).toMatchObject({ status: 'DRAFT', notes: 'Kiểm lại xe', summary: { cashBalance: 450000 } });
+    expect((await api(to).post(outgoing + '/submit', refreshed.version)).body).toMatchObject({ status: 'SUBMITTED', summary: { cashBalance: 450000 } });
+  });
+
   it('lập, sửa, gửi, người khác tiếp nhận; người gửi không tự nhận', async () => {
     const { from, to, q1, path, created } = await world();
     expect(created).toMatchObject({ status: 'DRAFT', submittedAt: null, deadlineAt: null, allowedActions: ['submit', 'edit'] });
@@ -39,6 +109,7 @@ describe('bàn giao ca (H01 đến H07)', () => {
     expect((await api(to).post(path + '/submit', patched.body.version)).status).toBe(403);
     const sent = await api(from).post(path + '/submit', patched.body.version);
     expect(sent.body).toMatchObject({ status: 'SUBMITTED', cashInDrawer: 500000 });
+    expect((await api(to).get('/shift-handovers')).body.items).toContainEqual(expect.objectContaining({ id: created.id, status: 'SUBMITTED' }));
     expect(sent.body.deadlineAt).toEqual(expect.any(String));
     expect((await api(from).post(path + '/acknowledge', sent.body.version)).status).toBe(403);
     expect((await api(to).post(path + '/acknowledge', sent.body.version)).body.errors).toEqual([{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
@@ -48,15 +119,35 @@ describe('bàn giao ca (H01 đến H07)', () => {
     expect(await ownerQuery('SELECT opening_balance::int AS opened FROM cash_float f JOIN shift s ON s.id=f.shift_id WHERE s.staff_id=$1', [await customerId('nvvh-q1b')])).toEqual([{ opened: 500000 }]);
   });
 
+  it.each([0, 450000])('H04 giữ đúng số thực đếm %i và không tạo chênh lệch giả', async (countedValue) => {
+    const { rom, from, to, q1, path, created } = await world();
+    const patch = await t.http().patch('/api/v1' + path).set('Authorization', from).set('If-Match', '"v1"').send({ cashInDrawer: 500000 });
+    const sent = await api(from).post(path + '/submit', patch.body.version);
+    await shift('nvvh-q1b', q1, 1);
+    const cash = { type: 'CASH', description: 'Đối chiếu tiền mặt' };
+    const report = (items: object[]) => api(to).post(path + '/discrepancies', sent.body.version, { items });
+    for (const items of [[cash], [{ ...cash, countedValue: null }], [{ ...cash, countedValue: 500000 }], [{ ...cash, countedValue: 1 }, { ...cash, countedValue: 2 }]]) {
+      expect((await report(items)).status).toBe(400);
+    }
+    const reported = await report([{ ...cash, countedValue }]);
+    expect(reported.body.comparison).toMatchObject([{ declaredValue: 500000, countedValue, difference: countedValue - 500000 }]);
+    expect(await ownerQuery('SELECT expected_value::int AS expected, actual_value::int AS actual FROM handover_discrepancy WHERE handover_id=$1', [created.id]))
+      .toEqual([{ expected: 500000, actual: countedValue }]);
+    expect((await api(rom).post(path + '/resolve', reported.body.version, { resolution: 'Đã kiểm đếm lại' })).body.status).toBe('RESOLVED');
+    expect((await api(to).get('/shifts/current')).body).toMatchObject({ openingBalance: countedValue, balance: countedValue });
+  });
+
   it('chênh lệch rồi quản lý giải quyết', async () => {
     const { rom, from, to, q1, path } = await world();
     const sent = await api(from).post(path + '/submit', 1);
     await shift('nvvh-q1b', q1, 1);
     const reported = await api(to).post(path + '/discrepancies', sent.body.version, { items: [{ type: 'CASH', description: 'Thiếu tiền lẻ', countedValue: 20000 }, { type: 'KEYS', description: 'Thiếu một chìa' }] });
     expect(reported.body).toMatchObject({ status: 'DISCREPANCY', reportedByName: 'Lê Hoa', comparison: [{ type: 'CASH', declaredValue: 0, countedValue: 20000, difference: 20000 }, { type: 'KEYS', declaredValue: null }] });
+    expect((await api(to).post('/shift-handovers', undefined, {})).body.errors[0].code).toBe('HANDOVER_REQUIRED');
     expect((await api(to).post(path + '/resolve', reported.body.version, { resolution: 'Đã tìm thấy' })).status).toBe(403);
     const resolved = await api(rom).post(path + '/resolve', reported.body.version, { resolution: 'Đã tìm thấy chìa' });
     expect(resolved.body).toMatchObject({ status: 'RESOLVED', resolvedByName: 'Phạm Long', resolution: 'Đã tìm thấy chìa' });
+    expect((await api(to).get('/shifts/current')).body).toMatchObject({ openingBalance: 20000, balance: 20000 });
   });
 
   it('quá hạn thì chuyển quản lý; phải chỉ định người nhận hợp lệ', async () => {
@@ -113,8 +204,18 @@ describe('phân công, vi phạm giao thông, quá hạn xác minh', () => {
     expect((await api(boss).post('/assignments', undefined, body)).body.code).toBe('ALREADY_ASSIGNED');
     const other = await bearer(t, 'nvvh-q1b');
     expect((await api(other).get('/assignments')).body.items).toHaveLength(1);
+    expect((await api(other).get('/work-queue')).body).toMatchObject({
+      incidentsToVerify: [{ incidentId: incident.body.id }], incidentActions: [],
+    });
     expect((await api(await bearer(t, 'nvvh-q1')).post(`/assignments/${given.body.id}/complete`)).status).toBe(403);
     expect((await api(other).post(`/assignments/${given.body.id}/complete`)).status).toBe(409);
+    const path = '/incidents/' + (incident.body.id as string);
+    expect((await api(other).post(path + '/verify', 1, { findings: 'Đã kiểm tra vết xước cửa sau' })).status).toBe(200);
+    await expect.poll(async () => (await api(boss).get(path)).body.status, { timeout: 15_000 }).toBe('PROPOSAL');
+    expect((await api(boss).post(path + '/decision', 3, { decision: 'APPROVE' })).status).toBe(200);
+    const complete = () => api(other).post(`/assignments/${given.body.id}/complete`);
+    expect((await complete()).body).toMatchObject({ id: given.body.id, status: 'DONE' });
+    expect((await complete()).status).toBe(409);
   });
 });
 
@@ -148,6 +249,24 @@ describe('gia hạn (R08)', () => {
 });
 
 describe('dòng thời gian, đánh giá, nhắc nợ, báo cáo, sự kiện đẩy', () => {
+  it('kỳ 168 giờ gồm cả ngày cuối chưa trọn, mốc kết thúc đúng 0 giờ không thêm ngày', async () => {
+    const { orderId, rom } = await deliveredOrder();
+    const [row] = await ownerQuery<{ created_at: Date }>('SELECT created_at FROM rental_order WHERE id=$1', [orderId]);
+    const date = vnDateOf(row!.created_at);
+    const start = startOfVnDay(date).getTime();
+    const to = Math.min(start + 86400_000 - 1, row!.created_at.getTime() + 60_000);
+    const report = async (end: number) => (await api(rom).get('/reports/operations?' + new URLSearchParams({
+      from: new Date(end - 7 * 86400_000).toISOString(), to: new Date(end).toISOString(),
+    }).toString())).body;
+    const partial = await report(to);
+    expect(partial.series).toHaveLength(8);
+    expect(partial.kpis.orders.value).toBe(1);
+    expect(partial.series.at(-1)).toMatchObject({ date, orders: 1, revenue: partial.kpis.revenue.value });
+    const midnight = await report(startOfVnDay('2026-03-01').getTime());
+    expect(midnight.series).toHaveLength(7);
+    expect(midnight.series.at(-1).date).toBe('2026-02-28');
+  });
+
   it('khách không thấy tên nhân viên; đánh giá một lần sau khi đóng vận hành', async () => {
     const { orderId, vehicleId, nvvh, rom } = await deliveredOrder();
     const kh = await bearer(t, 'kh1');

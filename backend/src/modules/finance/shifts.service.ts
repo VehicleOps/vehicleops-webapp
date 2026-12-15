@@ -6,12 +6,50 @@ import { Clock } from '../../platform/clock';
 import { Database, type Tx } from '../../platform/database';
 import { problems } from '../../platform/problem';
 import { isVnDate, startOfVnDay, vnDateOf } from '../../platform/vn-date';
-import type { CreateShiftDto, ShiftView } from './finance.dto';
+import type { CreateShiftDto, CurrentShiftView, ShiftView } from './finance.dto';
 
 const vnTimeOf = (d: Date): string => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(11, 16);
 const minutesOf = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
-// Phần ca tối thiểu để thu tiền tại quầy (két gắn với ca). Bàn giao ca làm ở phần ca đầy đủ.
+export async function cashTotals(tx: Tx, shiftId: string) {
+  const float = await tx.cashFloat.findUnique({ where: { shift_id: shiftId } });
+  if (!float) return null;
+  const totals = await tx.payment.groupBy({
+    by: ['direction'], where: { cash_float_id: float.id, method: 'CASH', status: 'SUCCESS' }, _sum: { amount: true }, _count: true,
+  });
+  const net = totals.reduce((sum, p) => sum + (p.direction === 'IN' ? 1 : -1) * Number(p._sum.amount), 0);
+  // Mở két và mỗi giao dịch đều làm mất hiệu lực số đếm, kể cả khi thu và chi bù trừ nhau.
+  const revision = totals.reduce((count, p) => count + p._count, 1);
+  return { openingBalance: Number(float.opening_balance), net, balance: Number(float.opening_balance) + net, revision };
+}
+
+async function pendingHandover(tx: Tx, shift: Shift) {
+  // H04 đã gắn đích danh ca nhận, không để biên bản khác của chi nhánh che mất.
+  const incoming = await tx.shiftHandover.findUnique({
+    where: { to_shift_id: shift.id }, select: { id: true, status: true },
+  });
+  if (incoming) return incoming.status === 'DISCREPANCY' ? incoming.id : null;
+  const previous = { branch_id: shift.branch_id, staff_id: { not: shift.staff_id }, started_at: { lt: shift.started_at } };
+  // Đọc cùng một lần để không bỏ sót H02 giữa lúc kiểm tra nháp và bản đã gửi.
+  const waiting = await tx.shiftHandover.findMany({
+    where: { from_shift: previous, OR: [
+      { status: { in: ['SUBMITTED', 'ESCALATED'] } },
+      // Nháp của ca đã kết thúc từ hôm trước không khóa ca đầu ngày (D-62).
+      { status: 'DRAFT', from_shift: { OR: [
+        { ended_at: null }, { ended_at: { gte: startOfVnDay(vnDateOf(shift.started_at)) } },
+      ] } },
+    ] },
+    orderBy: { submitted_at: 'desc' }, select: { id: true, status: true },
+  });
+  return waiting.find((row) => row.status === 'SUBMITTED')?.id ?? waiting[0]?.id ?? null;
+}
+
+export async function assertHandoverReady(tx: Tx, shift: Shift) {
+  if (await pendingHandover(tx, shift)) {
+    throw problems.guardFailed('Cần hoàn tất tiếp nhận bàn giao', [{ code: 'HANDOVER_REQUIRED', target: 'shift' }]);
+  }
+}
+
 @Injectable()
 export class ShiftsService {
   constructor(private readonly db: Database, private readonly clock: Clock, private readonly audit: AuditService) {}
@@ -61,15 +99,55 @@ export class ShiftsService {
     });
   }
 
-  // Ca đang diễn ra của người thu tại chi nhánh; không có thì không thu, chi tiền mặt được.
-  async current(tx: Tx, staffId: string, branchId: string): Promise<{ shiftId: string; cashFloatId: string }> {
+  private active(staffId: string, branchId: Prisma.ShiftWhereInput['branch_id']): Prisma.ShiftWhereInput {
     const now = this.clock.now();
-    const shift = await tx.shift.findFirst({ where: { staff_id: staffId, branch_id: branchId, started_at: { lte: now }, OR: [{ ended_at: null }, { ended_at: { gt: now } }] } });
-    if (!shift) throw problems.guardFailed('Bạn chưa có ca đang mở tại chi nhánh này', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
-    return { shiftId: shift.id, cashFloatId: await this.floatOf(tx, shift.id) };
+    return { staff_id: staffId, branch_id: branchId, started_at: { lte: now }, OR: [{ ended_at: null }, { ended_at: { gt: now } }] };
   }
 
-  private async floatOf(tx: Tx, shiftId: string): Promise<string> {
-    return (await tx.cashFloat.upsert({ where: { shift_id: shiftId }, create: { shift_id: shiftId, opening_balance: 0 }, update: {} })).id;
+  async viewCurrent(scope: AccessScope): Promise<CurrentShiftView> {
+    const tx = this.db.client;
+    const shift = await tx.shift.findFirst({ where: this.active(scope.accountId, branchFilter(scope)) });
+    const cash = shift && await cashTotals(tx, shift.id);
+    return {
+      shiftId: shift?.id ?? null, openingBalance: cash?.openingBalance ?? null, balance: cash?.balance ?? null,
+      pendingHandoverId: shift && !cash ? await pendingHandover(tx, shift) : null,
+    };
+  }
+
+  private async lockedShift(tx: Tx, id: string, staffId: string, branchId: Prisma.ShiftWhereInput['branch_id']) {
+    await this.db.lock('shift', [id]);
+    const shift = await tx.shift.findFirst({
+      where: { id, ...this.active(staffId, branchId) },
+      include: { cash_float: true, handover_from: { select: { status: true } } },
+    });
+    if (!shift || (shift.handover_from && shift.handover_from.status !== 'DRAFT')) {
+      throw problems.guardFailed('Ca không còn mở để thu chi', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
+    }
+    return shift;
+  }
+
+  async open(scope: AccessScope, id: string, openingBalance: number): Promise<CurrentShiftView> {
+    return this.db.run(async (tx) => {
+      const shift = await this.lockedShift(tx, id, scope.accountId, branchFilter(scope));
+      if (shift.cash_float) throw problems.guardFailed('Két đã mở', [{ code: 'CASH_FLOAT_ALREADY_OPEN', target: 'shift' }]);
+      await assertHandoverReady(tx, shift);
+      const float = await tx.cashFloat.create({ data: { shift_id: id, opening_balance: openingBalance } });
+      await this.audit.record({ action: 'OPEN', entityType: 'CashFloat', entityId: float.id, branchId: shift.branch_id, payload: { shiftId: id, openingBalance } });
+      return { shiftId: id, openingBalance, balance: openingBalance, pendingHandoverId: null };
+    });
+  }
+
+  async current(tx: Tx, staffId: string, branchId: string, payout = 0): Promise<{ shiftId: string; cashFloatId: string }> {
+    const active = await tx.shift.findFirst({ where: this.active(staffId, branchId), select: { id: true } });
+    if (!active) throw problems.guardFailed('Bạn chưa có ca đang mở tại chi nhánh này', [{ code: 'NO_OPEN_SHIFT', target: 'shift' }]);
+    const shift = await this.lockedShift(tx, active.id, staffId, branchId);
+    const float = shift.cash_float;
+    if (!float || float.closing_balance !== null) throw problems.guardFailed('Cần mở két đầu ca', [{ code: 'CASH_FLOAT_NOT_OPEN', target: 'shift' }]);
+    await this.db.lock('cash_float', [float.id]);
+    // D-62: truy vấn riêng sau khóa để thấy cả các khoản vừa được giao dịch trước ghi nhận.
+    if (payout > 0 && ((await cashTotals(tx, shift.id))?.balance ?? 0) < payout) {
+      throw problems.guardFailed('Két không đủ tiền mặt để chi khoản này', [{ code: 'INSUFFICIENT_CASH', target: 'cashFloat' }]);
+    }
+    return { shiftId: shift.id, cashFloatId: float.id };
   }
 }

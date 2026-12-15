@@ -46,6 +46,7 @@ export class HandoverVehicle {
 
 export class HandoverSummary {
   @ApiProperty() cashCollected!: number;
+  @ApiPropertyOptional({ description: 'Số dư gồm tiền đầu ca và thu trừ chi' }) cashBalance?: number;
   @ApiProperty({ type: [String] }) openOrders!: string[];
   @ApiProperty({ type: [String] }) pendingPickups!: string[];
   @ApiProperty({ type: [HandoverVehicle] }) vehiclesAtBranch!: HandoverVehicle[];
