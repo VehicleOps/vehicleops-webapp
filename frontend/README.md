@@ -22,6 +22,8 @@ Monorepo pnpm. Cách cài, chạy, tài khoản thử và các lệnh kiểm tra
 
 ## Cấu hình
 
+Mặc định các ứng dụng dùng API thật. Khi chạy với `demo-api`, dùng `chay-demo.ps1` hoặc thêm `--mode demo` vào lệnh Vite, ví dụ `pnpm --filter @vehicleops/customer dev --mode demo`. Chế độ này bật các màn mô phỏng VNPay, cấu hình dịch vụ và dự báo. Không dùng chế độ demo với dữ liệu thật.
+
 Dev server chuyển tiếp `/api` tới `VITE_API_PROXY_TARGET` (mặc định `http://localhost:3000`). Sao chép `.env.example` của ứng dụng thành `.env.local` để đổi. Trình duyệt phải gọi API qua cùng origin với trang, vì cookie làm mới phiên có `Path=/api/v1/auth`.
 
 ## Triển khai

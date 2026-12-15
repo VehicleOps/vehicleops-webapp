@@ -92,6 +92,12 @@ Bảng chuyển trạng thái sinh ca tự động: mỗi dòng một ca hợp l
 | T-70 | D-54 | Xe hoàn tất lệnh từ V08 (có sự cố), rồi lệnh từ V10, rồi lệnh định kỳ | Mốc km chỉ đổi sau lệnh định kỳ; cờ đến hạn vẫn bật sau hai lệnh sửa nếu quãng đường đã vượt | Tích hợp | — |
 | T-71 | D-54 | Xe nhập với ODO 40.000, chưa có lệnh định kỳ, đi thêm dưới ngưỡng | Không bật cờ đến hạn; mốc là 40.000 | Tích hợp | — |
 | T-72 | D-54 | Quyết định "Bảo dưỡng ngay" cho xe `RESERVED` | Back-end từ chối, xe và đơn không đổi; lỗi có nhãn tiếng Việt | Tích hợp | — |
+| T-73 | D-62 | Ca mở 0 đ, chi hoàn 1.500.000 đ | 422 `INSUFFICIENT_CASH`; két không đổi; khoản hoàn vẫn chờ | Tích hợp | — |
+| T-74 | D-62 | Ca mở với số đếm 2.000.000 đ, chi hoàn 1.500.000 đ | Chi được; số dư két 500.000 đ | Tích hợp | — |
+| T-75 | D-62 | Két còn 1.000.000 đ, hai lệnh chi 700.000 đ đồng thời, lặp 100 lần | Mỗi lần chỉ một lệnh thành công; lệnh còn lại 422 `INSUFFICIENT_CASH`; số dư không âm | Đồng thời | — |
+| T-76 | D-63 | Đọc chi tiết sự cố bằng ROM và bằng khách | ROM có `recordedByName`, `verifiedByName`; khách không có hai trường này | Tích hợp | — |
+| T-77 | D-63 | `allowedActions` của xe ở các trạng thái: mới, ngưng khai thác còn hoặc không còn lượt thuê mở, sau V06 chưa và đã xác nhận thu hồi, đang cho thuê; gọi bằng ROM và NVVH | Đúng danh sách lệnh theo vai trò; mỗi lệnh có trong danh sách gọi được, lệnh không có thì bị từ chối | Tích hợp | Đối chiếu với guard |
+| T-78 | D-63 | Snapshot OpenAPI | `openapi` là 3.0.3; `RefundView.reason` có hai giá trị; `/audit-events` có `oneOf` hai dạng | Hợp đồng | — |
 
 Mỗi test case TC-xxx ở Phụ lục báo cáo được gắn vào ít nhất một test tự động ở Phase tương ứng; danh sách đầy đủ lập ở Phase 0 từ `11_phuluc.tex` và `thiet-ke-chung/test-case/`.
 

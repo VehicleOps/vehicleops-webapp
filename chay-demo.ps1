@@ -63,7 +63,7 @@ function Start-DemoService([string]$Title, [string]$WorkDir, [string]$Command, [
 Write-Host 'Đang khởi động...'
 Start-DemoService 'VehicleOps mock API' (Join-Path $root 'demo-api') 'node server.js' $mockPort
 foreach ($app in $apps) {
-    Start-DemoService "VehicleOps $($app.Name)" $frontend "pnpm --filter @vehicleops/$($app.Name) dev" $app.Port
+    Start-DemoService "VehicleOps $($app.Name)" $frontend "pnpm --filter @vehicleops/$($app.Name) dev --mode demo" $app.Port
 }
 
 Write-Host 'Đang chờ các dịch vụ sẵn sàng (tối đa 90 giây)...'

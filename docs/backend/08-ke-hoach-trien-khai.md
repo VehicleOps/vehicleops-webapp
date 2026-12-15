@@ -269,5 +269,6 @@ P2 đến P7 sẽ được tách task chi tiết như P1 khi Phase trước kế
 | WI-36 | Cấu hình dịch vụ ngoài | 7 | READY | — |
 | WI-37 | Kiểu sinh từ OpenAPI ở front-end | 8 | READY | WI-01 |
 | WI-38 | Triển khai production, sao lưu | 8 | READY | — |
+| WI-39 | Bổ sung hợp đồng D-63: tên người ghi nhận, xác minh sự cố; `allowedActions` của xe; enum `RefundView.reason`; `oneOf` cho `/audit-events`; OpenAPI 3.0.3 | 8 | DONE 15/12/2026 (T-76 đến T-78; snapshot OpenAPI chờ người không viết module duyệt) | — |
 
 Sau khi chỉnh API và báo cáo theo ERD (11/12/2026, 23:14): 30 READY, 8 CONDITIONAL (WI-04, WI-12, WI-16, WI-17, WI-20, WI-26 chờ nhóm xem lại SQL ERD-19, ERD-21; WI-28 theo ERD-14 phần ODO; WI-33 theo Q-09), 0 BLOCKED. Hợp đồng mới ở [04 mục 7](04-hop-dong-api.md#7-thay-đổi-hợp-đồng-theo-erd-nhóm-duyệt-11122026-2314); front-end và mock cần cập nhật theo C-74 đến C-82 trước khi chuyển từng ứng dụng sang back-end thật (P8).

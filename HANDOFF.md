@@ -1,6 +1,41 @@
 # HANDOFF: VehicleOps back-end
 
-Trạng thái tại 13/12/2026, mã nền ở commit `4b17ea6`, cộng các sửa đổi **chưa commit** ở mục ngay dưới. Đọc [AGENTS.md](AGENTS.md) trước, rồi tệp này.
+## Điểm tiếp tục 15/12/2026 · Review API nối với giao diện
+
+Nhánh `main`, HEAD `ef53718`, có nhiều thay đổi chưa commit từ trước. Đọc [AGENTS.md](AGENTS.md), [kết quả và các ca chưa qua](review-p8-15-12-2026.md), [bảng 148 thao tác API và 128 ca trình duyệt](review-p8-api-15-12-2026.md). Người dùng yêu cầu tập trung vào API đang kết nối với năm ứng dụng, bỏ đối chiếu Figma. Đợt review không sửa thêm mã sản phẩm. Không hoàn tác thay đổi của nhóm.
+
+- Hai P1 đã sửa và kiểm lại trên Chrome với NestJS, PostgreSQL và MinIO. Tìm đơn từ 3 ký tự qua `GET /rental-orders?q=…&status=CONFIRMED`, ưu tiên điện thoại, giữ nguyên hợp đồng. Nháp cũ nhận 412 sau phát sinh, tải lại thấy 10.890.000 đ, H03 chuyển đúng số mở két. Không cần mở lại quyết định tra cứu.
+- Đã tìm thấy nơi gọi cho 144/148 thao tác. Ghi nhận 101 từ trình duyệt trong lượt này, 100 có 2xx. Lượt đầy đủ trên API thật qua 109/128, có 19 ca cần phân loại. Đã kiểm bổ sung nhiều ca trong số này, chưa chạy lại nguyên bộ sau điều chỉnh. Không dùng số E2E mock để kết luận nghiệm thu.
+- **Việc đầu tiên phiên sau** là đọc các dòng dấu — trong phụ lục, ưu tiên ca 59, 61, 75–79. Dựng công nợ, đề xuất sự cố, cờ bảo dưỡng bằng fixture thật. Thay mã mẫu, Bearer giả và dữ liệu ảnh mẫu bằng dữ liệu từ API. Kiểm tiếp vòng xử lý ngoại lệ biên bản, quyết định sự cố, xóa nợ và quản lý đội xe. Chạy lại bộ đầy đủ, đối chiếu phản hồi và ghi số thực tế. Chưa duyệt sửa các P2, thay đổi DTO, mock hay OpenAPI.
+- Phát hiện cần giữ khi kiểm lại gồm 3 màn chỉ lấy 100 bản ghi đầu, khôi phục xe chưa kích hoạt trả 409, dự phòng SSE sau 65,6 giây, 403 lặp 4 lần, hợp đồng phân trang audit, enum hoàn cọc và trường nhận null. T-20 có một lần 412 trong bộ backend, chạy riêng qua. Chưa đủ bằng chứng kết luận nguyên nhân.
+
+### P2 đã sửa phía giao diện (15/12/2026, chưa commit, chưa chạy lại trên API thật)
+
+- Phân trang (20 bản ghi/trang, giữ bộ lọc): TN-15 `ops/IncidentListPage.tsx`, QT-04 `admin/ShiftsPage.tsx`. QT-17 `admin/incidents/AssignPage.tsx` phân trang ô chọn (50/trang) và nạp sự cố trong liên kết theo `GET /incidents/{id}`.
+- 403, 404 và các 4xx đã rõ nguyên nhân không còn bị thử lại 3 lần: `shouldRetryQuery` trong `packages/api-client/src/error.ts`, dùng ở `main.tsx` của admin, policy, customer, ops (system vốn đã `retry: false`).
+- SSE: khi chuyển sang hỏi định kỳ, bắn một lượt làm mới ngay (`packages/api-client/src/events.ts`), nên hộp thư cập nhật khoảng 6 giây sau khi luồng đứt thay vì 65 giây. Cần đo lại trên Chrome với API thật.
+- Có test mới cho từng mục. Frontend 414 qua, lint và typecheck sạch.
+- D-63 (WI-39) đã làm cả backend và giao diện: `recordedByName`, `verifiedByName` ở chi tiết sự cố (QT-06); `allowedActions` của xe ở `GET /vehicles` và `GET /vehicles/{id}` (QT-10 thêm nút Xác nhận thu hồi); enum `RefundView.reason`; `oneOf` cho `/audit-events`; OpenAPI 3.0.3 và snapshot mới. Backend 325/325, frontend 416 qua. Chưa chạy lại trên Chrome với API thật.
+
+### Kết quả chạy lại trên API thật sau P2 và D-63 (15/12/2026, cùng ngày)
+
+- Bộ chính `real.config.ts`: **113/128 qua** (lượt trước 109/128). 15 ca chưa qua đều là ca cần fixture thật hoặc còn kỳ vọng của mock (VNPay 51, 52; ngưỡng 45% ở 57; công nợ 59; bảo dưỡng 75–79; đề xuất sự cố 61, 62; kịch bản cũ bỏ bước thu tiền 60, 88; hoàn tiền 94, 95). Các ca 58, 90, 125, 127 nay qua.
+- Bộ `drill.config.ts`: 19/19 qua sau khi sửa kỳ vọng ca "fleet activate" (xe chưa kích hoạt không còn nút Khôi phục). Đo SSE đứt: hộp thư cập nhật sau 5,9 giây kể từ lúc đặt xe (trước 65,6 giây). 403: 1 GET thay vì 4. 101 sự cố và 101 biên bản: có nút trang sau, bản ghi thứ 101 chọn được ở QT-17, ô người thực hiện không bị khóa.
+- Gói đã chỉnh: `review-p8-local-15-12-2026-v2.zip` (nguồn thử, không có nhật ký). Chỉ dùng local, không commit.
+
+### Chạy lại cục bộ
+
+Đã tắt máy chủ thử và lưu [bộ chạy tạm](review-p8-local-15-12-2026.zip) để tránh phải dựng lại từ đầu. Chỉ dùng local với dữ liệu thử, không commit gói hoặc đưa vào bản phát hành. Gói gồm 3 tệp trong `backend/test/p8-*.ts` và thư mục `frontend/p8tmp`. Không chứa dữ liệu phiên hay cấu hình .env. Đã kiểm tra Playwright liệt kê 128 ca và 19 ca bổ sung. Gói tổng hợp có chỉnh fixture cho lần chạy tiếp, chưa chạy toàn bộ sau khi đóng gói.
+
+1. Từ gốc, kiểm tra không trùng tên rồi chạy `Expand-Archive -LiteralPath .\review-p8-local-15-12-2026.zip -DestinationPath .` không dùng Force. Cần Docker, Chrome và các phụ thuộc đã cài. Trong `frontend` chạy `pnpm build` ở chế độ thật.
+2. Cửa sổ 1 trong `backend` chạy `pnpm vitest run test/p8-review-temp.test.ts --reporter=verbose`. Chờ `P8 READY`. Vitest giữ môi trường tối đa 60 phút. Chỉ dùng Testcontainers riêng, không trỏ reset vào dữ liệu dev. Không chạy bộ backend chung khi còn tệp giữ máy chủ này.
+3. Cửa sổ 2 trong `frontend` chạy `node p8tmp/serve3.cjs`. API cổng 34500, điều khiển fixture 34501, năm giao diện 34511–34515 trên 127.0.0.1. Không đổi cổng riêng lẻ vì kiểm tra Origin khi refresh.
+4. Cửa sổ 3 trong `frontend` chạy tuần tự `pnpm exec playwright test -c p8tmp/drill.config.ts` và `pnpm exec playwright test -c p8tmp/real.config.ts`. Dùng `-g "P1 browser"` để chỉ kiểm hai P1. Mỗi ca reset cùng CSDL thử. Ghi nhận HTTP trong `p8tmp/http.log`, kết quả bộ chính trong `p8tmp/p8tmp/real.json`. Bản sao còn các kỳ vọng của mock nên sẽ có ca chưa đạt.
+5. Dừng bằng hai lệnh PowerShell `Invoke-RestMethod -Method Post http://127.0.0.1:34511/_finish` và `Invoke-RestMethod -Method Post http://127.0.0.1:34501/stop`. Chờ Vitest thoát để dọn container. Tách tệp thử khỏi thư mục nguồn trước khi lint và chạy bộ chung. Giữ riêng thay đổi nếu có chỉnh fixture.
+
+## Lịch sử ngày 13/12/2026
+
+Mã nền ở commit `4b17ea6`, cộng các sửa đổi **chưa commit** ở mục ngay dưới.
 
 ## Rà soát và sửa sau khi chạy với back-end thật (13/12/2026, sau 4b17ea6, chưa commit)
 
