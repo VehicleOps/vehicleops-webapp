@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
 import type { Handler } from '../../test-utils';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const future = (days: number) => new Date(Date.now() + days * 86400e3).toISOString().slice(0, 10);
 const veh = (over: Record<string, unknown> = {}) => ({
@@ -47,6 +47,7 @@ describe('QT-10 Phương tiện', () => {
       if (r.path === '/vehicles/XE-01') return { body: veh({ vin: '12345678901234567', documents: [
         { id: 'd1', docType: 'TECHNICAL_INSPECTION', docNumber: 'DK123', validUntil: future(100) },
       ] }) };
+      if (r.path === '/vehicles/XE-01/timeline') return { body: { items: [] } };
       if (r.path.endsWith('/documents')) return { status: 201, body: {} };
       return undefined;
     }));
@@ -57,7 +58,8 @@ describe('QT-10 Phương tiện', () => {
     await user.type(screen.getByLabelText(/Số giấy tờ/), 'A123');
     await user.click(screen.getByRole('button', { name: 'Lưu giấy tờ' }));
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/documents'))?.body).toEqual({ docType: 'REGISTRATION', docNumber: 'A123' }));
-    expect(calls.some((c) => c.path.endsWith('/timeline'))).toBe(false);
+    expect(calls.some((c) => c.path.endsWith('/timeline'))).toBe(true);
+    expect(await screen.findByText('Chưa có sự kiện.')).toBeInTheDocument();
   });
 
   it('bảng nhắc giấy tờ sắp hết hạn bằng badge cảnh báo và thêm xe gửi đủ trường', async () => {
@@ -104,6 +106,27 @@ describe('QT-10 Phương tiện', () => {
       : r.path === '/vehicles/XE-09/timeline' ? { body: { items: [] } } : undefined));
     renderApp('/doi-xe/phuong-tien/XE-09');
     expect(await screen.findByRole('button', { name: 'Thanh lý' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Khôi phục|Đưa vào khai thác/ })).toBeNull();
+  });
+
+  it('D-63: nút theo allowedActions của máy chủ, kể cả xe chưa kích hoạt và xe chờ thu hồi', async () => {
+    const show = async (actions: string[], over: Record<string, unknown> = {}) => {
+      stubApi(base((r) => r.path === '/vehicles/XE-07' ? { body: veh({ id: 'XE-07', status: 'OUT_OF_SERVICE', vin: '123', allowedActions: actions, ...over }), headers: { ETag: '"v2"' } }
+        : r.path === '/vehicles/XE-07/timeline' ? { body: { items: [] } } : undefined));
+      renderApp('/doi-xe/phuong-tien/XE-07');
+      await screen.findByText(/51A-123\.45/);
+    };
+    await show(['activate', 'retire']);
+    expect(await screen.findByRole('button', { name: 'Đưa vào khai thác' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Khôi phục' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Thanh lý' })).toBeEnabled();
+  });
+
+  it('D-63: xe đã thu hồi cho đơn đang mở chỉ còn thao tác máy chủ cho phép', async () => {
+    stubApi(base((r) => r.path === '/vehicles/XE-08' ? { body: veh({ id: 'XE-08', status: 'OUT_OF_SERVICE', vin: '123', allowedActions: ['recover', 'retire'] }), headers: { ETag: '"v2"' } }
+      : r.path === '/vehicles/XE-08/timeline' ? { body: { items: [] } } : undefined));
+    renderApp('/doi-xe/phuong-tien/XE-08');
+    expect(await screen.findByRole('button', { name: 'Xác nhận thu hồi' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: /Khôi phục|Đưa vào khai thác/ })).toBeNull();
   });
 
@@ -253,8 +276,35 @@ describe('QT-09 Lệnh bảo dưỡng', () => {
 });
 
 describe('QT-11 Lịch phân bổ', () => {
-  it('hiện khối đơn, mở lớp nổi có lối đổi xe, thêm người vào ca tạo ca mới', async () => {
-    const day = new Date().toISOString().slice(0, 10);
+  it('API thật: lịch xe và ca đúng chi nhánh, chia ngày theo giờ Việt Nam, không gọi dự báo', async () => {
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    const calls = stubApi((r) => {
+      if (r.path === '/vehicles/schedule') return { body: { items: [{
+        vehicle: { id: 'XE-1', plate: '51A-123.45', modelName: 'Toyota Vios', status: 'AVAILABLE' },
+        bookings: [{ orderId: 'DT-8', from: `${date}T00:00:00+07:00`, returnAt: `${date}T01:00:00+07:00`, to: `${date}T02:00:00+07:00`, status: 'CONFIRMED' }],
+        maintenance: [{ id: 'BD-1', from: `${date}T03:00:00+07:00`, to: `${date}T05:00:00+07:00`, status: 'OPEN' }],
+      }] } };
+      if (r.path === '/shifts') return { body: { items: [{ id: 'CA-1', branchId: 'CN-Q1', staffIds: ['NV-5'], date, startTime: '06:00', endTime: '15:00' }] } };
+      if (r.path === '/assignable-users') return { body: { items: [{ id: 'NV-5', staffCode: 'NV-0005', name: 'Mai Anh' }] } };
+      return undefined;
+    });
+    renderApp('/doi-xe/lich?branch=CN-KHAC');
+    expect(await screen.findByText('Mai Anh')).toBeInTheDocument();
+    expect(screen.getByText(/Chưa có dữ liệu dự báo/)).toBeInTheDocument();
+    expect(calls.find((r) => r.path === '/assignable-users')?.url.searchParams.get('branchId')).toBe('CN-Q1');
+    expect(calls.some((r) => r.url.searchParams.get('branchId') === 'CN-KHAC')).toBe(false);
+    expect(calls.find((r) => r.path === '/vehicles/schedule')?.url.searchParams.get('branchId')).toBe('CN-Q1');
+    expect(calls.some((r) => r.path === '/demand-forecasts')).toBe(false);
+    const booking = await screen.findByRole('button', { name: 'DT-8' });
+    expect(booking.closest('td')).toHaveTextContent('Bảo dưỡng');
+    await userEvent.click(booking);
+    expect(await screen.findByText('Đệm đến')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đổi xe hoặc hủy' })).toHaveAttribute('href', '/don/DT-8/doi-xe');
+  });
+
+  it('ẩn lối đổi xe với đơn đang thuê, thêm người vào ca tạo ca mới', async () => {
+    vi.stubEnv('MODE', 'demo');
+    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     const calls = stubApi(base((r) => {
       if (r.path === '/vehicles/schedule') return { body: { items: [{ vehicle: { id: 'XE-01', plate: '51A-123.45', modelName: 'Toyota Vios', status: 'IN_USE' }, bookings: [{ orderId: 'DT-7', from: `${day}T01:00:00Z`, to: `${day}T10:00:00Z`, status: 'IN_PROGRESS' }], maintenance: [] }] } };
       if (r.path === '/demand-forecasts') return { body: { items: [{ branchId: 'CN-Q1', date: day, expectedOrders: 4, level: 'NORMAL', source: 'AI', note: '' }] } };
@@ -267,7 +317,7 @@ describe('QT-11 Lịch phân bổ', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'DT-7' }));
     const pop = await screen.findByRole('dialog', { name: 'Đơn DT-7' });
-    expect(within(pop).getByRole('link', { name: 'Đổi xe hoặc hủy' })).toHaveAttribute('href', '/don/DT-7/doi-xe');
+    expect(within(pop).queryByRole('link', { name: 'Đổi xe hoặc hủy' })).not.toBeInTheDocument();
     await user.click(within(pop).getByRole('button', { name: 'Đóng' }));
     await user.click(screen.getByRole('button', { name: 'Thêm người vào ca' }));
     const staff = await screen.findByRole('dialog', { name: 'Thêm người vào ca' });

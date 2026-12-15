@@ -37,7 +37,7 @@ export interface RentalHistory {
 export interface Incident {
   id: string; rentalOrderId: string | null; vehicleId: string | null; branchId: string; type: string; description: string; photoFileIds: string[];
   status: string; version: number; createdAt: string; source: string; reportedBy: string; verifyDeadlineAt: string | null;
-  typeLabel?: string; reportedByName?: string; verifiedByName?: string | null; allowedActions?: string[]; blockedActions?: string[];
+  typeLabel?: string; recordedByName?: string | null; reportedByName?: string; verifiedByName?: string | null; allowedActions?: string[]; blockedActions?: string[];
   vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null;
   verification: { findings: string; by: string; at: string } | null;
   disputes?: { id: string; reason: string; photoFileIds: string[]; status: string; createdAt: string; resolvedByName?: string; resolvedAt?: string }[];
@@ -57,7 +57,7 @@ export interface FleetDocument { id: string; docType: 'REGISTRATION' | 'TECHNICA
 export interface Vehicle {
   vin?: string; color?: string | null; etag?: string;
   id: string; plate: string; modelId?: string; modelName: string; status: string; statusReason?: string | null; branchId: string; odo: number; energyLevel?: number;
-  docsExpireAt?: string | null; documents?: (VehicleDocument | FleetDocument)[]; maintenanceDue?: boolean; unrecoverable?: boolean; version?: number;
+  docsExpireAt?: string | null; documents?: (VehicleDocument | FleetDocument)[]; maintenanceDue?: boolean; unrecoverable?: boolean; version?: number; allowedActions?: string[];
 }
 export interface FleetSpecification {
   id: string; brand: string; modelName: string; modelYear: number;
@@ -79,7 +79,8 @@ export interface DepositDetail {
 }
 export interface Inspection {
   id: string; rentalOrderId: string; type: string; status: string; version: number;
-  objection: { reason: string; by: string; at: string; count: number } | null;
+  objection: { reason: string; by?: string; at?: string; count?: number } | null;
+  allowedActions?: string[];
   sections: Record<string, { odo?: number; energyLevel?: number; photoFileIds?: string[]; items?: { code: string; condition: string; photoFileIds?: string[] }[] }>;
 }
 export interface InspectionDiff { differences: { group: string; code: string; before: string; after: string; note: string | null }[]; odoDelta: number | null }
@@ -98,9 +99,9 @@ export interface SwapOptions {
 export interface AssignableUser { id: string; staffCode: string; name: string }
 export interface Handover {
   id: string; branchId: string; submittedBy: string; status: string; version: number; notes: string; createdAt: string; submittedAt: string | null; deadlineAt: string | null;
-  summary: { cashCollected: number; openOrders: string[]; pendingPickups: string[]; vehiclesAtBranch: { id: string; status: string }[]; openIncidents: string[] };
+  summary: { cashCollected: number; cashBalance?: number; openOrders: string[]; pendingPickups: string[]; vehiclesAtBranch: { id: string; status: string }[]; openIncidents: string[] };
   discrepancies: { type: string; description: string; photoFileIds?: string[] }[];
-  cashInDrawer?: number; ackBy?: string; resolution?: string;
+  cashInDrawer?: number; ackBy?: string; resolution?: string; resolvedByName?: string;
   branchName?: string | null; submittedByName?: string | null; ackByName?: string | null; assigneeName?: string | null; receiverName?: string | null;
   shift?: { id: string; date: string; startTime: string; endTime: string } | null;
   comparison?: { type: string; description: string; declaredValue: number | null; countedValue: number | null; difference: number | null; photoFileIds: string[] }[];

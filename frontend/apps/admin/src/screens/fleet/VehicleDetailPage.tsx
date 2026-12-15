@@ -38,16 +38,17 @@ export function VehicleDetailPage() {
   const [reason, setReason] = useState('');
   const query = useQuery({
     queryKey: ['vehicles', id],
-    queryFn: async () => { const r = await internalApi.get<Vehicle>(`/vehicles/${id}`); return { vehicle: r.data, etag: r.etag ?? r.data.etag }; },
+    // Thêm giấy tờ không làm tăng phiên bản xe nên ETag có thể giữ nguyên.
+    queryFn: async () => { const r = await internalApi.get<Vehicle>(`/vehicles/${id}`, { cache: 'no-store' }); return { vehicle: r.data, etag: r.etag ?? r.data.etag }; },
   });
   const timeline = useQuery({
     queryKey: ['vehicles', id, 'timeline'],
-    enabled: !!query.data && !query.data.vehicle.vin,
+    enabled: query.isSuccess,
     queryFn: async () => (await internalApi.get<{ items: VehicleTimelineItem[] }>(`/vehicles/${id}/timeline`)).data.items,
   });
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['vehicles'] }), queryClient.invalidateQueries({ queryKey: ['inbox'] })]);
   const act = useMutation({
-    mutationFn: (a: 'activate' | 'restore' | 'retire') => internalApi.post(`/vehicles/${id}/${a}`, { ifMatch: (dialog ?? query.data)?.etag ?? undefined, body: a === 'retire' ? { reason: reason.trim() } : {} }),
+    mutationFn: (a: 'activate' | 'restore' | 'retire' | 'recover') => internalApi.post(`/vehicles/${id}/${a}`, { ifMatch: (dialog ?? query.data)?.etag ?? undefined, body: a === 'retire' ? { reason: reason.trim() } : {} }),
     onSuccess: async () => { setDialog(null); setReason(''); await refresh(); },
   });
   if (query.isPending) return <SkeletonList rows={4} />;
@@ -56,6 +57,10 @@ export function VehicleDetailPage() {
   const status = statusPresentation('Vehicle', v.status);
   const notActivated = v.status === 'OUT_OF_SERVICE' && v.statusReason === 'NOT_ACTIVATED';
   const outOfService = v.status === 'OUT_OF_SERVICE';
+  // D-63: nút theo `allowedActions` của máy chủ; bản mock chưa trả trường này thì suy từ trạng thái như trước.
+  const can = (a: 'activate' | 'restore' | 'retire' | 'recover') => v.allowedActions
+    ? v.allowedActions.includes(a)
+    : a === 'retire' ? outOfService : a === 'recover' ? false : outOfService && !v.unrecoverable && (a === 'activate' ? notActivated : !notActivated);
   const branch = branches.data?.find((b) => b.id === v.branchId)?.name ?? v.branchId;
   const reload = () => { setDialog(null); act.reset(); void query.refetch(); };
   const conflict = act.error instanceof ApiError && act.error.status === 409 && act.error.code === 'SCHEDULE_CONFLICT';
@@ -98,18 +103,21 @@ export function VehicleDetailPage() {
         )}
       </section>
 
-      {!v.vin && <section className="card stack" aria-label="Dòng thời gian">
+      <section className="card stack" aria-label="Dòng thời gian">
         <h2 className="text-h2" style={{ margin: 0 }}>Dòng thời gian</h2>
-        {timeline.data?.length ? (
+        {timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
+          <ErrorBanner error={timeline.error} onRetry={() => void timeline.refetch()} />
+        ) : timeline.data.length ? (
           <ul className="timeline">{timeline.data.map((i, n) => <li key={n}><span className="text-small text-muted">{formatDateTime(i.at)}</span><br />{timelineText(i)}</li>)}</ul>
         ) : <p className="text-muted" style={{ margin: 0 }}>Chưa có sự kiện.</p>}
-      </section>}
+      </section>
 
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <Button kind="secondary" disabled={v.status === 'IN_USE' || v.status === 'RETIRED'} onClick={() => setEditing(query.data)}>Sửa thông tin</Button>
-        {outOfService && <Button kind="danger" onClick={() => setDialog({ etag: query.data.etag })}>Thanh lý</Button>}
-        {outOfService && !v.unrecoverable && v.vin && <Button disabled={act.isPending} onClick={() => act.mutate('activate')}>Đưa vào khai thác lần đầu</Button>}
-        {outOfService && !v.unrecoverable ? <Button loading={act.isPending} loadingLabel="Đang xử lý..." onClick={() => act.mutate(notActivated ? 'activate' : 'restore')}>{notActivated ? 'Đưa vào khai thác' : 'Khôi phục'}</Button> : null}
+        {can('retire') && <Button kind="danger" onClick={() => setDialog({ etag: query.data.etag })}>Thanh lý</Button>}
+        {can('recover') && <Button kind="secondary" loading={act.isPending && act.variables === 'recover'} loadingLabel="Đang xử lý..." onClick={() => act.mutate('recover')}>Xác nhận thu hồi</Button>}
+        {can('activate') && <Button loading={act.isPending && act.variables === 'activate'} loadingLabel="Đang xử lý..." onClick={() => act.mutate('activate')}>Đưa vào khai thác</Button>}
+        {can('restore') && <Button loading={act.isPending && act.variables === 'restore'} loadingLabel="Đang xử lý..." onClick={() => act.mutate('restore')}>Khôi phục</Button>}
       </div>
 
       {dialog ? (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDateTime, formatMoney, incidentTypeLabel, priorityPresentation, severityPresentation, statusPresentation } from '@vehicleops/domain';
+import { formatDateTime, formatMoney, incidentDescription, incidentTypeLabel, priorityPresentation, severityPresentation, statusPresentation } from '@vehicleops/domain';
 import { internalApi } from '@vehicleops/internal-auth';
 import { AiPanel, Banner, BottomActionBar, Button, Checkbox, Drawer, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
@@ -48,10 +48,10 @@ function IncidentContext({ incident: i }: { incident: Incident }) {
         {i.customerName ? <><dt>Khách</dt><dd>{i.customerName}</dd></> : null}
         {i.returnedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{i.returnedByName}</dd></> : null}
         {i.rentalOrderId ? <><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></> : null}
-        <dt>Người ghi nhận</dt><dd>{i.reportedByName ?? (i.source === 'SYSTEM' ? 'Hệ thống' : 'Chưa có tên')}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd>
+        <dt>Người ghi nhận</dt><dd>{i.recordedByName ?? i.reportedByName ?? (i.source === 'SYSTEM' ? 'Hệ thống' : 'Chưa có tên')}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd>
         {i.verifiedByName ? <><dt>Người xác minh</dt><dd>{i.verifiedByName}</dd></> : null}
         <dt>Ghi nhận lúc</dt><dd>{formatDateTime(i.createdAt)}</dd>
-        <dt>Mô tả</dt><dd>{i.description}</dd>
+        <dt>Mô tả</dt><dd>{incidentDescription(i.description)}</dd>
         {i.verification?.findings ? <><dt>Kết quả xác minh</dt><dd>{i.verification.findings}</dd></> : null}
         <dt>Ảnh bằng chứng</dt><dd>{i.photoFileIds.length} ảnh</dd>
       </dl>

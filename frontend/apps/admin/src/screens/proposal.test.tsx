@@ -25,6 +25,15 @@ function handler(inc = incident(), prop = proposal(), extra?: Handler): Handler 
 }
 const open = '/hop-thu/AI_PROPOSAL~SC-1';
 
+describe('QT-06 người ghi nhận (D-63)', () => {
+  it('lấy tên từ recordedByName của chi tiết sự cố, không còn "Chưa có tên"', async () => {
+    stubApi(handler(incident({ reportedByName: undefined, recordedByName: 'Mai Anh' })));
+    renderApp(open);
+    expect(await screen.findByText('Mai Anh')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa có tên')).toBeNull();
+  });
+});
+
 describe('QT-06 Xét duyệt đề xuất xử lý sự cố', () => {
   it('mở lại quyết định từ danh sách và chỉ xin đường dẫn ảnh khi người dùng chọn xem', async () => {
     const row = incident({ status: 'PROCESSED', allowedActions: [] });
