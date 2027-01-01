@@ -233,6 +233,8 @@ Không phân hệ nào gọi sang phân hệ khác; mọi tương tác đi qua d
 
 ### 5.1. Phân hệ Khách hàng
 
+Màu, kích thước và vị trí trên thanh điều hướng theo Mục 9.0. Các mục và nhãn theo mục này.
+
 `[FIGMA]` component `kh/nav-desktop` (biến thể `active=home|tim-xe|don|thong-bao|tai-khoan|out`), `kh/nav-mobile` (`auth=in|out`), `kh/menu` (`auth=in|out`).
 
 - **Máy tính:** thanh ngang cao 64 px, nền `surface`, viền dưới `border`, lề ngang 48 px. Trái: logo chữ "VehicleOps" (về KH-00). Phải: Tìm xe, Đơn của tôi, Thông báo, Tài khoản; mục đang mở in đậm màu `primary`. Khi chưa đăng nhập: thay Đơn của tôi, Thông báo, Tài khoản bằng hai nút Đăng nhập, Đăng ký.
@@ -241,6 +243,8 @@ Không phân hệ nào gọi sang phân hệ khác; mọi tương tác đi qua d
 - Không có breadcrumb. Các trang con có nút quay lại (mũi tên trái + tiêu đề) ở đầu nội dung, ví dụ "← Hợp đồng và đặt cọc". `[FIGMA]` KH-08a.
 
 ### 5.2. Phân hệ Tác nghiệp
+
+Màu, vị trí header và bề rộng nội dung theo Mục 9.0. Các mục, nhãn và huy hiệu đồng bộ theo mục này.
 
 `[FIGMA]` `tn/sidebar` (`active=viec|tao-don|ca|su-co`), `tn/tabbar` (cùng biến thể), `tn/header`, `sync-badge`.
 
@@ -334,7 +338,17 @@ Mười hai luồng (đặt xe và cọc, hủy và gia hạn, giao xe, nhận l
 
 ## 9. Hệ thống thiết kế
 
-Toàn bộ lấy từ page "Design system" (`0:1`) và các biến Figma `[FIGMA]`. Front-end phải định nghĩa các giá trị này một lần dưới dạng design token (biến CSS) và chỉ tham chiếu token, không viết mã màu trực tiếp. `[PROPOSED]`
+### 9.0. Giao diện v2 (từ 01/01/2027)
+
+Phần nhìn theo `docs/uiux/nang-cap-v2/` (đọc `README.md` trước), theo góp ý của giảng viên về bố cục trống. Khi tài liệu khác nhau:
+
+- **Theo v2:** màu, chữ, khoảng cách, bo góc, bóng, bề rộng, bố cục. Thay cho phần tương ứng ở Mục 5.1 đến 5.5, Mục 7.0, mô tả bố cục từng màn ở Mục 7.1 đến 7.6, Mục 9.1 đến 9.4 và tiêu chí 1 của Mục 17.1.
+- **Theo Figma và tài liệu này:** nội dung, trường dữ liệu, trạng thái, nhãn, thứ tự khối và thứ tự bước, luồng. Mục 9.5 đến 9.7 giữ nguyên.
+- **Không đổi:** nghiệp vụ, quyền, API, hành vi, ngoại tuyến, trợ năng.
+
+Giá trị token đang dùng là `frontend/packages/ui/src/styles.css`. Màn chưa làm lại theo v2 thì giữ nguyên đến giai đoạn của nó, không sửa về Figma.
+
+Mục 9.1 đến 9.4 là bản Figma, giữ để đối chiếu; khi khác v2 thì theo Mục 9.0. Toàn bộ lấy từ page "Design system" (`0:1`) và các biến Figma `[FIGMA]`. Front-end phải định nghĩa các giá trị này một lần dưới dạng design token (biến CSS) và chỉ tham chiếu token, không viết mã màu trực tiếp. `[PROPOSED]`
 
 ### 9.1. Màu
 
@@ -884,8 +898,8 @@ Ghi chú: trong phát triển, `demo-api` cung cấp sẵn dữ liệu mẫu xe,
 
 ### 17.1. Tiêu chí chung cho mọi màn
 
-1. Bố cục máy tính và điện thoại khớp khung Figma tương ứng về thứ tự khối, nhãn, vị trí nút chính (sai lệch khoảng cách tối đa 4 px `[PROPOSED]`).
-2. Chỉ dùng token Mục 9; không mã màu trực tiếp.
+1. Thứ tự khối, nhãn và trường dữ liệu khớp khung Figma tương ứng ở cả máy tính và điện thoại. Bố cục, khoảng cách và phần nhìn theo giao diện v2 (Mục 9.0), nghiệm thu theo `docs/uiux/nang-cap-v2/04-nghiem-thu.md`.
+2. Chỉ dùng token trong `frontend/packages/ui/src/styles.css`; không mã màu trực tiếp.
 3. Mọi biến thể trạng thái liệt kê ở Mục 6 cho màn đó tái hiện được (bằng dữ liệu mock hoặc API).
 4. Không hiển thị mã UC, FR, BR, mã chuyển trạng thái hay giá trị FSM tiếng Anh.
 5. Thời gian, tiền theo Mục 11.8; tham số đọc từ API.
@@ -996,7 +1010,7 @@ Dùng trước khi đóng một màn hoặc một đợt.
 **Thiết kế**
 - [ ] Màn có khung máy tính và điện thoại cùng tên trong Figma.
 - [ ] Mọi biến thể trạng thái ở Mục 6 đã được hiện thực.
-- [ ] Màu, chữ, khoảng cách chỉ dùng token Mục 9.
+- [ ] Màu, chữ, khoảng cách chỉ dùng token trong `frontend/packages/ui/src/styles.css` (Mục 9.0).
 - [ ] Nút chính: máy tính ở dưới phải; điện thoại trong `BottomActionBar`.
 - [ ] Badge, banner dùng đúng tone theo Mục 9.1, 9.6.
 - [ ] Nội dung AI có `AiLabel` và nền `ai`.
