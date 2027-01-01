@@ -108,7 +108,8 @@ export function IncidentDetailPage() {
           <dt>Loại</dt><dd>{incidentTypeLabel(incident.type)}</dd>
           <dt>Xe</dt><dd>{vehicle.data ? `${vehicle.data.modelName} · ${vehicle.data.plate}` : incident.vehiclePlate ?? incident.vehicleId ?? 'Chưa gắn xe'}</dd>
           {incident.customerName ? <><dt>Khách</dt><dd>{incident.customerName}</dd></> : null}
-          {incident.returnedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{incident.returnedByName}</dd></> : null}
+          {incident.returnedByName ? <><dt>Người trả xe</dt><dd>{incident.returnedByName}</dd></> : null}
+          {incident.receivedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{incident.receivedByName}</dd></> : null}
           {incident.rentalOrderId ? <><dt>Đơn thuê</dt><dd><Link to={`/don/${incident.rentalOrderId}`} className="link">{incident.rentalOrderId}</Link></dd></> : null}
           <dt>Nguồn</dt><dd>{incident.source === 'SYSTEM' ? 'Hệ thống' : incident.source === 'CUSTOMER' ? 'Khách gửi' : 'Nhân viên ghi nhận'}</dd>
           {incident.reportedByName ? <><dt>Người ghi nhận</dt><dd>{incident.reportedByName}</dd></> : null}

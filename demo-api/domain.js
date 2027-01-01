@@ -194,7 +194,7 @@ module.exports = (H) => {
     if (u.role !== 'CUSTOMER') {                                                   // nhân viên cần biển số và tên khách ngay trên danh sách (AC-13)
       const vh = inc.vehicleId && db().vehicles[inc.vehicleId]; const od = inc.rentalOrderId && db().orders[inc.rentalOrderId]; const cu = od && userById(od.customerId);
       base.vehiclePlate = vh ? vh.plate : null; base.customerName = cu ? cu.name : null;
-      const rb = od && od.returnedBy && userById(od.returnedBy); base.returnedByName = rb ? rb.name : null;   // người nhận xe lại (không phải khách)
+      const rb = od && od.returnedBy && userById(od.returnedBy); base.receivedByName = rb ? rb.name : null; base.returnedByName = (od && od.returnedByName) || null;
     }
     if (u.role === 'CUSTOMER') {
       const closesAt = inc.processedAt ? iso(new Date(inc.processedAt).getTime() + db().policy.K.value * 86400e3) : null;

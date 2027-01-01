@@ -120,7 +120,7 @@ Giống KH-12 về dữ liệu, trạng thái và quy tắc (`POST /rental-order
 
 1. **Mục đích.** Bắt đầu nhận lại xe, rồi quyết toán cọc sau đối chiếu. `[REPORT]` UC-13, R10/R11, D-chuyển.
 2. **Truy cập.** TN-04b/c; sau TN-13.
-3. **Bố cục.** a: thông tin đơn, giờ trả thực tế, trễ (so với G, M), nút "Lập biên bản nhận lại". b: bảng quyết toán: cọc đang giữ, tiền thuê thêm, phụ phí trễ, khấu trừ hư hỏng, giữ cọc dự phòng (30%, 15 ngày), số hoàn / số khách còn thiếu.
+3. **Bố cục.** a: thông tin đơn, giờ trả thực tế, trễ (so với G, M), ô không bắt buộc "Người trả xe (nếu khác khách)", nút "Lập biên bản nhận lại". b: bảng quyết toán: cọc đang giữ, tiền thuê thêm, phụ phí trễ, khấu trừ hư hỏng, giữ cọc dự phòng (30%, 15 ngày), số hoàn / số khách còn thiếu.
 4. **Thành phần.** Bảng số liệu; `banner tone=info` giải thích phần giữ dự phòng; nút "Xác nhận quyết toán".
 5. **Dữ liệu.** `POST /rental-orders/{id}/return`; `GET /rental-orders/{id}/deposit` (bảng quyết toán); khối "Hoàn tiền" như TN-04 dưới bảng quyết toán. Quyết toán do Hệ thống tự thực hiện khi biên bản nhận lại và kết quả đối chiếu hoàn tất (R12, D05 đến D07), nên không có lệnh xác nhận quyết toán; nút ở TN-08b chỉ chuyển sang bước tiếp theo sau khi NVVH đã giải thích bảng quyết toán cho khách. `[REPORT]`
 6. **Tương tác.** —
@@ -213,7 +213,7 @@ Giống KH-12 về dữ liệu, trạng thái và quy tắc (`POST /rental-order
 2. **Truy cập.** TN-15, TN-13.
 3. **Bố cục.** Đối tượng liên quan (chọn xe; tự điền đơn, khách, người trả xe nếu có); loại; mô tả; ảnh; hộp kiểm "Tạm giữ xe" (V06 Out of service).
 4. **Thành phần.** b: xe bị tạm giữ → banner warning "Xe chuyển ngưng khai thác cho đến khi có quyết định".
-5. **Dữ liệu.** `POST /uploads`, `POST /incidents`, `POST /vehicles/{id}/out-of-service`.
+5. **Dữ liệu.** `GET /vehicles` (ô chọn xe theo biển số, bỏ xe đã thanh lý; tải sẵn từ TN-15 để dùng khi mất mạng), `GET /rental-orders?q=<biển số>` (đơn đang thuê tự điền; đơn đã nhận lại chỉ gắn khi chọn, kèm `returnedByName` nếu có), `POST /uploads`, `POST /incidents`, `POST /vehicles/{id}/out-of-service`.
 6–9. —
 10. **Figma.** TN-16a, TN-16b.
 

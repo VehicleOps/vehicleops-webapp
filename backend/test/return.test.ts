@@ -118,6 +118,24 @@ describe('nhận lại xe (R09, R10, R11, V05)', () => {
     expect((await receive(nvvh, orderId)).status).toBe(409);
   });
 
+  it('AC-13: ghi người trả xe khi khác khách; nội bộ đọc được ở đơn và sự cố, khách không', async () => {
+    const { orderId, nvvh } = await deliveredOrder();
+    expect((await receive(nvvh, orderId, { odo: 1200, energyLevel: 70, returnedByName: 'A' })).status).toBe(400);
+    const done = await receive(nvvh, orderId, { odo: 1200, energyLevel: 70, returnedByName: '  Vũ Hà ' });
+    expect(done.body).toMatchObject({ returnedByName: 'Vũ Hà', receivedByName: expect.any(String) });
+    const listed = (await api(nvvh).get('/rental-orders?status=RETURNED')).body.items as { id: string; returnedByName: string }[];
+    expect(listed.find((o) => o.id === orderId)?.returnedByName).toBe('Vũ Hà');
+    const mine = (await api(await bearer(t, 'kh1')).get(`/rental-orders/${orderId}`)).body;
+    expect(mine).not.toHaveProperty('returnedByName');
+    expect(mine).not.toHaveProperty('receivedByName');
+    const created = await t.http().post('/api/v1/incidents').set('Authorization', nvvh).set('Idempotency-Key', randomUUID())
+      .send({ type: 'DAMAGE', description: 'Trầy cản sau khi nhận lại', rentalOrderId: orderId });
+    expect(created.status).toBe(201);
+    const names = { customerName: done.body.customerName, returnedByName: 'Vũ Hà', receivedByName: done.body.receivedByName };
+    expect((await api(nvvh).get(`/incidents/${created.body.id as string}`)).body).toMatchObject(names);
+    expect((await api(nvvh).get('/incidents')).body.items[0]).toMatchObject(names);
+  });
+
   it('trả ở chi nhánh khác: xe chuyển về chi nhánh trả', async () => {
     const s = await deliveredOrder();
     await ownerQuery('UPDATE rental_order SET return_branch_id = $2 WHERE id = $1', [s.orderId, s.q3]);

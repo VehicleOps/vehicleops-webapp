@@ -53,12 +53,11 @@ test('ghi nhận sự cố khi mất mạng được xếp hàng rồi tự đ�
   await controlled(page);
   await page.getByRole('link', { name: 'Sự cố' }).first().click();
   await page.getByRole('link', { name: /Ghi nhận sự cố/ }).first().click();
-  await expect(page.getByLabel(/^Mã xe/)).toBeVisible();
+  await expect(page.getByRole('option', { name: /·/ }).first()).toBeAttached();
 
   await context.setOffline(true);
   await expect(page.getByText('Ngoại tuyến').first()).toBeVisible();
-  await page.getByLabel(/^Mã xe/).fill('XE-01');
-  await page.getByLabel(/^Mã đơn thuê/).fill('DT-001');
+  await page.getByLabel(/^Xe/).selectOption('XE-01');
   await page.getByLabel(/^Loại sự cố/).selectOption({ index: 1 });
   await page.getByLabel(/^Mô tả/).fill('Ghi nhận khi mất mạng: trầy cản trước.');
   await page.locator('input[type=file]').setInputFiles(samplePng());
@@ -95,10 +94,10 @@ test('mở lại ứng dụng khi mất mạng: về trang đăng nhập, báo s
   await controlled(page);
   await page.getByRole('link', { name: 'Sự cố' }).first().click();
   await page.getByRole('link', { name: /Ghi nhận sự cố/ }).first().click();
-  await expect(page.getByLabel(/^Mã xe/)).toBeVisible();
+  await expect(page.getByRole('option', { name: /·/ }).first()).toBeAttached();
   await context.setOffline(true);
   await expect(page.getByText('Ngoại tuyến').first()).toBeVisible();
-  await page.getByLabel(/^Mã xe/).fill('XE-01');
+  await page.getByLabel(/^Xe/).selectOption('XE-01');
   await page.getByLabel(/^Loại sự cố/).selectOption({ index: 1 });
   await page.getByLabel(/^Mô tả/).fill('Còn trong hàng đợi khi mở lại.');
   await page.getByRole('button', { name: 'Lưu, gửi khi có mạng' }).click();

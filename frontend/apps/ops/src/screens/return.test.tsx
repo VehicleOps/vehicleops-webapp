@@ -57,6 +57,20 @@ describe('TN-08a Nhận lại xe', () => {
     expect(await screen.findByLabelText('Số km hiện tại', undefined, { timeout: 4000 })).toHaveValue('15200');
   });
 
+  it('người trả xe khác khách được gửi kèm; một ký tự thì chưa cho nhận', async () => {
+    const calls = stubApi((r) => (r.path === '/rental-orders/DT-1/return' ? { body: { lateFee: 0 } } : orderOnly(inProgress)(r)));
+    renderApp('/don/DT-1/nhan-lai');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Số km hiện tại/), '15200');
+    await user.type(screen.getByLabelText(/Mức nhiên liệu hoặc pin/), '60');
+    await user.type(screen.getByLabelText(/Người trả xe/), 'V');
+    expect(screen.getByRole('button', { name: 'Nhận lại xe' })).toBeDisabled();
+    await user.type(screen.getByLabelText(/Người trả xe/), 'ũ Hà ');
+    await user.click(screen.getByRole('button', { name: 'Nhận lại xe' }));
+    await screen.findByText(/Đã nhận lại xe lúc/);
+    expect(calls.find((c) => c.path.endsWith('/return'))?.body).toEqual({ odo: 15200, energyLevel: 60, returnedByName: 'Vũ Hà' });
+  });
+
   it('số km nhỏ hơn lần ghi trước thì báo lỗi tại ô', async () => {
     stubApi((r) => (r.path === '/rental-orders/DT-1/return'
       ? { status: 400, body: { status: 400, code: 'VALIDATION_ERROR', errors: [{ field: 'odo', code: 'LESS_THAN_PREVIOUS' }] } }

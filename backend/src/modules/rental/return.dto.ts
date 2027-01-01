@@ -1,9 +1,13 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class ReturnVehicleDto {
   @ApiProperty() @IsInt() @Min(0) @Max(9_999_999) odo!: number;
   @ApiProperty() @IsInt() @Min(0) @Max(100) energyLevel!: number;
+  @ApiPropertyOptional({ description: 'Người trả xe, chỉ ghi khi khác khách thuê' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || undefined : value))
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) returnedByName?: string;
 }
 
 export class ManagerNoteDto {

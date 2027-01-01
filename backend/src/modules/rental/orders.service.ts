@@ -13,6 +13,7 @@ import { ParametersService } from '../policy/parameters.service';
 import { allowedActions, canSeeOrder } from './order-policy';
 import { ORDER_SORTS, type ListOrdersQuery, type OrderView, type RentalHistoryView } from './orders.dto';
 import { lateCharge, rentalCharge } from './pricing';
+import { returnPeople, type ReturnPeople } from './return-people';
 import { RiskService } from './risk.service';
 
 const INCLUDE = {
@@ -36,6 +37,12 @@ const SORT_COLUMNS = { createdAt: 'created_at', pickupAt: 'pickup_at', returnAt:
 @Injectable()
 export class OrdersService {
   constructor(private readonly db: Database, private readonly clock: Clock, private readonly parameters: ParametersService, private readonly risk: RiskService) {}
+
+  private async people(scope: AccessScope, rows: Row[]): Promise<(id: string) => Partial<ReturnPeople>> {
+    if (scope.audience === 'customer') return () => ({});
+    const found = await returnPeople(this.db, rows.filter((o) => o.actual_return_at).map((o) => o.id));
+    return (id) => found.get(id) ?? { returnedByName: null, receivedByName: null };
+  }
 
   private view(scope: AccessScope, o: Row): OrderView {
     const customer = scope.audience === 'customer';
@@ -116,14 +123,15 @@ export class OrdersService {
       this.db.client.rentalOrder.count({ where }),
       this.db.client.rentalOrder.findMany({ where, include: INCLUDE, orderBy: [{ [column]: sort.startsWith('-') ? 'desc' : 'asc' }, { id: 'asc' }], skip, take }),
     ]);
-    return { items: rows.map((o) => this.view(scope, o)), meta: { total, page, pageSize } };
+    const people = await this.people(scope, rows);
+    return { items: rows.map((o) => ({ ...this.view(scope, o), ...people(o.id) })), meta: { total, page, pageSize } };
   }
 
   async get(scope: AccessScope, id: string): Promise<OrderView> {
     const row = await this.db.client.rentalOrder.findUnique({ where: { id }, include: INCLUDE });
     if (!row) throw problems.notFound('Không có đơn');
     if (!canSeeOrder(scope, row)) throw problems.forbidden('Đơn ngoài phạm vi');
-    const view = this.view(scope, row);
+    const view = { ...this.view(scope, row), ...(await this.people(scope, [row]))(row.id) };
     // Điểm rủi ro chỉ cho NVVH, ROM (BR-S24); null nghĩa là chưa đủ dữ liệu (D-35).
     if (scope.activeRole !== 'NVVH' && scope.activeRole !== 'ROM') return view;
     const score = await this.risk.score(row.customer_id);

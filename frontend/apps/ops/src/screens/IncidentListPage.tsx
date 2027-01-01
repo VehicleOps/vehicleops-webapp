@@ -8,6 +8,7 @@ import { Banner, Button, EmptyState, SkeletonList, StatusBadge } from '@vehicleo
 import { ErrorBanner } from '../ErrorBanner';
 import { opsQueue, useQueuedCommands } from '../offline';
 import { useNow } from '../lib';
+import { useBranchVehicles } from '../queries';
 import type { Incident, ListResponse } from '../types';
 
 const HOUR = 3_600_000;
@@ -25,6 +26,8 @@ export function VerifyDeadline({ incident, now }: { incident: Pick<Incident, 'st
 /** TN-15 Danh sách sự cố của chi nhánh: xe, đơn, thời điểm ghi nhận, hạn xác minh, trạng thái. */
 export function IncidentListPage() {
   const now = useNow();
+  // Tải sẵn danh sách xe để màn ghi nhận vẫn chọn được xe khi mất mạng.
+  useBranchVehicles();
   const duplicates = useQueuedCommands().filter((c) => c.path === '/incidents' && c.failure?.code === 'INCIDENT_ALREADY_EXISTS');
   const [page, setPage] = useState(1);
   const query = useQuery({
@@ -57,7 +60,7 @@ export function IncidentListPage() {
                   <span>
                     <span className="text-title">{i.id} · {incidentTypeLabel(i.type)}</span>
                     <span className="text-small text-muted work-row__line">
-                      {i.vehiclePlate ?? (i.vehicleId ? `Xe ${i.vehicleId}` : 'Chưa gắn xe')}{i.customerName ? ` · ${i.customerName}` : ''}{i.returnedByName ? ` · Nhận lại: ${i.returnedByName}` : ''}{i.rentalOrderId ? ` · Đơn ${i.rentalOrderId}` : ''} · Ghi nhận {formatDateTime(i.createdAt)}
+                      {i.vehiclePlate ?? (i.vehicleId ? `Xe ${i.vehicleId}` : 'Chưa gắn xe')}{i.customerName ? ` · ${i.customerName}` : ''}{i.returnedByName ? ` · Người trả: ${i.returnedByName}` : ''}{i.rentalOrderId ? ` · Đơn ${i.rentalOrderId}` : ''} · Ghi nhận {formatDateTime(i.createdAt)}
                     </span>
                   </span>
                   <span className="row">

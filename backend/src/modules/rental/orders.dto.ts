@@ -102,6 +102,8 @@ export class OrderView {
   @ApiProperty({ type: [String] }) allowedActions!: string[];
   @ApiPropertyOptional({ description: 'Chỉ nhân viên' }) customerName?: string;
   @ApiPropertyOptional({ description: 'Chỉ NVVH, ROM' }) customerPhone?: string;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nhân viên; người trả xe khi khác khách thuê' }) returnedByName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nhân viên; nhân viên nhận xe lại' }) receivedByName?: string | null;
   @ApiPropertyOptional({ type: CustomerRisk, nullable: true, description: 'Chỉ NVVH, ROM ở chi tiết đơn; null là chưa đủ dữ liệu' }) customerRisk?: CustomerRisk | null;
 }
 

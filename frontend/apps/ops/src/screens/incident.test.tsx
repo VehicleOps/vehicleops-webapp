@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderApp, stubApi } from '../test-utils';
+import { makeOrder, renderApp, stubApi } from '../test-utils';
 import type { Handler } from '../test-utils';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -151,6 +151,49 @@ describe('TN-16 Ghi nhận sự cố', () => {
     const hold = calls.find((c) => c.path.endsWith('/out-of-service'));
     expect(hold?.headers.get('If-Match')).toBe('"v9"');
     expect(hold?.body).toEqual({ reason: 'Xe bị tạm giữ ở bãi', incidentId: 'SC-7' });
+  });
+});
+
+describe('TN-16 chọn xe', () => {
+  const rental = (id: string, status: string, customerName: string) => makeOrder({ id, status, customerName });
+  const stub = (orders: unknown[]) => stubApi((r) => {
+    if (r.path === '/vehicles') return { body: { items: [vehicle('IN_USE'), vehicle('AVAILABLE', { id: 'V-2', plate: '51A-000.02' })], meta: { total: 2 } } };
+    if (r.path === '/rental-orders') return { body: { items: r.url.searchParams.get('q') === '51A-123.45' ? orders : [], meta: { total: orders.length } } };
+    if (r.path === '/incidents' && r.method === 'POST') return { status: 201, body: incident('RECORDED', { id: 'SC-7' }) };
+    return undefined;
+  });
+
+  it('chọn theo biển số, đơn đang thuê tự điền và được gửi kèm', async () => {
+    const calls = stub([rental('DT-1', 'IN_PROGRESS', 'Lê Thảo')]);
+    renderApp('/su-co/moi');
+    const user = userEvent.setup();
+    await screen.findByRole('option', { name: '51A-123.45 · Toyota Vios' });
+    // Back-end giới hạn `status` của danh sách xe ở 30 ký tự nên không được gửi danh sách trạng thái.
+    expect(calls.find((c) => c.path === '/vehicles')?.url.searchParams.has('status')).toBe(false);
+    await user.selectOptions(screen.getByLabelText(/^Xe/), 'V-1');
+    await screen.findByRole('option', { name: /^Lê Thảo · Đang thuê · trả / });
+    expect(screen.getByLabelText(/^Đơn thuê liên quan/)).toHaveValue('DT-1');
+    expect(screen.queryByRole('option', { name: 'Không gắn đơn' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Mô tả/), 'Trầy cản trước');
+    await user.click(screen.getAllByRole('button', { name: 'Ghi nhận sự cố' }).at(-1) as HTMLElement);
+    await waitFor(() => expect(calls.find((c) => c.path === '/incidents' && c.method === 'POST')?.body).toMatchObject({ vehicleId: 'V-1', rentalOrderId: 'DT-1' }));
+  });
+
+  it('đơn đã nhận lại không tự gắn; đổi xe thì bỏ đơn đã chọn', async () => {
+    const calls = stub([rental('DT-2', 'RETURNED', 'Ngô Tuấn')]);
+    renderApp('/su-co/moi');
+    const user = userEvent.setup();
+    await screen.findByRole('option', { name: '51A-123.45 · Toyota Vios' });
+    await user.selectOptions(screen.getByLabelText(/^Xe/), 'V-1');
+    await screen.findByRole('option', { name: /^Ngô Tuấn/ });
+    expect(screen.getByLabelText(/^Đơn thuê liên quan/)).toHaveValue('');
+    await user.selectOptions(screen.getByLabelText(/^Đơn thuê liên quan/), 'DT-2');
+    await user.selectOptions(screen.getByLabelText(/^Xe/), 'V-2');
+    expect(screen.getByLabelText(/^Đơn thuê liên quan/)).toHaveValue('');
+    await user.type(screen.getByLabelText(/Mô tả/), 'Trầy cản trước');
+    await user.click(screen.getAllByRole('button', { name: 'Ghi nhận sự cố' }).at(-1) as HTMLElement);
+    await waitFor(() => expect(calls.find((c) => c.path === '/incidents' && c.method === 'POST')?.body).toMatchObject({ vehicleId: 'V-2' }));
+    expect(calls.find((c) => c.path === '/incidents' && c.method === 'POST')?.body).not.toHaveProperty('rentalOrderId');
   });
 });
 

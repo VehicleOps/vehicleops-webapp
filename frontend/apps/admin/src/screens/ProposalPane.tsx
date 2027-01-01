@@ -46,7 +46,8 @@ function IncidentContext({ incident: i }: { incident: Incident }) {
         <div><dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd></div>
         <div><dt>Xe</dt><dd>{i.vehiclePlate ?? i.vehicleId ?? 'Chưa gắn xe'}</dd></div>
         {i.customerName ? <><div><dt>Khách</dt><dd>{i.customerName}</dd></div></> : null}
-        {i.returnedByName ? <><div><dt>Nhân viên nhận xe lại</dt><dd>{i.returnedByName}</dd></div></> : null}
+        {i.returnedByName ? <><div><dt>Người trả xe</dt><dd>{i.returnedByName}</dd></div></> : null}
+        {i.receivedByName ? <><div><dt>Nhân viên nhận xe lại</dt><dd>{i.receivedByName}</dd></div></> : null}
         {i.rentalOrderId ? <><div><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></div></> : null}
         <div><dt>Người ghi nhận</dt><dd>{i.recordedByName ?? i.reportedByName ?? (i.source === 'SYSTEM' ? 'Hệ thống' : 'Chưa có tên')}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd></div>
         {i.verifiedByName ? <><div><dt>Người xác minh</dt><dd>{i.verifiedByName}</dd></div></> : null}

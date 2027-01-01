@@ -284,3 +284,10 @@ Nhóm quyết định lấy ERD (kèm 7 trang Mapping, `DACN/schema.prisma`, `DA
 | C-82 | Bỏ `/vehicles/{id}/cleaning-checklist` (danh sách vệ sinh chỉ trên thiết bị, kết quả là C1) và `/vehicles/{id}/maintenance-deferral` (hẹn ngày là lệnh bảo dưỡng có `scheduledStartAt`); nhắc nợ giữ API, lưu là thông báo. Sửa 19.16 | ERD không có các thực thể này | Báo cáo (Phụ lục, Chương 5). Chưa: TN-14, QT-08, mock |
 
 Còn chờ nhóm: cột `version` cho ETag ở các bảng FSM ngoài `incident`, `maintenance_order` (ERD-17); ODO khi hoàn tất bảo dưỡng để tính `last_maintenance_odo` (ERD-14); lỗi trong SQL ràng buộc (ERD-19, ERD-21).
+
+### 19.35. Người trả xe (01/01/2027, chốt Q-05, BE-C11)
+
+- "Người trả xe" ở AC-13 là người mang xe tới trả. NVVH ghi ở TN-08 (không bắt buộc, chỉ khi khác khách), gửi `returnedByName` trong `POST /rental-orders/{id}/return` (2 đến 100 ký tự).
+- Không đổi ERD: tên lưu trong lưu vết của lệnh nhận lại xe, như kết quả xác minh sự cố. Lưu vết không sửa, không xóa được, nên tên người thứ ba cũng ở lại đó. `GET /audit-events` không trả nội dung này.
+- API đơn thuê và sự cố trả cho nhân viên: `returnedByName`, `receivedByName` (nhân viên nhận xe lại); sự cố thêm `customerName`. Khách không nhận ba trường này.
+- `returnedByName` trước đây ở mock là nhân viên nhận xe; nay đổi nghĩa như trên.

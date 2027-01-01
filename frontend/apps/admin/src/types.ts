@@ -38,7 +38,7 @@ export interface Incident {
   id: string; rentalOrderId: string | null; vehicleId: string | null; branchId: string; type: string; description: string; photoFileIds: string[];
   status: string; version: number; createdAt: string; source: string; reportedBy: string; verifyDeadlineAt: string | null;
   typeLabel?: string; recordedByName?: string | null; reportedByName?: string; verifiedByName?: string | null; allowedActions?: string[]; blockedActions?: string[];
-  vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null;
+  vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null; receivedByName?: string | null;
   verification: { findings: string; by: string; at: string } | null;
   disputes?: { id: string; reason: string; photoFileIds: string[]; status: string; createdAt: string; resolvedByName?: string; resolvedAt?: string }[];
   severity?: string; priority?: string;

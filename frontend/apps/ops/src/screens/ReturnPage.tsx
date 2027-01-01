@@ -27,6 +27,7 @@ export function ReturnPage() {
   const now = useNow();
   const [odo, setOdo] = useState('');
   const [energy, setEnergy] = useState('');
+  const [returner, setReturner] = useState('');
   const [lateFee, setLateFee] = useState<number | null>(null);
 
   async function openInspection(params: string) {
@@ -48,7 +49,7 @@ export function ReturnPage() {
   const receive = useMutation({
     mutationFn: () => internalApi.post<{ lateFee: number }>(`/rental-orders/${id}/return`, {
       ...(query.data?.etag && { ifMatch: query.data.etag }),
-      body: { odo: Number(odo), energyLevel: Number(energy) },
+      body: { odo: Number(odo), energyLevel: Number(energy), ...(returner.trim() && { returnedByName: returner.trim() }) },
     }),
     onSuccess: async (res) => {
       setLateFee(res.data.lateFee);
@@ -66,6 +67,7 @@ export function ReturnPage() {
   const fee = lateFee ?? order.lateFee;
   const odoOk = /^\d+$/.test(odo);
   const energyOk = /^\d+$/.test(energy) && Number(energy) <= 100;
+  const returnerOk = returner.trim() === '' || returner.trim().length >= 2;
   const reload = () => { receive.reset(); void query.refetch(); };
 
   if (!received && !order.allowedActions.includes('return')) {
@@ -100,9 +102,10 @@ export function ReturnPage() {
           <section className="card stack">
             <TextInput label="Số km hiện tại (ODO)" inputMode="numeric" required value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} error={errors.odo} />
             <TextInput label="Mức nhiên liệu hoặc pin (%)" inputMode="numeric" required value={energy} onChange={(e) => setEnergy(e.target.value.replace(/\D/g, ''))} error={errors.energyLevel ?? (energy !== '' && !energyOk ? 'Nhập mức từ 0 đến 100.' : undefined)} />
+            <TextInput label="Người trả xe (nếu khác khách)" maxLength={100} value={returner} onChange={(e) => setReturner(e.target.value)} error={errors.returnedByName ?? (returnerOk ? undefined : 'Nhập ít nhất 2 ký tự hoặc để trống.')} />
           </section>
           <BottomActionBar>
-            <Button size="lg" disabled={!odoOk || !energyOk || !online} loading={receive.isPending} loadingLabel="Đang nhận lại xe..." onClick={() => receive.mutate()}>Nhận lại xe</Button>
+            <Button size="lg" disabled={!odoOk || !energyOk || !returnerOk || !online} loading={receive.isPending} loadingLabel="Đang nhận lại xe..." onClick={() => receive.mutate()}>Nhận lại xe</Button>
           </BottomActionBar>
         </>
       )}

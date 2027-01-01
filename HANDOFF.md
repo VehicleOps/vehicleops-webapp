@@ -1,5 +1,11 @@
 # HANDOFF: VehicleOps back-end
 
+## Chạy lại 15 ca chưa qua trên API thật (01/01/2027)
+
+- 14 qua, 1 bỏ qua (`refund.spec.ts`: hoàn qua cổng bị từ chối, back-end chưa có cổng nên không sinh được khoản `FAILED`). Nguyên nhân đều ở bộ chạy thử: thiếu 5 kịch bản dữ liệu, kỳ vọng còn theo mock (mã `XE-01`, token giả, điểm 45%, VNPay) và kịch bản cũ bỏ bước ngày sinh, thu tiền thuê. Không sửa mã sản phẩm.
+- Gói chạy đã sửa: `review-p8-local-01-01-2027-v3.zip` (chỉ dùng local, không commit); cách chạy như gói 15/12.
+- Đã sửa tiếp trong ngày: TN-16 chọn xe theo biển số và tự điền đơn đang thuê; người trả xe ghi ở TN-08 (`docs/uiux/lich-su-thong-nhat.md`, mục người trả xe). Bộ chính chạy lại đạt 122/122, loại 6 ca thuộc cổng thanh toán và AI.
+
 ## Điểm tiếp tục 15/12/2026 · Review API nối với giao diện
 
 Nhánh `main`, HEAD `ef53718`, có nhiều thay đổi chưa commit từ trước. Đọc [AGENTS.md](AGENTS.md), [kết quả và các ca chưa qua](review-p8-15-12-2026.md), [bảng 148 thao tác API và 128 ca trình duyệt](review-p8-api-15-12-2026.md). Người dùng yêu cầu tập trung vào API đang kết nối với năm ứng dụng, bỏ đối chiếu Figma. Đợt review không sửa thêm mã sản phẩm. Không hoàn tác thay đổi của nhóm.
