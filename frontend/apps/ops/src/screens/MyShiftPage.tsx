@@ -137,7 +137,7 @@ export function MyShiftPage() {
           <section className="card" aria-label="Két tiền mặt">
             <dl className="kv">
               <dt>Tiền mặt đầu ca</dt><dd>{formatMoney(shift.openingBalance)}</dd>
-              <dt>Số dư két</dt><dd><strong>{formatMoney(shift.balance)}</strong></dd>
+              <dt>Số dư két</dt><dd className="text-num"><strong>{formatMoney(shift.balance)}</strong></dd>
             </dl>
           </section>
         ) : pendingId ? (!toAccept && <Banner tone="waiting">{incoming?.status === 'DRAFT' ? 'Ca trước đang lập bàn giao. Hãy chờ gửi để tiếp nhận.' : 'Đang chờ xử lý bàn giao ca.'}</Banner>)

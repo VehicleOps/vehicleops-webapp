@@ -58,10 +58,10 @@ export function MaintenanceDuePane({ vehicleId, nextTo }: { vehicleId: string; n
     <div className="inbox__detail">
       <section className="card stack" aria-label="Xe đến hạn bảo dưỡng">
         <h2 className="text-h2" style={{ margin: 0 }}>Bảo dưỡng định kỳ · {v.plate}</h2>
-        <dl className="kv">
-          <dt>Xe</dt><dd>{v.modelName} · {v.plate}</dd>
-          <dt>Số km hiện tại</dt><dd>{v.odo.toLocaleString('vi-VN')}</dd>
-          <dt>Trạng thái</dt><dd><StatusBadge {...statusPresentation('Vehicle', v.status)} /></dd>
+        <dl className="kv kv--facts">
+          <div><dt>Xe</dt><dd>{v.modelName} · {v.plate}</dd></div>
+          <div><dt>Số km hiện tại</dt><dd>{v.odo.toLocaleString('vi-VN')}</dd></div>
+          <div><dt>Trạng thái</dt><dd><StatusBadge {...statusPresentation('Vehicle', v.status)} /></dd></div>
         </dl>
       </section>
       {!result ? <Banner tone="warning">Xe đã đến hạn bảo dưỡng định kỳ. Khi chưa quyết định, điều kiện kiểm tra sẵn sàng về bảo dưỡng chưa đạt.</Banner> : null}

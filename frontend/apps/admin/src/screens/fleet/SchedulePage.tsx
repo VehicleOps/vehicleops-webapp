@@ -56,11 +56,12 @@ export function SchedulePage() {
     queryFn: async () => (await internalApi.get<{ items: AssignableUser[] }>('/assignable-users', { query: { role: 'NVVH', branchId } })).data.items,
   });
   const nameOf = (id: string) => staff.data?.find((s) => s.id === id)?.name ?? id;
+  const isBuffer = (b: Booking, d: Date) => Boolean(b.returnAt && new Date(b.returnAt) <= d);
   const overlaps = (b: Partial<Interval>, d: Date) => b.from && b.to && new Date(b.from) < addDays(d, 1) && new Date(b.to) > d;
 
   return (
     <div className="stack">
-      <div className="filter-bar">
+      <div className="filter-bar sched-bar">
         <Select label="Chi nhánh" value={branchId} onChange={(e) => {
           const next = new URLSearchParams(params);
           next.set(BRANCH_PARAM, e.target.value);
@@ -83,17 +84,24 @@ export function SchedulePage() {
             <tbody>
               {schedule.data?.map((r) => (
                 <tr key={r.vehicle.id}>
-                  <th scope="row">{r.vehicle.plate}<br /><span className="text-small text-muted">{r.vehicle.modelName}</span>
+                  <th scope="row"><span className="plate">{r.vehicle.plate}</span><br /><span className="text-small text-muted">{r.vehicle.modelName}</span>
                     {r.maintenance.some((m) => !m.from || !m.to) ? <><br /><span className="schedule__block schedule__block--maint">Bảo dưỡng</span></> : null}
                     {r.vehicle.status === 'OUT_OF_SERVICE' ? <><br /><span className="text-small text-attention">{statusPresentation('Vehicle', r.vehicle.status).label}</span></> : null}</th>
-                  {days.map((d) => (
+                  {days.map((d, n) => (
                     <td key={d.toISOString()}>
                       {r.maintenance.some((m) => overlaps(m, d)) && <span className="schedule__block schedule__block--maint">Bảo dưỡng</span>}
-                      {r.bookings.filter((b) => overlaps(b, d)).map((b) => (
-                        <button key={b.orderId} type="button" className="schedule__block" aria-label={b.orderId} onClick={() => setPop({ kind: 'booking', booking: b, plate: r.vehicle.plate })}>
-                          {b.returnAt && new Date(b.returnAt) <= d ? 'Khoảng đệm' : b.orderId.length > 12 ? `Đơn ${b.orderId.slice(0, 8)}…` : b.orderId}
-                        </button>
-                      ))}
+                      {r.bookings.filter((b) => overlaps(b, d)).map((b) => {
+                        const buffer = isBuffer(b, d);
+                        // Đơn nhiều ngày vẽ thành một dải liền: bo góc ở hai đầu, chữ chỉ ở ngày đầu.
+                        const first = n === 0 || buffer || !overlaps(b, addDays(d, -1));
+                        const last = n === days.length - 1 || buffer || !overlaps(b, addDays(d, 1)) || isBuffer(b, addDays(d, 1));
+                        const tone = buffer ? 'schedule__block--buffer' : `tone-${statusPresentation('RentalOrder', b.status).tone}`;
+                        return (
+                          <button key={b.orderId} type="button" className={`schedule__block ${tone}${first ? ' schedule__block--start' : ''}${last ? ' schedule__block--end' : ''}`} aria-label={b.orderId} onClick={() => setPop({ kind: 'booking', booking: b, plate: r.vehicle.plate })}>
+                            {!first ? '\u00a0' : buffer ? 'Khoảng đệm' : b.orderId.length > 12 ? `Đơn ${b.orderId.slice(0, 8)}…` : b.orderId}
+                          </button>
+                        );
+                      })}
                     </td>
                   ))}
                 </tr>

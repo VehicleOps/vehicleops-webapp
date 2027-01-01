@@ -80,9 +80,8 @@ export function ModelDetailPage() {
             <h1 className="text-h1" style={{ margin: 0 }}>{m.name}</h1>
             <StatusBadge tone="neutral" label={vehicleTypeLabel(m.type)} />
           </div>
-          <p className="price" style={{ margin: 0 }}>{formatMoney(m.dailyRate)} <span className="text-muted">/ ngày</span></p>
-
           <section className="card stack" aria-label="Đặt xe">
+            <p className="price" style={{ margin: 0 }}>{formatMoney(m.dailyRate)} <span className="text-muted">/ ngày</span></p>
             <h2 className="text-title" style={{ margin: 0 }}>Thời gian thuê</h2>
             <Select label="Chi nhánh" value={branchId} onChange={(e) => update({ branch: e.target.value })}>
               {(branches.data ?? []).map((b) => (

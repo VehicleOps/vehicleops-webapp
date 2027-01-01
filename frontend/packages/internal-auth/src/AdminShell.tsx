@@ -52,7 +52,7 @@ export function AdminShell({ title, roleLabel, items, search = '', extra, scopeN
   const side = (
     <>
       <div>
-        <Logo />
+        <Logo onDark height={32} />
         <p className="text-small text-muted" style={{ margin: 0 }}>{user ? `${user.displayName}, ${roleLabel}` : ''}</p>
       </div>
       {extra}

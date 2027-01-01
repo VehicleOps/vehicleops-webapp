@@ -90,7 +90,8 @@ function IntegrationFields({ provider, server, etag, onReload }: { provider: Pro
 
   const str = (k: string) => String(draft[k] ?? '');
   return (
-    <div className="stack" style={{ maxWidth: 560 }}>
+    <div className="service-split">
+    <div className="stack">
       {saved ? <Banner tone="good">Đã lưu cấu hình. Hãy kiểm tra kết nối để chắc chắn dịch vụ hoạt động.</Banner> : null}
       <ErrorBanner error={Object.keys(errors).length ? null : save.error ?? test.error} onReload={() => { save.reset(); onReload(); }} />
       <Checkbox label="Bật dịch vụ" checked={Boolean(draft['enabled'])} onChange={(e) => set('enabled', e.target.checked)} />
@@ -129,12 +130,16 @@ function IntegrationFields({ provider, server, etag, onReload }: { provider: Pro
         <Button loading={save.isPending} loadingLabel="Đang lưu..." onClick={() => save.mutate()}>Lưu cấu hình</Button>
         <Button kind="secondary" loading={test.isPending} loadingLabel="Đang kiểm tra..." onClick={() => test.mutate()}>Kiểm tra kết nối</Button>
       </div>
+    </div>
+    <aside className="stack" aria-label="Tình trạng kết nối">
+      <h2 className="text-title" style={{ margin: 0 }}>Tình trạng kết nối</h2>
       {result ? (
         <Banner tone={result.ok ? 'good' : 'attention'}>
           <strong>{result.ok ? 'Kết nối thành công' : 'Kết nối chưa đạt'}</strong>
           <ul className="plain-list">{result.checks.map((c) => <li key={c.code}>{c.ok ? '✓' : '✗'} {checkLabel(c.code)}{c.detail ? `: ${c.detail}` : ''}</li>)}</ul>
         </Banner>
-      ) : server.lastTest ? <StatusBadge tone={server.lastTest.ok ? 'good' : 'attention'} label={server.lastTest.ok ? 'Lần kiểm tra gần nhất: đạt' : 'Lần kiểm tra gần nhất: chưa đạt'} /> : null}
+      ) : server.lastTest ? <StatusBadge tone={server.lastTest.ok ? 'good' : 'attention'} label={server.lastTest.ok ? 'Lần kiểm tra gần nhất: đạt' : 'Lần kiểm tra gần nhất: chưa đạt'} /> : <p className="text-muted" style={{ margin: 0 }}>Chưa kiểm tra kết nối.</p>}
+    </aside>
     </div>
   );
 }

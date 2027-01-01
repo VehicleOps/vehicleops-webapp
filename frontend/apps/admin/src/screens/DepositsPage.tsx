@@ -65,10 +65,10 @@ function DepositList({ branchId }: { branchId: string }) {
           columns={[
             { key: 'order', header: 'Đơn thuê', render: (d) => <Link className="link" to={{ pathname: `/don/${d.rentalOrderId}`, search: branchId ? new URLSearchParams({ [BRANCH_PARAM]: branchId }).toString() : '' }}>{d.rentalOrderId}</Link> },
             { key: 'status', header: 'Trạng thái', render: (d) => d.overdueDebt && d.debtAmount > 0 ? <StatusBadge tone="attention" label="Công nợ quá hạn" /> : <StatusBadge {...depositPresentation(d)} /> },
-            { key: 'amount', header: 'Tiền cọc', render: (d) => formatMoney(d.amount) },
-            { key: 'hold', header: 'Giữ dự phòng', render: (d) => formatMoney(activeHoldback(d)) },
+            { key: 'amount', numeric: true, header: 'Tiền cọc', render: (d) => formatMoney(d.amount) },
+            { key: 'hold', numeric: true, header: 'Giữ dự phòng', render: (d) => formatMoney(activeHoldback(d)) },
             { key: 'until', header: 'Hết hạn giữ', render: (d) => d.holdbackUntil ? formatDateTime(d.holdbackUntil) : '—' },
-            { key: 'debt', header: 'Còn nợ', render: (d) => formatMoney(d.debtAmount) },
+            { key: 'debt', numeric: true, header: 'Còn nợ', render: (d) => formatMoney(d.debtAmount) },
           ]}
           actions={(d) => <Button kind="secondary" onClick={() => setSelected(d.id)}>Xem chi tiết</Button>} />
       ) : null}

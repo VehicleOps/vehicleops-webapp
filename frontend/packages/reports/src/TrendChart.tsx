@@ -5,17 +5,19 @@ const H = 180;
 const PAD = 24;
 
 /** Biểu đồ cột theo ngày bằng SVG, đánh dấu ngày cao nhất, thấp nhất và ngày lệch quá 25% so với trung bình. */
-export function TrendChart({ title, points, format }: { title: string; points: { label: string; value: number }[]; format: (n: number) => string }) {
+export function TrendChart({ title, points, format, emptyText }: { title: string; points: { label: string; value: number }[]; format: (n: number) => string; emptyText?: string }) {
   const values = points.map((p) => p.value);
   const { max, min, outliers } = chartMarks(values);
   const top = Math.max(...values, 1);
   const slot = (W - PAD * 2) / Math.max(points.length, 1);
   const bar = Math.min(40, slot * 0.6);
-  const marked = (i: number) => i === max || i === min || outliers.has(i);
+  const flat = values.every((v) => v === 0);
+  const marked = (i: number) => !flat && (i === max || i === min || outliers.has(i));
   const note = (i: number) => [i === max ? 'cao nhất' : '', i === min ? 'thấp nhất' : '', outliers.has(i) ? 'lệch quá 25% so với trung bình' : ''].filter(Boolean).join(', ');
   return (
     <figure className="trend-chart" aria-label={title}>
       <figcaption className="text-title">{title}</figcaption>
+      {flat && emptyText ? <p className="trend-chart__empty">{emptyText}</p> : null}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}, ${points.length} ngày`}>
         {points.map((p, i) => {
           const h = ((H - PAD * 2) * p.value) / top;

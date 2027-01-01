@@ -16,9 +16,9 @@ function Levels({ severity, priority }: { severity: string; priority: string }) 
   const s = severityPresentation(severity);
   const p = priorityPresentation(priority);
   return (
-    <dl className="kv">
-      <dt>Mức độ nghiêm trọng</dt><dd><StatusBadge tone={s.tone} label={s.label} strong={s.strong} /></dd>
-      <dt>Mức ưu tiên</dt><dd><StatusBadge tone={p.tone} label={p.label} strong={p.strong} /></dd>
+    <dl className="kv kv--facts">
+      <div><dt>Mức độ nghiêm trọng</dt><dd><StatusBadge tone={s.tone} label={s.label} strong={s.strong} /></dd></div>
+      <div><dt>Mức ưu tiên</dt><dd><StatusBadge tone={p.tone} label={p.label} strong={p.strong} /></dd></div>
     </dl>
   );
 }
@@ -42,18 +42,18 @@ function IncidentContext({ incident: i }: { incident: Incident }) {
         <h2 className="text-h2" style={{ margin: 0 }}>Sự cố {i.id}</h2>
         <StatusBadge tone={st.tone} label={st.label} />
       </div>
-      <dl className="kv">
-        <dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd>
-        <dt>Xe</dt><dd>{i.vehiclePlate ?? i.vehicleId ?? 'Chưa gắn xe'}</dd>
-        {i.customerName ? <><dt>Khách</dt><dd>{i.customerName}</dd></> : null}
-        {i.returnedByName ? <><dt>Nhân viên nhận xe lại</dt><dd>{i.returnedByName}</dd></> : null}
-        {i.rentalOrderId ? <><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></> : null}
-        <dt>Người ghi nhận</dt><dd>{i.recordedByName ?? i.reportedByName ?? (i.source === 'SYSTEM' ? 'Hệ thống' : 'Chưa có tên')}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd>
-        {i.verifiedByName ? <><dt>Người xác minh</dt><dd>{i.verifiedByName}</dd></> : null}
-        <dt>Ghi nhận lúc</dt><dd>{formatDateTime(i.createdAt)}</dd>
-        <dt>Mô tả</dt><dd>{incidentDescription(i.description)}</dd>
-        {i.verification?.findings ? <><dt>Kết quả xác minh</dt><dd>{i.verification.findings}</dd></> : null}
-        <dt>Ảnh bằng chứng</dt><dd>{i.photoFileIds.length} ảnh</dd>
+      <dl className="kv kv--facts">
+        <div><dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd></div>
+        <div><dt>Xe</dt><dd>{i.vehiclePlate ?? i.vehicleId ?? 'Chưa gắn xe'}</dd></div>
+        {i.customerName ? <><div><dt>Khách</dt><dd>{i.customerName}</dd></div></> : null}
+        {i.returnedByName ? <><div><dt>Nhân viên nhận xe lại</dt><dd>{i.returnedByName}</dd></div></> : null}
+        {i.rentalOrderId ? <><div><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></div></> : null}
+        <div><dt>Người ghi nhận</dt><dd>{i.recordedByName ?? i.reportedByName ?? (i.source === 'SYSTEM' ? 'Hệ thống' : 'Chưa có tên')}{i.source === 'CUSTOMER' ? ' (khách gửi)' : ''}</dd></div>
+        {i.verifiedByName ? <><div><dt>Người xác minh</dt><dd>{i.verifiedByName}</dd></div></> : null}
+        <div><dt>Ghi nhận lúc</dt><dd>{formatDateTime(i.createdAt)}</dd></div>
+        <div><dt>Mô tả</dt><dd>{incidentDescription(i.description)}</dd></div>
+        {i.verification?.findings ? <><div><dt>Kết quả xác minh</dt><dd>{i.verification.findings}</dd></div></> : null}
+        <div><dt>Ảnh bằng chứng</dt><dd>{i.photoFileIds.length} ảnh</dd></div>
       </dl>
       {i.photoFileIds.length > 0 ? <FilePhotos key={i.id} fileIds={i.photoFileIds} label="Ảnh bằng chứng" /> : null}
     </section>
@@ -67,15 +67,15 @@ function DecisionDetails({ decision: d }: { decision: NonNullable<Incident['deci
     <section className="card stack" aria-label="Quyết định xử lý">
       <h3 className="text-title" style={{ margin: 0 }}>Quyết định xử lý</h3>
       <Levels severity={d.severity} priority={d.priority} />
-      <dl className="kv">
-        {d.decision ? <><dt>Quyết định</dt><dd>{decisionLabels[d.decision]}</dd></> : null}
-        <dt>Hướng xử lý</dt><dd>{d.action}</dd>
-        {d.blocksOperation !== undefined ? <><dt>Khai thác xe</dt><dd>{d.blocksOperation ? 'Chặn khai thác xe' : 'Không chặn khai thác xe'}</dd></> : null}
-        {d.unrecoverable ? <><dt>Kết luận</dt><dd>Xe mất không thu hồi được, đã kết thúc lượt thuê</dd></> : null}
-        <dt>Khấu trừ</dt><dd>{formatMoney(d.deductionAmount)}</dd>
-        {d.reason ? <><dt>Lý do</dt><dd>{d.reason}</dd></> : null}
-        {d.decidedByName ? <><dt>Người quyết định</dt><dd>{d.decidedByName}</dd></> : null}
-        <dt>Thời điểm quyết định</dt><dd>{formatDateTime(d.decidedAt)}</dd>
+      <dl className="kv kv--facts">
+        {d.decision ? <><div><dt>Quyết định</dt><dd>{decisionLabels[d.decision]}</dd></div></> : null}
+        <div><dt>Hướng xử lý</dt><dd>{d.action}</dd></div>
+        {d.blocksOperation !== undefined ? <><div><dt>Khai thác xe</dt><dd>{d.blocksOperation ? 'Chặn khai thác xe' : 'Không chặn khai thác xe'}</dd></div></> : null}
+        {d.unrecoverable ? <><div><dt>Kết luận</dt><dd>Xe mất không thu hồi được, đã kết thúc lượt thuê</dd></div></> : null}
+        <div><dt>Khấu trừ</dt><dd>{formatMoney(d.deductionAmount)}</dd></div>
+        {d.reason ? <><div><dt>Lý do</dt><dd>{d.reason}</dd></div></> : null}
+        {d.decidedByName ? <><div><dt>Người quyết định</dt><dd>{d.decidedByName}</dd></div></> : null}
+        <div><dt>Thời điểm quyết định</dt><dd>{formatDateTime(d.decidedAt)}</dd></div>
       </dl>
     </section>
   );

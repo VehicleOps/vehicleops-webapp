@@ -8,6 +8,8 @@ import { api } from '../api/client';
 import type { ListResponse, Order } from '../api/types';
 import { useBranches, useVehicleModels } from '../queries';
 import { CancelOrderDialog } from './CancelOrderDialog';
+import { RentalProcess } from '../RentalProcess';
+import { VehiclePhoto } from '../VehiclePhoto';
 
 const PAGE_SIZE = 20;
 /** Đơn đã kết thúc: đã tất toán, đã hủy, bị từ chối, không đến nhận (KH-09 mục 3). */
@@ -17,20 +19,21 @@ function byPickup(a: Order, b: Order) {
   return new Date(a.pickupAt).getTime() - new Date(b.pickupAt).getTime();
 }
 
-function OrderCard({ order, modelName, branchName, onCancel }: { order: Order; modelName: string; branchName: string; onCancel: (id: string) => void }) {
+function OrderCard({ order, modelName, modelType, branchName, onCancel }: { order: Order; modelName: string; modelType: string; branchName: string; onCancel: (id: string) => void }) {
   const status = statusPresentation('RentalOrder', order.status);
   const waitingDeposit = order.status === 'CONFIRMED' && order.deposit?.status === 'PENDING';
   const cancellable = order.allowedActions.includes('cancel');
   return (
-    <li className="card stack">
-      <div className="row row--between">
+    <li className={`order-row${waitingDeposit || order.status === 'OVERDUE' ? ` order-row--${status.tone}` : ''}`}>
+      <VehiclePhoto name={modelName} type={modelType} />
+      <div className="order-row__body">
         <Link to={`/don/${order.id}`} className="text-title link">{order.id} · {modelName}</Link>
-        <StatusBadge tone={status.tone} label={status.label} />
-      </div>
-      <p className="text-muted" style={{ margin: 0 }}>
+        <p className="text-muted" style={{ margin: 0 }}>
         {branchName} · {formatDateTime(order.pickupAt)} đến {formatDateTime(order.returnAt)}
       </p>
-      <div className="row">
+      </div>
+      <div className="order-row__status"><StatusBadge tone={status.tone} label={status.label} /></div>
+      <div className="row order-row__actions">
         {waitingDeposit ? (
           <Link to={`/don/${order.id}/hop-dong`} className="btn btn--primary btn--md">Ký và đặt cọc</Link>
         ) : (
@@ -77,13 +80,17 @@ export function OrdersPage() {
 
   const orders = list.data.pages.flatMap((p) => p.items);
   const modelName = (id: string) => models.data?.find((m) => m.id === id)?.name ?? '';
+  const modelType = (id: string) => models.data?.find((m) => m.id === id)?.type ?? '';
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? '';
   const active = orders.filter((o) => !FINISHED.has(o.status)).sort(byPickup);
   const finished = orders.filter((o) => FINISHED.has(o.status)).sort(byPickup).reverse();
 
   if (orders.length === 0) {
     return (
-      <EmptyState icon={ClipboardList} title="Bạn chưa có đơn nào" body="Tìm xe để tạo đơn đầu tiên." action={<Link to="/tim-xe" className="btn btn--primary btn--md">Tìm xe</Link>} />
+      <div className="stack">
+        <EmptyState icon={ClipboardList} title="Bạn chưa có đơn nào" body="Tìm xe để tạo đơn đầu tiên." action={<Link to="/tim-xe" className="btn btn--primary btn--md">Tìm xe</Link>} />
+        <RentalProcess className="road--inset" />
+      </div>
     );
   }
 
@@ -91,9 +98,9 @@ export function OrdersPage() {
     items.length === 0 ? null : (
       <section className="stack" aria-label={title}>
         <h2 className="text-h2" style={{ margin: 0 }}>{title}</h2>
-        <ul className="stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        <ul className="order-list">
           {items.map((o) => (
-            <OrderCard key={o.id} order={o} modelName={modelName(o.vehicleModelId)} branchName={branchName(o.pickupBranchId)} onCancel={setCancelId} />
+            <OrderCard key={o.id} order={o} modelName={modelName(o.vehicleModelId)} modelType={modelType(o.vehicleModelId)} branchName={branchName(o.pickupBranchId)} onCancel={setCancelId} />
           ))}
         </ul>
       </section>

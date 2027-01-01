@@ -17,15 +17,14 @@ export function ModelCard({ model, to, showAvailable = false }: ModelCardProps) 
     <Link to={to} className="model-card">
       <VehiclePhoto name={model.name} type={model.type} />
       <div className="model-card__body">
-        <div className="row row--between">
-          <p className="text-title" style={{ margin: 0 }}>{model.name}</p>
-          <StatusBadge tone="neutral" label={vehicleTypeLabel(model.type)} />
+        <div className="model-card__name">
+          <p className="model-card__title">{model.name}</p>
+          <p className="text-small text-muted" style={{ margin: 0 }}>
+            <span>{vehicleTypeLabel(model.type)}</span>, {model.seats} chỗ, {fuelLabel(model.fuel).toLowerCase()}{model.transmission ? ', ' + transmissionLabel(model.transmission).toLowerCase() : ''}
+          </p>
+          {showAvailable ? <StatusBadge tone="good" label="Còn xe trống" /> : null}
         </div>
-        <p className="text-small text-muted" style={{ margin: 0 }}>
-          {model.seats} chỗ · {fuelLabel(model.fuel)}{model.transmission ? ' · ' + transmissionLabel(model.transmission) : ''}
-        </p>
-        <p className="text-body-strong" style={{ margin: 0 }}>{formatMoney(model.dailyRate)} / ngày</p>
-        {showAvailable ? <StatusBadge tone="good" label="Còn xe trống" /> : null}
+        <p className="model-card__price">{formatMoney(model.dailyRate)} / ngày</p>
       </div>
     </Link>
   );

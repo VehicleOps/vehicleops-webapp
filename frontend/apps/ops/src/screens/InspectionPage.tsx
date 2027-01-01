@@ -151,88 +151,93 @@ export function InspectionPage() {
     <div className="stack">
       <Link to={`/don/${orderId}`} className="link">← Đơn {orderId}</Link>
       <h1 className="text-h1" style={{ margin: 0 }}>{type === 'RETURN' ? 'Biên bản nhận lại' : 'Biên bản bàn giao'}</h1>
-      {restored ? <Banner tone="info">Đã khôi phục bản nháp biên bản đang lập dở.</Banner> : null}
-      {!online ? <Banner tone="warning">Đang ngoại tuyến. Vẫn lập biên bản được; dữ liệu và ảnh sẽ đồng bộ khi có mạng.</Banner> : null}
-      {failed.length > 0 ? (
-        <Banner tone="attention">
-          <div className="stack" style={{ gap: 'var(--space-2)' }}>
-            <span>{failed.length} mục chưa đồng bộ được. Xem lại, rồi gửi lại hoặc bỏ mục đó.</span>
-            {failed.map((c) => (
-              <span key={c.id} className="row">
-                <span className="text-small">{c.failure?.code === 'INSPECTION_ALREADY_EXISTS' ? guardMessage(c.failure.code) : c.failure?.httpStatus === 412 ? 'Xung đột phiên bản'
-                  : c.failure?.code === 'INVALID_TRANSITION' && c.path === `/inspections/${id}` && type !== 'RETURN'
-                    ? 'Chưa thể lập biên bản. Kiểm tra lại đơn và xe đã được giữ cho lượt giao này rồi gửi lại.'
-                    : c.failure?.httpStatus === 409 ? 'Trạng thái hiện tại không cho phép thao tác này.' : 'Dữ liệu bị từ chối'}</span>
-                <Button kind="secondary" onClick={() => void opsQueue.retry(c.id)}>Gửi lại</Button>
-                <Button kind="ghost" onClick={() => void opsQueue.discard(c.id)}>Bỏ</Button>
-              </span>
-            ))}
-          </div>
-        </Banner>
-      ) : null}
-      {syncNote ? <Banner tone="warning">{syncNote}</Banner> : null}
-      <ErrorBanner error={error} onRetry={() => void submit()} />
-      <p className="text-small text-muted" style={{ margin: 0 }}>Nhóm đã lưu: {savedCount}/{GROUPS.length}</p>
+      <div className="ops-split">
+      <div className="stack">
+        {restored ? <Banner tone="info">Đã khôi phục bản nháp biên bản đang lập dở.</Banner> : null}
+        {!online ? <Banner tone="warning">Đang ngoại tuyến. Vẫn lập biên bản được; dữ liệu và ảnh sẽ đồng bộ khi có mạng.</Banner> : null}
+        {failed.length > 0 ? (
+          <Banner tone="attention">
+            <div className="stack" style={{ gap: 'var(--space-2)' }}>
+              <span>{failed.length} mục chưa đồng bộ được. Xem lại, rồi gửi lại hoặc bỏ mục đó.</span>
+              {failed.map((c) => (
+                <span key={c.id} className="row">
+                  <span className="text-small">{c.failure?.code === 'INSPECTION_ALREADY_EXISTS' ? guardMessage(c.failure.code) : c.failure?.httpStatus === 412 ? 'Xung đột phiên bản'
+                    : c.failure?.code === 'INVALID_TRANSITION' && c.path === `/inspections/${id}` && type !== 'RETURN'
+                      ? 'Chưa thể lập biên bản. Kiểm tra lại đơn và xe đã được giữ cho lượt giao này rồi gửi lại.'
+                      : c.failure?.httpStatus === 409 ? 'Trạng thái hiện tại không cho phép thao tác này.' : 'Dữ liệu bị từ chối'}</span>
+                  <Button kind="secondary" onClick={() => void opsQueue.retry(c.id)}>Gửi lại</Button>
+                  <Button kind="ghost" onClick={() => void opsQueue.discard(c.id)}>Bỏ</Button>
+                </span>
+              ))}
+            </div>
+          </Banner>
+        ) : null}
+        {syncNote ? <Banner tone="warning">{syncNote}</Banner> : null}
+        <ErrorBanner error={error} onRetry={() => void submit()} />
+        <p className="text-small text-muted" style={{ margin: 0 }}>Nhóm đã lưu: {savedCount}/{GROUPS.length}</p>
 
-      {GROUPS.map((g) => {
-        const s = draft.sections[g];
-        const missing = missingOf(g, s);
-        const expanded = open === g;
-        const photos: PhotoItem[] = s.photos.map((p) => ({
-          id: p.ref.$upload, name: p.name, status: 'queued', ...(previews[p.ref.$upload] && { previewUrl: previews[p.ref.$upload] as string }),
-        }));
-        return (
-          <section key={g} className="expandable" aria-label={GROUP_LABEL[g]}>
-            <button type="button" className="expandable__head" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : g)}>
-              <span className="text-title">{GROUP_LABEL[g]}</span>
-              {s.saved && !missing ? <StatusBadge tone="good" label="Đã lưu" /> : missing && s.photos.length + Number(Boolean(s.odo || s.energy)) > 0 ? <StatusBadge tone="warning" label={missing} /> : <StatusBadge tone="neutral" label="Chưa lưu" />}
-            </button>
-            {expanded ? (
-              <div className="expandable__body stack">
-                {g === 'ODO' ? <TextInput label="Số km hiện tại" inputMode="numeric" value={s.odo} onChange={(e) => patchSection(g, { odo: e.target.value.replace(/\D/g, '') })} /> : null}
-                {g === 'NHIEN_LIEU' ? <TextInput label="Mức nhiên liệu hoặc pin (%)" inputMode="numeric" value={s.energy} onChange={(e) => patchSection(g, { energy: e.target.value.replace(/\D/g, '') })} /> : null}
-                {(GROUP_ITEMS[g] ?? []).map((it) => {
-                  const v = s.items[it.code] ?? { condition: 'OK' as Condition, note: '' };
-                  return (
-                    <div key={it.code} className="stack" style={{ gap: 'var(--space-2)' }}>
-                      <div className="row row--between">
-                        <span>{it.label}</span>
-                        <div className="seg2" role="group" aria-label={it.label} style={{ minWidth: 200 }}>
-                          {(['OK', 'DAMAGED'] as const).map((c) => (
-                            <button key={c} type="button" className={`seg2__item${v.condition === c ? ' seg2__item--on' : ''}`} aria-pressed={v.condition === c}
-                              onClick={() => patchSection(g, { items: { ...s.items, [it.code]: { ...v, condition: c } } })}>
-                              {c === 'OK' ? 'Bình thường' : 'Hư hỏng'}
-                            </button>
-                          ))}
+        {GROUPS.map((g) => {
+          const s = draft.sections[g];
+          const missing = missingOf(g, s);
+          const expanded = open === g;
+          const photos: PhotoItem[] = s.photos.map((p) => ({
+            id: p.ref.$upload, name: p.name, status: 'queued', ...(previews[p.ref.$upload] && { previewUrl: previews[p.ref.$upload] as string }),
+          }));
+          return (
+            <section key={g} className="expandable" aria-label={GROUP_LABEL[g]}>
+              <button type="button" className="expandable__head" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : g)}>
+                <span className="text-title">{GROUP_LABEL[g]}</span>
+                {s.saved && !missing ? <StatusBadge tone="good" label="Đã lưu" /> : missing && s.photos.length + Number(Boolean(s.odo || s.energy)) > 0 ? <StatusBadge tone="warning" label={missing} /> : <StatusBadge tone="neutral" label="Chưa lưu" />}
+              </button>
+              {expanded ? (
+                <div className="expandable__body stack">
+                  {g === 'ODO' ? <TextInput label="Số km hiện tại" inputMode="numeric" value={s.odo} onChange={(e) => patchSection(g, { odo: e.target.value.replace(/\D/g, '') })} /> : null}
+                  {g === 'NHIEN_LIEU' ? <TextInput label="Mức nhiên liệu hoặc pin (%)" inputMode="numeric" value={s.energy} onChange={(e) => patchSection(g, { energy: e.target.value.replace(/\D/g, '') })} /> : null}
+                  {(GROUP_ITEMS[g] ?? []).map((it) => {
+                    const v = s.items[it.code] ?? { condition: 'OK' as Condition, note: '' };
+                    return (
+                      <div key={it.code} className="stack" style={{ gap: 'var(--space-2)' }}>
+                        <div className="row row--between">
+                          <span>{it.label}</span>
+                          <div className="seg2" role="group" aria-label={it.label} style={{ minWidth: 200 }}>
+                            {(['OK', 'DAMAGED'] as const).map((c) => (
+                              <button key={c} type="button" className={`seg2__item${v.condition === c ? ' seg2__item--on' : ''}`} aria-pressed={v.condition === c}
+                                onClick={() => patchSection(g, { items: { ...s.items, [it.code]: { ...v, condition: c } } })}>
+                                {c === 'OK' ? 'Bình thường' : 'Hư hỏng'}
+                              </button>
+                            ))}
+                          </div>
                         </div>
+                        {v.condition === 'DAMAGED' ? (
+                          <TextArea label={`Mô tả hư hỏng: ${it.label}`} value={v.note} onChange={(e) => patchSection(g, { items: { ...s.items, [it.code]: { ...v, note: e.target.value } } })} />
+                        ) : null}
                       </div>
-                      {v.condition === 'DAMAGED' ? (
-                        <TextArea label={`Mô tả hư hỏng: ${it.label}`} value={v.note} onChange={(e) => patchSection(g, { items: { ...s.items, [it.code]: { ...v, note: e.target.value } } })} />
-                      ) : null}
-                    </div>
-                  );
-                })}
-                <PhotoPicker label={MIN_LABEL(g)} items={photos} max={MAX_PHOTOS} onAdd={(files) => void addPhotos(g, files)}
-                  onRemove={(pid) => patchSection(g, { photos: s.photos.filter((p) => p.ref.$upload !== pid) })} />
-                {missing ? <p className="field__note">{missing}</p> : null}
-                <div className="row" style={{ justifyContent: 'flex-end' }}>
-                  <Button disabled={Boolean(missing)} onClick={() => void saveGroup(g)}>{s.saved ? <><Check size={16} aria-hidden="true" /> Đã lưu</> : 'Lưu nhóm'}</Button>
+                    );
+                  })}
+                  <PhotoPicker label={MIN_LABEL(g)} items={photos} max={MAX_PHOTOS} onAdd={(files) => void addPhotos(g, files)}
+                    onRemove={(pid) => patchSection(g, { photos: s.photos.filter((p) => p.ref.$upload !== pid) })} />
+                  {missing ? <p className="field__note">{missing}</p> : null}
+                  <div className="row" style={{ justifyContent: 'flex-end' }}>
+                    <Button disabled={Boolean(missing)} onClick={() => void saveGroup(g)}>{s.saved ? <><Check size={16} aria-hidden="true" /> Đã lưu</> : 'Lưu nhóm'}</Button>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </section>
-        );
-      })}
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+      <div className="ops-split__aside">
+        <div><Button kind="ghost" onClick={() => setVoiding(true)} disabled={!online}>Hủy biên bản lập nhầm</Button></div>
 
-      <div><Button kind="ghost" onClick={() => setVoiding(true)} disabled={!online}>Hủy biên bản lập nhầm</Button></div>
-
-      <BottomActionBar note={!online ? 'Ngoại tuyến: lưu trên máy, gửi khi có mạng.' : !allSaved ? 'Lưu đủ sáu nhóm để chuyển khách xác nhận.' : undefined}>
-        {online ? (
-          <Button size="lg" disabled={!allSaved || busy} loading={busy} loadingLabel="Đang đồng bộ..." onClick={() => void submit()}>Hoàn tất, chuyển khách xác nhận</Button>
-        ) : (
-          <Button size="lg" disabled={!allSaved} onClick={() => navigate('/viec-hom-nay')}>Lưu và đồng bộ sau</Button>
-        )}
-      </BottomActionBar>
+        <BottomActionBar note={!online ? 'Ngoại tuyến: lưu trên máy, gửi khi có mạng.' : !allSaved ? 'Lưu đủ sáu nhóm để chuyển khách xác nhận.' : undefined}>
+          {online ? (
+            <Button size="lg" disabled={!allSaved || busy} loading={busy} loadingLabel="Đang đồng bộ..." onClick={() => void submit()}>Hoàn tất, chuyển khách xác nhận</Button>
+          ) : (
+            <Button size="lg" disabled={!allSaved} onClick={() => navigate('/viec-hom-nay')}>Lưu và đồng bộ sau</Button>
+          )}
+        </BottomActionBar>
+      </div>
+      </div>
 
       {voiding ? (
         <ConfirmDialog title="Hủy biên bản?" kind="danger" confirmLabel="Hủy biên bản" pending={busy} onConfirm={() => void voidInspection()} onCancel={() => setVoiding(false)}>

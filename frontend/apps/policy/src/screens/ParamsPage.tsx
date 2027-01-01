@@ -107,7 +107,7 @@ export function ParamsPage({ group }: { group: 'BUSINESS' | 'AI' }) {
         const rows = params.filter((p) => group === 'AI' || labelOf(p.key).topic === topic);
         if (!rows.length) return null;
         return (
-          <section key={topic} className="card stack" aria-label={group === 'AI' ? 'Tham số AI' : topic}>
+          <section key={topic} className="param-group stack" aria-label={group === 'AI' ? 'Tham số AI' : topic}>
             {group === 'AI' ? null : <h2 className="text-h2" style={{ margin: 0 }}>{topic}</h2>}
             {rows.map((p) => {
               const lb = labelOf(p.key); const err = showError(p.key);

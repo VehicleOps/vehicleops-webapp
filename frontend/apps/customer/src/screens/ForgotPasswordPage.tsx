@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '@vehicleops/api-client';
 import { Banner, BottomActionBar, Button, FormCard, TextInput } from '@vehicleops/ui';
+import { CustomerAuth } from '../AuthLayout';
 import { api } from '../api/client';
 import { fieldErrorsOf, isConnectionProblem } from '../lib';
 
@@ -34,28 +35,32 @@ export function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <FormCard title="Đã tiếp nhận yêu cầu">
-        <Banner tone="good">
-          Nếu thông tin này thuộc một tài khoản, hãy kiểm tra email đã đăng ký để nhận liên kết đặt lại mật khẩu.
-        </Banner>
-        <Link to="/dang-nhap" className="btn btn--primary btn--lg">Về đăng nhập</Link>
-      </FormCard>
+      <CustomerAuth>
+        <FormCard title="Đã tiếp nhận yêu cầu">
+          <Banner tone="good">
+            Nếu thông tin này thuộc một tài khoản, hãy kiểm tra email đã đăng ký để nhận liên kết đặt lại mật khẩu.
+          </Banner>
+          <Link to="/dang-nhap" className="btn btn--primary btn--lg">Về đăng nhập</Link>
+        </FormCard>
+      </CustomerAuth>
     );
   }
 
   return (
-    <FormCard title="Khôi phục mật khẩu">
-      <form className="stack" onSubmit={submit} noValidate>
-        {failed ? <Banner tone="warning">Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner> : null}
-        <p className="text-muted" style={{ margin: 0 }}>Nhập email hoặc số điện thoại đã đăng ký để nhận liên kết đặt lại mật khẩu.</p>
-        <TextInput label="Email hoặc số điện thoại" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} error={error} required />
-        <BottomActionBar>
-          <Button type="submit" size="lg" loading={pending} loadingLabel="Đang gửi..." disabled={!identifier.trim()}>
-            Gửi liên kết
-          </Button>
-        </BottomActionBar>
-        <Link to="/dang-nhap" className="link">Quay lại đăng nhập</Link>
-      </form>
-    </FormCard>
+    <CustomerAuth>
+      <FormCard title="Khôi phục mật khẩu">
+        <form className="stack" onSubmit={submit} noValidate>
+          {failed ? <Banner tone="warning">Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner> : null}
+          <p className="text-muted" style={{ margin: 0 }}>Nhập email hoặc số điện thoại đã đăng ký để nhận liên kết đặt lại mật khẩu.</p>
+          <TextInput label="Email hoặc số điện thoại" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} error={error} required />
+          <BottomActionBar>
+            <Button type="submit" size="lg" loading={pending} loadingLabel="Đang gửi..." disabled={!identifier.trim()}>
+              Gửi liên kết
+            </Button>
+          </BottomActionBar>
+          <Link to="/dang-nhap" className="link">Quay lại đăng nhập</Link>
+        </form>
+      </FormCard>
+    </CustomerAuth>
   );
 }

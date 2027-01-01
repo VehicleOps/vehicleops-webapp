@@ -56,6 +56,9 @@ Tệp: `LoginPage`, `RegisterPage`, `ForgotPasswordPage`, `ResetPasswordPage`; k
 - Câu ở nửa trái: "Giá chốt khi tạo đơn. Nhận xe tại chi nhánh bạn chọn." Nửa trái có `aria-hidden="true"`.
 - Tạo component `AuthSplit` trong `packages/ui`, nhận `aside` và `children`. `FormCard` vẫn còn vì nơi khác đang dùng.
 - Nút đang tắt phải đọc được: nền `--color-surface-2`, chữ `--color-muted`.
+- Trang của khách giữ footer. Từ 1024 px, `AuthSplit` có `min-height: calc(100dvh - chiều cao header)`: màn đầu chỉ thấy header và phần chia đôi, cuộn xuống mới tới footer. Biểu mẫu dài hơn (đăng ký) thì phần chia đôi giãn theo. Phần chia đôi chạm sát header và footer, không hở do padding của `.page`.
+- Footer có `border-top: 1px solid var(--color-frame-line)` để không dính vào nửa trái cùng màu navy.
+- Dưới 1024 px: cao theo nội dung, footer nằm ngay sau biểu mẫu.
 
 ### Đăng nhập nội bộ: `packages/internal-auth/src/LoginPage.tsx`
 

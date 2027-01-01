@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from 'react-router';
 import { ForbiddenPage, NotFoundPage } from '@vehicleops/ui';
+import { AccountLayout } from './layout/AccountLayout';
 import { CustomerLayout } from './layout/CustomerLayout';
 import { RequireAuth } from './session/RequireAuth';
 import { ChangePasswordPage } from './screens/ChangePasswordPage';
@@ -56,10 +57,12 @@ export function App() {
           <Route path="don/:id/danh-gia" element={<ReviewPage />} />
           <Route path="su-co/:id" element={<IncidentPage />} />
           <Route path="thong-bao" element={<NotificationsPage />} />
-          <Route path="tai-khoan" element={<ProfilePage />} />
-          <Route path="tai-khoan/sua" element={<EditProfilePage />} />
-          <Route path="tai-khoan/mat-khau" element={<ChangePasswordPage />} />
-          <Route path="tai-khoan/dong-y" element={<ConsentPage />} />
+          <Route element={<AccountLayout />}>
+            <Route path="tai-khoan" element={<ProfilePage />} />
+            <Route path="tai-khoan/sua" element={<EditProfilePage />} />
+            <Route path="tai-khoan/mat-khau" element={<ChangePasswordPage />} />
+            <Route path="tai-khoan/dong-y" element={<ConsentPage />} />
+          </Route>
         </Route>
         <Route path="403" element={<ForbiddenPage action={backToHome} />} />
         <Route path="*" element={<NotFoundPage action={backToHome} />} />

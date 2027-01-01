@@ -39,7 +39,7 @@ function Outcome({ requestId, onRetry }: { requestId: string; onRetry: () => voi
   }
   if (d.reason === 'SCHEDULE_CONFLICT') {
     return (
-      <div className="stack">
+      <div className="stack page-narrow">
         <Banner tone="warning" action={<Button kind="secondary" onClick={onRetry}>Chọn giờ khác</Button>}>
           {d.maxReturnAt
             ? `Xe đã có đơn kế tiếp. Giờ trả muộn nhất có thể gia hạn là ${formatDateTime(d.maxReturnAt)}.`
@@ -85,7 +85,7 @@ export function ExtendPage() {
   if (order.status === 'OVERDUE') {
     // KH-12b: không gia hạn trực tuyến khi đã quá hạn.
     return (
-      <div className="stack">
+      <div className="stack page-narrow">
         <Banner tone="attention">Đơn đã quá hạn nên không gia hạn trực tuyến được. Hãy liên hệ chi nhánh.</Banner>
         <div><Button kind="secondary" onClick={() => navigate('/don')}>Về Đơn của tôi</Button></div>
       </div>
@@ -93,7 +93,7 @@ export function ExtendPage() {
   }
   if (!order.allowedActions.includes('extend')) {
     return (
-      <div className="stack">
+      <div className="stack page-narrow">
         <Banner tone="attention">Đơn này hiện không gia hạn được.</Banner>
         <div><Button kind="secondary" onClick={() => navigate('/don')}>Về Đơn của tôi</Button></div>
       </div>

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError } from '@vehicleops/api-client';
 import { Banner, BottomActionBar, Button, FormCard, PasswordInput } from '@vehicleops/ui';
+import { CustomerAuth } from '../AuthLayout';
 import { api } from '../api/client';
 import { fieldErrorsOf, isConnectionProblem } from '../lib';
 
@@ -41,32 +42,38 @@ export function ResetPasswordPage() {
 
   if (done) {
     return (
-      <FormCard title="Đã đặt lại mật khẩu">
-        <Banner tone="good">Mật khẩu mới đã được lưu. Hãy đăng nhập bằng mật khẩu mới.</Banner>
-        <Link to="/dang-nhap" className="btn btn--primary btn--lg">Đăng nhập</Link>
-      </FormCard>
+      <CustomerAuth>
+        <FormCard title="Đã đặt lại mật khẩu">
+          <Banner tone="good">Mật khẩu mới đã được lưu. Hãy đăng nhập bằng mật khẩu mới.</Banner>
+          <Link to="/dang-nhap" className="btn btn--primary btn--lg">Đăng nhập</Link>
+        </FormCard>
+      </CustomerAuth>
     );
   }
 
   if (expired) {
     return (
-      <FormCard title="Liên kết đã hết hạn">
-        <Banner tone="attention">Liên kết đặt lại mật khẩu không còn hiệu lực. Hãy yêu cầu liên kết mới.</Banner>
-        <Link to="/quen-mat-khau" className="btn btn--primary btn--lg">Gửi lại liên kết</Link>
-      </FormCard>
+      <CustomerAuth>
+        <FormCard title="Liên kết đã hết hạn">
+          <Banner tone="attention">Liên kết đặt lại mật khẩu không còn hiệu lực. Hãy yêu cầu liên kết mới.</Banner>
+          <Link to="/quen-mat-khau" className="btn btn--primary btn--lg">Gửi lại liên kết</Link>
+        </FormCard>
+      </CustomerAuth>
     );
   }
 
   return (
-    <FormCard title="Đặt mật khẩu mới">
-      <form className="stack" onSubmit={submit} noValidate>
-        {failed ? <Banner tone="warning">Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner> : null}
-        <PasswordInput label="Mật khẩu mới" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="Từ 8 ký tự, không cần ký tự đặc biệt." required />
-        <PasswordInput label="Nhập lại mật khẩu mới" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} required />
-        <BottomActionBar>
-          <Button type="submit" size="lg" loading={pending} loadingLabel="Đang lưu...">Đặt mật khẩu</Button>
-        </BottomActionBar>
-      </form>
-    </FormCard>
+    <CustomerAuth>
+      <FormCard title="Đặt mật khẩu mới">
+        <form className="stack" onSubmit={submit} noValidate>
+          {failed ? <Banner tone="warning">Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner> : null}
+          <PasswordInput label="Mật khẩu mới" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="Từ 8 ký tự, không cần ký tự đặc biệt." required />
+          <PasswordInput label="Nhập lại mật khẩu mới" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} required />
+          <BottomActionBar>
+            <Button type="submit" size="lg" loading={pending} loadingLabel="Đang lưu...">Đặt mật khẩu</Button>
+          </BottomActionBar>
+        </form>
+      </FormCard>
+    </CustomerAuth>
   );
 }

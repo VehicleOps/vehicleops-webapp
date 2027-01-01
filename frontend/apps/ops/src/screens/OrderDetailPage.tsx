@@ -47,6 +47,8 @@ export function OrderDetailPage() {
     <div className="stack">
       <StaleNotice updatedAt={query.dataUpdatedAt} />
       <ErrorBanner error={cancel.error} onReload={reload} />
+      <div className="ops-split">
+      <div className="stack">
       {order.status === 'OVERDUE' ? <Banner tone="attention">Quá hạn trả xe, trễ khoảng {lateHours} giờ so với {formatDateTime(order.returnAt)}.</Banner> : null}
       {order.status === 'NO_SHOW' ? <Banner tone="info">Khách không đến nhận xe trong thời gian chờ. Đơn chỉ xem.</Banner> : null}
       <OrderSummary order={order} showRisk />
@@ -54,29 +56,33 @@ export function OrderDetailPage() {
       <RefundPanel orderId={id} pendingCashRefund={order.pendingCashRefund} />
       {order.rentalFeeDue === undefined ? <p style={{ margin: 0 }}><Link to={`/don/${id}/dong-thoi-gian`} className="link">Dòng thời gian</Link></p> : null}
 
-      {order.status === 'CONFIRMED' ? (
-        <BottomActionBar>
-          {canCancel ? <Button kind="secondary" disabled={!online} onClick={() => setCancelling(true)}>{online ? 'Hủy đơn' : 'Hủy đơn (cần mạng)'}</Button> : null}
-          <Link to={`/don/${id}/giao-xe/kiem-tra`} className="btn btn--primary btn--lg">Bắt đầu giao xe</Link>
-        </BottomActionBar>
-      ) : null}
+      </div>
+      <div className="ops-split__aside">
+        {order.status === 'CONFIRMED' ? (
+          <BottomActionBar>
+            {canCancel ? <Button kind="secondary" disabled={!online} onClick={() => setCancelling(true)}>{online ? 'Hủy đơn' : 'Hủy đơn (cần mạng)'}</Button> : null}
+            <Link to={`/don/${id}/giao-xe/kiem-tra`} className="btn btn--primary btn--lg">Bắt đầu giao xe</Link>
+          </BottomActionBar>
+        ) : null}
 
-      {order.allowedActions.includes('return') ? (
-        <BottomActionBar>
-          {order.allowedActions.includes('extend') ? <Link to={`/don/${id}/gia-han`} className="btn btn--secondary btn--lg">Gia hạn hộ</Link> : null}
-          <Link to={`/don/${id}/nhan-lai`} className="btn btn--primary btn--lg">Nhận lại xe</Link>
-        </BottomActionBar>
-      ) : null}
-      {order.status === 'RETURNED' ? (
-        <BottomActionBar>
-          <Link to={`/don/${id}/nhan-lai`} className="btn btn--primary btn--lg">Tiếp tục lập biên bản nhận lại</Link>
-        </BottomActionBar>
-      ) : null}
-      {['OPERATIONALLY_CLOSED', 'SETTLED'].includes(order.status) ? (
-        <BottomActionBar>
-          <Link to={`/don/${id}/quyet-toan`} className="btn btn--primary btn--lg">Xem quyết toán</Link>
-        </BottomActionBar>
-      ) : null}
+        {order.allowedActions.includes('return') ? (
+          <BottomActionBar>
+            {order.allowedActions.includes('extend') ? <Link to={`/don/${id}/gia-han`} className="btn btn--secondary btn--lg">Gia hạn hộ</Link> : null}
+            <Link to={`/don/${id}/nhan-lai`} className="btn btn--primary btn--lg">Nhận lại xe</Link>
+          </BottomActionBar>
+        ) : null}
+        {order.status === 'RETURNED' ? (
+          <BottomActionBar>
+            <Link to={`/don/${id}/nhan-lai`} className="btn btn--primary btn--lg">Tiếp tục lập biên bản nhận lại</Link>
+          </BottomActionBar>
+        ) : null}
+        {['OPERATIONALLY_CLOSED', 'SETTLED'].includes(order.status) ? (
+          <BottomActionBar>
+            <Link to={`/don/${id}/quyet-toan`} className="btn btn--primary btn--lg">Xem quyết toán</Link>
+          </BottomActionBar>
+        ) : null}
+      </div>
+      </div>
 
       {cancelling ? (
         <ConfirmDialog title="Hủy đơn?" kind="danger" confirmLabel="Hủy đơn" pending={cancel.isPending} onConfirm={() => {

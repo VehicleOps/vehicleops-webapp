@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export interface Column<T> { key: string; header: string; render: (row: T) => ReactNode }
+export interface Column<T> { key: string; header: string; render: (row: T) => ReactNode; numeric?: boolean }
 
 export interface DataTableProps<T> {
   caption: string;
@@ -24,7 +24,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, onRowClick, actio
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr>
-          {columns.map((c) => <th key={c.key} scope="col">{c.header}</th>)}
+          {columns.map((c) => <th key={c.key} scope="col" className={c.numeric ? 'data-table__num' : undefined}>{c.header}</th>)}
           {actions ? <th scope="col"><span className="sr-only">Thao tác</span></th> : null}
         </tr>
       </thead>
@@ -33,7 +33,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey, onRowClick, actio
           <tr key={rowKey(row)} className={onRowClick ? 'data-table__row--link' : undefined}
             onClick={onRowClick ? () => onRowClick(row) : undefined}>
             {columns.map((c, n) => (
-              <td key={c.key} data-label={c.header}>
+              <td key={c.key} data-label={c.header} className={c.numeric ? 'data-table__num' : undefined}>
                 {n === 0 && onRowClick ? (
                   <button type="button" className="data-table__open" onClick={(e) => { e.stopPropagation(); onRowClick(row); }}>{c.render(row)}</button>
                 ) : c.render(row)}

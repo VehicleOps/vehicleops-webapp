@@ -10,6 +10,22 @@ export function FormCard({ title, children }: { title: string; children: ReactNo
   );
 }
 
+/**
+ * Màn đăng nhập chia đôi (v2): từ 1024 px nửa trái navy để minh họa, nửa phải là biểu mẫu; dưới 1024 px ẩn nửa trái.
+ * Nửa trái chỉ để trang trí nên ẩn với trình đọc màn hình.
+ */
+export function AuthSplit({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+  return (
+    <div className="auth">
+      <div className="auth__art" aria-hidden="true">
+        {aside}
+        <div className="lane auth__lane" />
+      </div>
+      <div className="auth__form">{children}</div>
+    </div>
+  );
+}
+
 export interface BottomActionBarProps {
   children: ReactNode;
   /** Dòng ghi chú phía trên nút chính. */

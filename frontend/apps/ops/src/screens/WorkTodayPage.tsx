@@ -10,6 +10,7 @@ import { useNow } from '../lib';
 import { useWorkQueue } from '../queries';
 import type { ListResponse, Order, WorkOrderItem } from '../types';
 import { vehicleText } from '../vehicleText';
+import { PlateCell, VehicleLine } from '../PlateCell';
 
 const HOUR = 3_600_000;
 
@@ -18,9 +19,10 @@ function OrderRow({ item }: { item: WorkOrderItem }) {
   return (
     <li>
       <Link to={`/don/${item.rentalOrderId}`} className="work-row">
+        <PlateCell vehicle={item} />
         <span>
           <span className="text-title">{item.rentalOrderId}{item.customerName ? ` · ${item.customerName}` : ''}</span>
-          <span className="text-small text-muted work-row__line">{vehicleText(item)}</span>
+          <VehicleLine vehicle={item} className="text-small text-muted work-row__line" />
           <span className="text-small text-muted work-row__line">Nhận {formatDateTime(item.pickupAt)} · Trả {formatDateTime(item.returnAt)}</span>
         </span>
         <StatusBadge tone={status.tone} label={status.label} />
@@ -35,12 +37,12 @@ function createdLine(createdAt: string | undefined, by: string | null | undefine
   return `Lập ${formatDateTime(createdAt)}${by ? ` · Người lập: ${by}` : ''}`;
 }
 
-function Group({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+function Group({ title, count, late = false, children }: { title: string; count: number; late?: boolean; children: React.ReactNode }) {
   if (count === 0) return null;
   return (
     <section className="stack" style={{ gap: 'var(--space-2)' }} aria-label={title}>
       <h2 className="text-h2" style={{ margin: 0 }}>{title} <span className="text-muted">({count})</span></h2>
-      <ul className="work-list">{children}</ul>
+      <ul className={`work-list${late ? ' work-list--late' : ''}`}>{children}</ul>
     </section>
   );
 }
@@ -107,75 +109,85 @@ export function WorkTodayPage() {
   return (
     <div className="stack">
       <StaleNotice updatedAt={query.dataUpdatedAt} />
-      <DepositSearch branchIds={q.branchIds} />
-      {total === 0 ? <EmptyState icon={ClipboardCheck} title="Chưa có việc nào" body="Việc giao xe, nhận lại, sự cố và bảo dưỡng của chi nhánh sẽ hiện ở đây." /> : null}
-      <Group title="Chờ hoàn tiền tại quầy" count={refunds.length}>{refunds.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
-      <Group title="Quyết toán cọc" count={settlements.length}>{settlements.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
-      <Group title="Giao xe" count={q.pickups.length}>{q.pickups.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
-      <Group title="Nhận lại" count={q.returns.length}>{q.returns.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
-      <Group title="Quá hạn" count={q.overdue.length}>{q.overdue.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
-      <Group title="Kiểm tra sẵn sàng" count={q.readinessChecks.length}>
-        {q.readinessChecks.map((v) => (
-          <li key={v.vehicleId}>
-            <Link to={`/xe/${v.vehicleId}/san-sang`} className="work-row">
-              <span className="text-title">{vehicleText(v)}</span>
-              <StatusBadge tone="waiting" label="Vệ sinh, kiểm tra sẵn sàng" />
-            </Link>
-          </li>
-        ))}
-      </Group>
-      <Group title="Sự cố cần xác minh" count={q.incidentsToVerify.length}>
-        {q.incidentsToVerify.map((i) => {
-          const left = i.verifyDeadlineAt ? new Date(i.verifyDeadlineAt).getTime() - now : null;
-          return (
-            <li key={i.incidentId}>
-              <Link to={`/su-co/${i.incidentId}`} className="work-row">
-                <span>
-                  <span className="text-title">{i.incidentId} · {incidentTypeLabel(i.type)}</span>
-                  {i.description ? <span className="work-row__line work-row__clip">{incidentDescription(i.description)}</span> : null}
-                  {i.vehiclePlate || i.customerName ? (
-                    <span className="text-small text-muted work-row__line">{[i.vehiclePlate, i.customerName].filter(Boolean).join(' · ')}</span>
-                  ) : null}
-                  {createdLine(i.createdAt, i.reportedByName) ? <span className="text-small text-muted work-row__line">{createdLine(i.createdAt, i.reportedByName)}</span> : null}
-                  <span className="text-small text-muted work-row__line">
-                    {i.verifyDeadlineAt ? `Hạn xác minh ${formatDateTime(i.verifyDeadlineAt)}` : 'Chưa có hạn xác minh'}
+      <div className="work-layout">
+        <div className="work-layout__tool"><DepositSearch branchIds={q.branchIds} /></div>
+        <div className="stack work-layout__list">
+          {total === 0 ? <EmptyState icon={ClipboardCheck} title="Chưa có việc nào" body="Việc giao xe, nhận lại, sự cố và bảo dưỡng của chi nhánh sẽ hiện ở đây." /> : null}
+          <Group title="Chờ hoàn tiền tại quầy" count={refunds.length}>{refunds.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
+          <Group title="Quyết toán cọc" count={settlements.length}>{settlements.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
+          <Group title="Giao xe" count={q.pickups.length}>{q.pickups.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
+          <Group title="Nhận lại" count={q.returns.length}>{q.returns.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
+          <Group title="Quá hạn" count={q.overdue.length} late>{q.overdue.map((i) => <OrderRow key={i.rentalOrderId} item={i} />)}</Group>
+          <Group title="Kiểm tra sẵn sàng" count={q.readinessChecks.length}>
+            {q.readinessChecks.map((v) => (
+              <li key={v.vehicleId}>
+                <Link to={`/xe/${v.vehicleId}/san-sang`} className="work-row">
+                  <PlateCell vehicle={v} />
+                  <span>
+                    {v.vehiclePlate ? <><span className="sr-only">{vehicleText(v)}</span><span className="text-title" aria-hidden="true">{v.modelName}</span></> : <span className="text-title">{vehicleText(v)}</span>}
                   </span>
-                </span>
-                {left !== null && left < HOUR ? <StatusBadge tone="attention" label={left < 0 ? 'Quá hạn xác minh' : 'Sắp hết hạn'} /> : <StatusBadge tone="neutral" label="Mới lập" />}
-              </Link>
-            </li>
-          );
-        })}
-      </Group>
-      <Group title="Lệnh bảo dưỡng" count={q.maintenanceOrders.length}>
-        {q.maintenanceOrders.map((m) => (
-          <li key={m.maintenanceOrderId}>
-            <Link to={`/bao-duong/${m.maintenanceOrderId}`} className="work-row">
-              <span>
-                <span className="text-title">{m.maintenanceOrderId}</span>
-                {m.reason ? <span className="work-row__line work-row__clip">{m.reason}</span> : null}
-                <span className="text-small text-muted work-row__line">{vehicleText(m)}{m.assignedToMe ? ' · Giao cho bạn' : ''}</span>
-                {createdLine(m.createdAt, m.createdByName) ? <span className="text-small text-muted work-row__line">{createdLine(m.createdAt, m.createdByName)}</span> : null}
-              </span>
-              <StatusBadge tone={m.status === 'OPEN' ? 'neutral' : 'active'} label={m.status === 'OPEN' ? 'Mới lập' : 'Đang sửa nội bộ'} />
-            </Link>
-          </li>
-        ))}
-      </Group>
-      <Group title="Phương án sự cố cần thực hiện" count={q.incidentActions.length}>
-        {q.incidentActions.map((a) => (
-          <li key={a.assignmentId}>
-            <Link to={`/su-co/${a.incidentId}`} className="work-row">
-              <span>
-                <span className="text-title">{a.incidentId}</span>
-                {a.description ? <span className="work-row__line work-row__clip">{incidentDescription(a.description)}</span> : null}
-                {a.vehiclePlate ? <span className="text-small text-muted work-row__line">{vehicleText(a)}</span> : null}
-              </span>
-              <StatusBadge tone="active" label="Cần thực hiện" />
-            </Link>
-          </li>
-        ))}
-      </Group>
+                  <StatusBadge tone="waiting" label="Vệ sinh, kiểm tra sẵn sàng" />
+                </Link>
+              </li>
+            ))}
+          </Group>
+          <Group title="Sự cố cần xác minh" count={q.incidentsToVerify.length}>
+            {q.incidentsToVerify.map((i) => {
+              const left = i.verifyDeadlineAt ? new Date(i.verifyDeadlineAt).getTime() - now : null;
+              return (
+                <li key={i.incidentId}>
+                  <Link to={`/su-co/${i.incidentId}`} className="work-row">
+                    {i.vehiclePlate ? <PlateCell vehicle={i} /> : <span className="work-row__plate" />}
+                    <span>
+                      <span className="text-title">{i.incidentId} · {incidentTypeLabel(i.type)}</span>
+                      {i.description ? <span className="work-row__line work-row__clip">{incidentDescription(i.description)}</span> : null}
+                      {i.vehiclePlate || i.customerName ? (
+                        <span className="text-small text-muted work-row__line">{[i.vehiclePlate, i.customerName].filter(Boolean).join(' · ')}</span>
+                      ) : null}
+                      {createdLine(i.createdAt, i.reportedByName) ? <span className="text-small text-muted work-row__line">{createdLine(i.createdAt, i.reportedByName)}</span> : null}
+                      <span className="text-small text-muted work-row__line">
+                        {i.verifyDeadlineAt ? `Hạn xác minh ${formatDateTime(i.verifyDeadlineAt)}` : 'Chưa có hạn xác minh'}
+                      </span>
+                    </span>
+                    {left !== null && left < HOUR ? <StatusBadge tone="attention" label={left < 0 ? 'Quá hạn xác minh' : 'Sắp hết hạn'} /> : <StatusBadge tone="neutral" label="Mới lập" />}
+                  </Link>
+                </li>
+              );
+            })}
+          </Group>
+          <Group title="Lệnh bảo dưỡng" count={q.maintenanceOrders.length}>
+            {q.maintenanceOrders.map((m) => (
+              <li key={m.maintenanceOrderId}>
+                <Link to={`/bao-duong/${m.maintenanceOrderId}`} className="work-row">
+                  <PlateCell vehicle={m} />
+                  <span>
+                    <span className="text-title">{m.maintenanceOrderId}</span>
+                    {m.reason ? <span className="work-row__line work-row__clip">{m.reason}</span> : null}
+                    <VehicleLine vehicle={m} suffix={m.assignedToMe ? ' · Giao cho bạn' : ''} className="text-small text-muted work-row__line" />
+                    {createdLine(m.createdAt, m.createdByName) ? <span className="text-small text-muted work-row__line">{createdLine(m.createdAt, m.createdByName)}</span> : null}
+                  </span>
+                  <StatusBadge tone={m.status === 'OPEN' ? 'neutral' : 'active'} label={m.status === 'OPEN' ? 'Mới lập' : 'Đang sửa nội bộ'} />
+                </Link>
+              </li>
+            ))}
+          </Group>
+          <Group title="Phương án sự cố cần thực hiện" count={q.incidentActions.length}>
+            {q.incidentActions.map((a) => (
+              <li key={a.assignmentId}>
+                <Link to={`/su-co/${a.incidentId}`} className="work-row">
+                  {a.vehiclePlate ? <PlateCell vehicle={a} /> : <span className="work-row__plate" />}
+                  <span>
+                    <span className="text-title">{a.incidentId}</span>
+                    {a.description ? <span className="work-row__line work-row__clip">{incidentDescription(a.description)}</span> : null}
+                    {a.vehiclePlate ? <VehicleLine vehicle={a} className="text-small text-muted work-row__line" /> : null}
+                  </span>
+                  <StatusBadge tone="active" label="Cần thực hiện" />
+                </Link>
+              </li>
+            ))}
+          </Group>
+        </div>
+      </div>
     </div>
   );
 }

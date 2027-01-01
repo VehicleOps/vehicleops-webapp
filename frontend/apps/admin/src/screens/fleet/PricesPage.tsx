@@ -42,9 +42,9 @@ export function PricesPage() {
         <DataTable caption="Bảng giá hiện hành" rows={items} rowKey={(i) => i.vehicleModelId}
           columns={[
             { key: 'm', header: 'Mẫu xe', render: (i) => nameOf(i.vehicleModelId) },
-            { key: 'r', header: 'Giá một ngày', render: (i) => formatMoney(i.dailyRate) },
-            { key: 'h', header: 'Giá một giờ', render: (i) => (i.hourlyRate ? formatMoney(i.hourlyRate) : '') },
-            { key: 'd', header: 'Mức cọc', render: (i) => formatMoney(i.depositAmount) },
+            { key: 'r', numeric: true, header: 'Giá một ngày', render: (i) => formatMoney(i.dailyRate) },
+            { key: 'h', numeric: true, header: 'Giá một giờ', render: (i) => (i.hourlyRate ? formatMoney(i.hourlyRate) : '') },
+            { key: 'd', numeric: true, header: 'Mức cọc', render: (i) => formatMoney(i.depositAmount) },
           ]} />
       ) : null}
       {drawer === 'new' && models.data ? <NewPriceDrawer models={models.data} items={items} nameOf={nameOf} onClose={() => setDrawer(null)} /> : null}

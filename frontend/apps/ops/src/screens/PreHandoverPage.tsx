@@ -59,48 +59,54 @@ export function PreHandoverPage() {
     <div className="stack">
       <Link to={`/don/${id}`} className="link">← Đơn {id}</Link>
       <h1 className="text-h1" style={{ margin: 0 }}>Kiểm tra trước giao xe</h1>
-      <OrderSummary order={order.data.order} />
-      {!ready ? <Banner tone="attention">Chưa đủ điều kiện giao xe. Hoàn tất các mục chưa đạt bên dưới.</Banner> : null}
-      <ErrorBanner error={accept.error} onReload={() => void order.refetch()} />
-      <ul className="work-list" aria-label="Điều kiện giao xe">
-        {GATES.map((g) => (
-          <li key={g} className="work-row" style={{ cursor: 'default' }}>
-            <span className="row" style={{ gap: 'var(--space-2)' }}>
-              {conds[g] ? <Check size={20} aria-hidden="true" /> : <CircleAlert size={20} aria-hidden="true" />}
-              <span>{conds[g] ? CHECK_OK[g] : guardMessage(g)}</span>
-            </span>
-            {!conds[g] && g === 'DEPOSIT_HELD' ? <Link to={`/don/${id}/thu-tien`} className="btn btn--secondary btn--md">Thu cọc tại quầy</Link> : null}
-            {!conds[g] && g === 'CONTRACT_ACCEPTED' ? <Button kind="secondary" onClick={() => setConfirming((v) => !v)}>Khách xác nhận hợp đồng tại quầy</Button> : null}
-          </li>
-        ))}
-        {conds.RENTAL_FEE_PAID !== undefined ? <li className="work-row">
-          <span>{needsRent ? 'Chưa thu tiền thuê' : 'Đã thu tiền thuê'}</span>
-          {needsRent && !documentsOk ? <span className="text-small">Thu sau khi giấy tờ đạt</span> : null}
-        </li> : null}
-      </ul>
+      <div className="ops-split">
+      <div className="stack">
+        <OrderSummary order={order.data.order} />
+        {!ready ? <Banner tone="attention">Chưa đủ điều kiện giao xe. Hoàn tất các mục chưa đạt bên dưới.</Banner> : null}
+        <ErrorBanner error={accept.error} onReload={() => void order.refetch()} />
+        <ul className="work-list" aria-label="Điều kiện giao xe">
+          {GATES.map((g) => (
+            <li key={g} className="work-row" style={{ cursor: 'default' }}>
+              <span className="row" style={{ gap: 'var(--space-2)' }}>
+                {conds[g] ? <Check size={20} aria-hidden="true" /> : <CircleAlert size={20} aria-hidden="true" />}
+                <span>{conds[g] ? CHECK_OK[g] : guardMessage(g)}</span>
+              </span>
+              {!conds[g] && g === 'DEPOSIT_HELD' ? <Link to={`/don/${id}/thu-tien`} className="btn btn--secondary btn--md">Thu cọc tại quầy</Link> : null}
+              {!conds[g] && g === 'CONTRACT_ACCEPTED' ? <Button kind="secondary" onClick={() => setConfirming((v) => !v)}>Khách xác nhận hợp đồng tại quầy</Button> : null}
+            </li>
+          ))}
+          {conds.RENTAL_FEE_PAID !== undefined ? <li className="work-row">
+            <span>{needsRent ? 'Chưa thu tiền thuê' : 'Đã thu tiền thuê'}</span>
+            {needsRent && !documentsOk ? <span className="text-small">Thu sau khi giấy tờ đạt</span> : null}
+          </li> : null}
+        </ul>
 
-      {confirming && !conds.CONTRACT_ACCEPTED ? (
-        <section className="card stack" aria-label="Khách xác nhận hợp đồng">
-          <p style={{ margin: 0 }}>Trao máy cho khách đọc hợp đồng thuê xe và chính sách hiện hành, rồi khách đánh dấu đồng ý.</p>
-          <Checkbox label="Tôi đã đọc và đồng ý với hợp đồng thuê xe" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <Button disabled={!agree || !online} loading={accept.isPending} loadingLabel="Đang ghi nhận..." onClick={() => accept.mutate()}>Ghi nhận khách đồng ý</Button>
-          </div>
-        </section>
-      ) : null}
+        {confirming && !conds.CONTRACT_ACCEPTED ? (
+          <section className="card stack" aria-label="Khách xác nhận hợp đồng">
+            <p style={{ margin: 0 }}>Trao máy cho khách đọc hợp đồng thuê xe và chính sách hiện hành, rồi khách đánh dấu đồng ý.</p>
+            <Checkbox label="Tôi đã đọc và đồng ý với hợp đồng thuê xe" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <Button disabled={!agree || !online} loading={accept.isPending} loadingLabel="Đang ghi nhận..." onClick={() => accept.mutate()}>Ghi nhận khách đồng ý</Button>
+            </div>
+          </section>
+        ) : null}
 
-      {ready && blocked ? (
-        <Banner tone="waiting" action={<Button kind="secondary" disabled={vehicle.isFetching} onClick={() => {
-          void order.refetch();
-          void readiness.refetch();
-          if (vehicleId) void vehicle.refetch();
-        }}>Kiểm tra lại</Button>}>
-          {vehicle.isFetching ? 'Đang kiểm tra xe…' : vehicle.isError ? 'Chưa tải được trạng thái xe.' : 'Xe chưa được giữ cho lượt giao này. Hãy kiểm tra lại trước khi lập biên bản.'}
-        </Banner>
-      ) : null}
-      <BottomActionBar note={ready ? undefined : 'Cần giữ cọc và hợp đồng đã chấp nhận trước khi giao xe.'}>
-        <Button size="lg" disabled={!ready || blocked} onClick={() => navigate(next())}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
-      </BottomActionBar>
+        {ready && blocked ? (
+          <Banner tone="waiting" action={<Button kind="secondary" disabled={vehicle.isFetching} onClick={() => {
+            void order.refetch();
+            void readiness.refetch();
+            if (vehicleId) void vehicle.refetch();
+          }}>Kiểm tra lại</Button>}>
+            {vehicle.isFetching ? 'Đang kiểm tra xe…' : vehicle.isError ? 'Chưa tải được trạng thái xe.' : 'Xe chưa được giữ cho lượt giao này. Hãy kiểm tra lại trước khi lập biên bản.'}
+          </Banner>
+        ) : null}
+      </div>
+      <div className="ops-split__aside">
+        <BottomActionBar note={ready ? undefined : 'Cần giữ cọc và hợp đồng đã chấp nhận trước khi giao xe.'}>
+          <Button size="lg" disabled={!ready || blocked} onClick={() => navigate(next())}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
+        </BottomActionBar>
+      </div>
+      </div>
     </div>
   );
 }

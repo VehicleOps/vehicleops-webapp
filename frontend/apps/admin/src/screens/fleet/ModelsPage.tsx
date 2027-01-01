@@ -30,8 +30,8 @@ export function ModelsPage() {
             { key: 'seats', header: 'Số chỗ', render: (m) => 'brand' in m ? m.seatingCapacity : m.seats },
             { key: 'fuel', header: 'Nhiên liệu', render: (m) => 'brand' in m ? (m.energySource === 'ELECTRIC' ? 'Điện' : 'Xăng') : fuelLabel(m.fuel) },
             { key: 'gear', header: modern ? 'Giấy phép lái xe' : 'Hộp số', render: (m) => 'brand' in m ? (m.requiredLicenseClass === 'NONE' ? 'Không yêu cầu' : `Hạng ${m.requiredLicenseClass}`) : transmissionLabel(m.transmission) },
-            { key: 'rate', header: 'Giá một ngày', render: (m) => m.dailyRate == null ? 'Chưa đặt giá' : formatMoney(m.dailyRate) },
-            { key: 'deposit', header: 'Mức cọc', render: (m) => m.depositAmount == null ? '—' : formatMoney(m.depositAmount) },
+            { key: 'rate', numeric: true, header: 'Giá một ngày', render: (m) => m.dailyRate == null ? 'Chưa đặt giá' : formatMoney(m.dailyRate) },
+            { key: 'deposit', numeric: true, header: 'Mức cọc', render: (m) => m.depositAmount == null ? '—' : formatMoney(m.depositAmount) },
           ]}
           actions={(m) => <Button kind="secondary" onClick={() => setEditing(m)}>Sửa</Button>} />
       ) : null}

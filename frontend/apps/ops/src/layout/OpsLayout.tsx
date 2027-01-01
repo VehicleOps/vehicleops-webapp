@@ -24,6 +24,9 @@ const TITLES: [string, string][] = [
   ['/su-co', 'Sự cố'],
 ];
 
+/** Màn danh sách và màn hai cột dùng hết bề rộng; màn biểu mẫu giữ 760 px, căn trái. */
+const WIDE = /^\/(viec-hom-nay|su-co|ca|ca\/ban-giao|don\/[^/]+|don\/[^/]+\/giao-xe\/kiem-tra|bien-ban\/[^/]+)$/;
+
 export function OpsLayout() {
   const { state, logout } = useInternalSession();
   const queryClient = useQueryClient();
@@ -61,7 +64,7 @@ export function OpsLayout() {
         </div>
       </header>
       <aside className="ops-sidebar" aria-label="Điều hướng Tác nghiệp">
-        <Logo />
+        <Logo onDark height={32} />
         <p className="text-overline">TÁC NGHIỆP</p>
         <nav className="stack" style={{ gap: 'var(--space-1)' }}>
           {ITEMS.map(({ to, label, icon: Icon }) => (
@@ -79,7 +82,7 @@ export function OpsLayout() {
           </button>
         </div>
       </aside>
-      <main className="ops-main"><Outlet /></main>
+      <main className={`ops-main${WIDE.test(pathname) ? ' ops-main--wide' : ''}`}><Outlet /></main>
       <nav className="ops-tabbar" aria-label="Điều hướng Tác nghiệp">
         {ITEMS.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} className="ops-tab"><Icon size={24} aria-hidden="true" />{label}</NavLink>
