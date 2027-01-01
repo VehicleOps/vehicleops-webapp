@@ -1,7 +1,7 @@
 /* Khung phân hệ Khách hàng (CLAUDE.md Mục 5.1, 7.0): thanh trên 64 px, nội dung tối đa 1184 px, lề 48 px. */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .nav { background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
-.nav__inner { max-width: 1280px; margin: 0 auto; height: 64px; padding: 0 var(--space-12); display: flex; align-items: center; justify-content: space-between; }
+.nav__inner { max-width: 1280px; margin: 0 auto; height: calc(var(--header-h) - 1px); padding: 0 var(--space-12); display: flex; align-items: center; justify-content: space-between; }
 .nav__logo { display: inline-flex; align-items: center; min-height: 44px; }
 .nav__placeholder { width: 240px; max-width: 100%; height: 20px; border-radius: var(--radius-md); background: var(--color-img-bg); }
 .nav__links { display: flex; align-items: center; gap: var(--space-6); }
@@ -13,6 +13,8 @@
 .nav__drawer .nav__link { padding: var(--space-3) 0; }
 .page { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1280px; margin: 0 auto; padding: var(--space-8) var(--space-12); }
 .page > .form-card { margin: auto; }
+/* Footer luôn nằm dưới màn đầu, để footer đổi chỗ hay đổi cao khi dữ liệu về không làm dịch nội dung đang xem. */
+.page:not(.page--auth) { min-height: calc(100svh - var(--header-h)); }
 .page-narrow { width: 100%; max-width: 720px; margin-inline: auto; }
 .footer { background: var(--color-frame); color: var(--color-on-frame-muted); border-top: 1px solid var(--color-frame-line); }
 .footer__inner { max-width: 1280px; margin: 0 auto; padding: var(--space-12); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8) var(--space-12); }
@@ -24,17 +26,31 @@
 .footer__columns a { display: inline-block; min-height: 32px; line-height: 32px; }
 .footer a:hover { color: var(--color-on-frame); text-decoration: underline; }
 .footer a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.page-banner { max-width: 1280px; margin: var(--space-4) auto 0; padding: 0 var(--space-12); width: 100%; }
+/* Banner đồng ý dữ liệu: từ 768 px nằm trong luồng ngay dưới header. */
+.consent-bar { padding: var(--space-2) var(--space-12); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.consent-bar .banner { max-width: 1184px; margin: 0 auto; align-items: center; }
+/* Bớt khoảng đệm để nút chính của trang vẫn nằm trọn trong màn đầu ở 1440 × 900. */
+@media (min-width: 768px) {
+  .consent-bar { padding-block: var(--space-1); }
+  .consent-bar .banner { padding-block: var(--space-1); }
+  .consent-bar ~ .page:not(.page--full) { padding-top: var(--space-4); }
+}
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .row--between { justify-content: space-between; }
 .link { color: var(--color-primary); }
 
 @media (max-width: 767px) {
-  .nav__inner { height: 56px; padding: 0 var(--space-4); }
+  .nav__inner { padding: 0 var(--space-4); }
   .page { padding: var(--space-4); }
   .footer__inner { padding: var(--space-8) var(--space-4); flex-direction: column; }
-  .page-banner { padding: 0 var(--space-4); }
+  /* Điện thoại: dính đáy, dưới lớp hộp thoại, ngăn kéo và menu trượt (z-index 40 và 50). */
+  .consent-bar { position: fixed; inset: auto 0 0; z-index: 30; padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom)); border-bottom: 0; border-top: 1px solid var(--color-border); box-shadow: var(--shadow-float); }
+  html:has(.consent-bar) { scroll-padding-bottom: var(--consent-h, 0px); }
+  .shell:has(.consent-bar) { padding-bottom: var(--consent-h, 0px); }
+  .consent-bar .banner { gap: var(--space-2); padding: var(--space-1) var(--space-2); font-size: 13px; line-height: 18px; }
+  /* Thanh nút chính cũng dính đáy: nâng lên trên banner. */
+  .shell:has(.consent-bar) .action-bar { bottom: var(--consent-h, 0px); }
 }
 
 /* Dưới 1024 px thanh ngang không đủ chỗ cho sáu mục và hai nút, nên dùng menu trượt. */
@@ -87,7 +103,8 @@
 
 @media (max-width: 767px) {
   .search-layout { grid-template-columns: 1fr; }
-  .photo--large { height: 160px; }
+  .photo--large { height: auto; aspect-ratio: 3 / 2; }
+  .photo.photo--large.photo--wide .photo__img { object-fit: contain; }
   .model-detail { grid-template-columns: 1fr; grid-template-areas: 'photo' 'book' 'info'; grid-template-rows: auto; }
 }
 
@@ -216,8 +233,8 @@
 /* Đăng nhập: xe ở nửa trái, tràn nhẹ qua mép trái, đứng trên vạch đường. */
 .auth__car { width: 106%; height: auto; margin: auto 0 38px -6%; position: relative; z-index: 1; }
 
-/* Từ 1024 px phần chia đôi lấp đúng màn đầu (trừ header cao 65 px); biểu mẫu dài hơn thì tự giãn. */
-@media (min-width: 1024px) { .page--auth .auth { min-height: calc(100dvh - 65px); } }
+/* Từ 1024 px phần chia đôi lấp đúng màn đầu (trừ header); biểu mẫu dài hơn thì tự giãn. */
+@media (min-width: 1024px) { .page--auth .auth { min-height: calc(100dvh - var(--header-h)); } }
 /* Hẹp hơn: cao theo nội dung, footer ngay sau biểu mẫu và kéo nền navy xuống hết màn. */
 @media (max-width: 1023px) {
   .page--auth, .page--auth .auth { flex: 0 0 auto; }

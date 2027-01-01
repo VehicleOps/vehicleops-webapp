@@ -1,7 +1,17 @@
 import { rentalModel, type RentalModelResponse } from '@vehicleops/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api/client';
-import type { Branch, ListResponse, Order, PolicyParameter } from './api/types';
+import type { Branch, Consent, ListResponse, Order, PolicyParameter } from './api/types';
+
+/** Sự đồng ý dữ liệu của khách: banner ở khung trang và việc giữ khung xương ở lần tải đầu dùng chung truy vấn này. */
+export const consentsQuery = {
+  queryKey: ['me', 'consents'],
+  queryFn: async () => (await api.get<ListResponse<Consent>>('/me/consents')).data,
+};
+
+export function useConsents(enabled = true) {
+  return useQuery({ ...consentsQuery, enabled });
+}
 
 export function useBranches() {
   return useQuery({

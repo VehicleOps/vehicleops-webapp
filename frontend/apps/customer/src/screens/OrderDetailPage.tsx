@@ -147,7 +147,8 @@ export function OrderDetailPage() {
           ) : null}
         </div>
         <div className="stack">
-          {model ? <VehiclePhoto name={model.name} type={model.type} large /> : null}
+          {/* Giữ chỗ đúng bằng khung ảnh khi danh sách mẫu xe chưa về, để các khối bên dưới không bị đẩy. */}
+          {model ? <VehiclePhoto name={model.name} type={model.type} large /> : models.isPending ? <div className="photo photo--large" aria-hidden="true" /> : null}
           <section className="panel stack" aria-label="Xe">
             <h2 className="text-title" style={{ margin: 0 }}>Xe</h2>
             <dl className="kv">

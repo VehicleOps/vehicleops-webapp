@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Menu, X } from 'lucide-react';
 import { Banner, trapTab, useServerEvents, Logo } from '@vehicleops/ui';
 import { useNotifications } from '../screens/NotificationsPage';
 import { api } from '../api/client';
-import type { Consent, ListResponse } from '../api/types';
 import { useSession } from '../session/SessionProvider';
-import { useBranches } from '../queries';
+import { CONSENT_PATH } from '../session/RequireAuth';
+import { useBranches, useConsents } from '../queries';
 
 /** Các khối cuộn tới trong trang chủ (Mục 5.1, KH-00): hiện cùng hàng với các mục điều hướng chính, chỉ ở trang chủ. */
 /** Các màn đăng nhập chia đôi, tràn hết bề rộng. */
@@ -69,13 +69,22 @@ function navItems(authenticated: boolean): NavItem[] {
 }
 
 function ConsentBanner() {
-  const { data } = useQuery({
-    queryKey: ['me', 'consents'],
-    queryFn: async () => (await api.get<ListResponse<Consent>>('/me/consents')).data,
-  });
-  if (!data?.meta || !('requiresAction' in data.meta) || !data.meta.requiresAction) return null;
+  const { data } = useConsents();
+  const required = !!data?.meta && 'requiresAction' in data.meta && !!data.meta.requiresAction;
+  // Dưới 768 px banner dính đáy, chiều cao của nó làm khoảng đệm cho trang; từ 768 px nằm dưới header (app.css).
+  const measure = useCallback((node: HTMLDivElement | null) => {
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty('--consent-h', `${node.offsetHeight}px`));
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--consent-h');
+    };
+  }, []);
+  if (!required) return null;
   return (
-    <div className="page-banner">
+    <div className="consent-bar" ref={measure}>
       <Banner
         tone="attention"
         action={
@@ -195,7 +204,8 @@ export function CustomerLayout() {
         </div>
       </header>
       {menuOpen ? <MobileMenu onClose={() => setMenuOpen(false)}>{links}</MobileMenu> : null}
-      {authenticated ? <ConsentBanner /> : null}
+      {/* Trang Sự đồng ý đã có thông báo và nút đồng ý riêng, nên không lặp lại banner ở đó. */}
+      {authenticated && pathname !== CONSENT_PATH ? <ConsentBanner /> : null}
       <main className={`page${onHome ? ' page--full' : ''}${AUTH_PATHS.test(pathname) ? ' page--full page--auth' : ''}`}>
         <Outlet />
       </main>

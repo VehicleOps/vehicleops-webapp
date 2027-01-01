@@ -12,7 +12,9 @@ import { useBranches, usePolicyParameters, useVehicleModels } from '../queries';
 import { ModelCard } from './ModelCard';
 import { RentalProcess } from '../RentalProcess';
 import accentCutout from '../assets/hero/hyundai-accent-tach-nen.webp';
+import accentCutoutSmall from '../assets/hero/hyundai-accent-tach-nen-640.webp';
 import visionCutout from '../assets/hero/honda-vision-tach-nen.webp';
+import visionCutoutSmall from '../assets/hero/honda-vision-tach-nen-420.webp';
 
 /** D-30: giờ mở cửa dùng chung cho mọi chi nhánh, là cấu hình của ứng dụng khách. */
 const BRANCH_OPEN_HOURS: string = import.meta.env.VITE_BRANCH_OPEN_HOURS ?? '07:00-21:00';
@@ -89,8 +91,8 @@ export function HomePage() {
               <p>Chọn thời gian, xem mẫu xe còn trống và nhận xe tại chi nhánh.</p>
             </div>
             <div className="hero__art" aria-hidden="true">
-              <img className="hero__car" src={accentCutout} alt="" width={935} height={482} fetchPriority="high" />
-              <img className="hero__moto" src={visionCutout} alt="" width={610} height={497} fetchPriority="high" />
+              <img className="hero__car" src={accentCutout} srcSet={`${accentCutoutSmall} 640w, ${accentCutout} 935w`} sizes="(max-width: 1023px) 280px, 620px" alt="" width={935} height={482} fetchPriority="high" />
+              <img className="hero__moto" src={visionCutout} srcSet={`${visionCutoutSmall} 420w, ${visionCutout} 610w`} sizes="(max-width: 1023px) 140px, 280px" alt="" width={610} height={497} fetchPriority="high" />
             </div>
           </div>
           <div className="lane hero__lane" />

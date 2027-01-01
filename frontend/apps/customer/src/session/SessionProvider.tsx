@@ -1,9 +1,10 @@
 import { ApiError } from '@vehicleops/api-client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, refreshAccessToken, setAccessToken, setSessionLostHandler } from '../api/client';
 import type { LoginResponse, Me } from '../api/types';
+import { consentsQuery } from '../queries';
 
 export type SessionState =
   | { status: 'loading' }
@@ -20,15 +21,20 @@ interface SessionApi {
 
 const SessionContext = createContext<SessionApi | null>(null);
 
-async function restoreSession(): Promise<Me | null> {
+async function restoreSession(queryClient: QueryClient): Promise<Me | null> {
   const token = await refreshAccessToken();
   if (!token) return null;
+  // Nạp trước sự đồng ý song song với /me để trang không phải chờ nối đuôi. prefetchQuery bỏ qua lỗi.
+  void queryClient.prefetchQuery(consentsQuery);
+  const discard = () => queryClient.removeQueries({ queryKey: consentsQuery.queryKey });
   try {
     const user = (await api.get<Me>('/me')).data;
     if (user.aud === 'customer') return user;
     setAccessToken(null);
+    discard();
     return null;
   } catch {
+    discard();
     return null;
   }
 }
@@ -44,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       setState({ status: 'anonymous' });
     });
-    bootstrap.current ??= restoreSession();
+    bootstrap.current ??= restoreSession(queryClient);
     let active = true;
     void bootstrap.current.then((user) => {
       if (active) setState(user ? { status: 'authenticated', user } : { status: 'anonymous' });
