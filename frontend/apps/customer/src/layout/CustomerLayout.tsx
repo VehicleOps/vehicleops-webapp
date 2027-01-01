@@ -116,9 +116,6 @@ function SiteFooter({ links }: { links: { to: string; label: string }[] }) {
             {links.map((l) => <li key={l.to}><Link to={l.to}>{l.label}</Link></li>)}
           </ul>
         </div>
-        <p className="footer__credit text-small">
-          Ảnh xe đã tách nền: <a href="https://commons.wikimedia.org/wiki/File:Hyundai_Accent_Design_2024_(53443284447).jpg" target="_blank" rel="noreferrer">RL GNZLZ, CC BY-SA 2.0</a>; <a href="https://commons.wikimedia.org/wiki/File:Honda_Vision_110-002.JPG" target="_blank" rel="noreferrer">Millermaster, CC0</a>; <a href="https://commons.wikimedia.org/wiki/File:2025_VinFast_VF_5_in_Vinfast_Blue,_front_left.jpg" target="_blank" rel="noreferrer">Ethan Llamas, CC BY-SA 4.0</a> (VinFast VF 5).
-        </p>
       </div>
     </footer>
   );

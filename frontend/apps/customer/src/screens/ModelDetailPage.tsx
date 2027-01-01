@@ -72,7 +72,7 @@ export function ModelDetailPage() {
       <div className="model-detail">
         <div className="model-detail__photo">
           <VehiclePhoto name={m.name} type={m.type} large />
-          <VehiclePhotoCredit name={m.name} />
+          <VehiclePhotoCredit name={m.name} type={m.type} />
         </div>
 
         <div className="model-detail__book stack">

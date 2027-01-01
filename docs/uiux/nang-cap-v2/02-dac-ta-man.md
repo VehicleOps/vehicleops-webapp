@@ -44,7 +44,7 @@ Mẫu: `anh/mau/trang-chu.jpg`, `anh/mau/trang-chu-dien-thoai.jpg`.
 - Khung tìm xe giữ nguyên bốn trường, nhãn, xử lý lỗi. Khi trường có dòng gợi ý hoặc lỗi, khung cao thêm, các trường căn theo mép trên.
 - Chính sách: số lớn bên trái, câu đầy đủ bên phải. Số lấy từ cùng tham số với câu và đặt `aria-hidden="true"`, vì câu đã có số đó. Tham số nào API không trả thì bỏ cả dòng như hiện nay.
 - Điện thoại: quy trình thành đường dọc; Hỏi đáp một cột.
-- Footer navy: dữ liệu chi nhánh từ `useBranches()`; liên kết theo trạng thái đăng nhập; dòng ghi công ảnh.
+- Footer navy: dữ liệu chi nhánh từ `useBranches()`; liên kết theo trạng thái đăng nhập. Không hiện dòng ghi công ảnh ở footer (01/01/2027).
 - Giữ: heading "Thuê xe tự lái dễ dàng"; năm `id` để cuộn tới khối; `details.faq`; câu "Hủy trước giờ nhận xe ..."; nhãn `Chi nhánh`, `Nhận xe`, `Trả xe`, `Loại xe`; thứ tự khối.
 
 ### Đăng nhập, Đăng ký, Quên mật khẩu, Đặt lại mật khẩu

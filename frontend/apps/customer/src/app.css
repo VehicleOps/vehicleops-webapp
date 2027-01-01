@@ -24,8 +24,6 @@
 .footer__columns a { display: inline-block; min-height: 32px; line-height: 32px; }
 .footer a:hover { color: var(--color-on-frame); text-decoration: underline; }
 .footer a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.footer__credit { flex-basis: 100%; }
-.footer__credit a { text-decoration: underline; }
 .page-banner { max-width: 1280px; margin: var(--space-4) auto 0; padding: 0 var(--space-12); width: 100%; }
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
@@ -68,7 +66,12 @@
 .photo { position: relative; overflow: hidden; display: grid; place-items: center; height: 140px; color: var(--color-primary); background: linear-gradient(160deg, var(--color-primary-soft), var(--color-img-bg)); }
 .photo__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .photo__credit { margin: var(--space-1) 0 0; }
-.photo__electric { position: absolute; top: var(--space-3); right: var(--space-3); }
+.photo--white { border: 1px solid var(--color-border); background: var(--color-surface); }
+.photo.photo--white .photo__img { object-fit: contain; object-position: center; }
+.model-card .photo--white { border-width: 0 0 1px; }
+.photo--placeholder { background: var(--color-surface-2); }
+.photo.photo--placeholder .photo__img { object-fit: contain; object-position: center; }
+.photo__electric { position: absolute; top: var(--space-3); right: var(--space-3); box-sizing: content-box; padding: var(--space-1); border-radius: var(--radius-pill); background: var(--color-surface); }
 .model-detail { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: 'photo book' 'info book'; grid-template-rows: auto 1fr; gap: var(--space-4) var(--space-8); align-items: start; }
 .model-detail__photo { grid-area: photo; }
 .model-detail__book { grid-area: book; min-width: 0; }
@@ -211,7 +214,7 @@
 }
 
 /* Đăng nhập: xe ở nửa trái, tràn nhẹ qua mép trái, đứng trên vạch đường. */
-.auth__car { width: 112%; height: auto; margin: auto 0 38px -18%; position: relative; z-index: 1; }
+.auth__car { width: 106%; height: auto; margin: auto 0 38px -6%; position: relative; z-index: 1; }
 
 /* Từ 1024 px phần chia đôi lấp đúng màn đầu (trừ header cao 65 px); biểu mẫu dài hơn thì tự giãn. */
 @media (min-width: 1024px) { .page--auth .auth { min-height: calc(100dvh - 65px); } }

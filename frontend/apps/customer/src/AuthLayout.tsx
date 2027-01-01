@@ -9,7 +9,7 @@ export function CustomerAuth({ children }: { children: ReactNode }) {
       aside={
         <>
           <p className="text-section">Giá chốt khi tạo đơn. Nhận xe tại chi nhánh bạn chọn.</p>
-          <img className="auth__car" src={vf5Cutout} alt="" width={913} height={531} />
+          <img className="auth__car" src={vf5Cutout} alt="" width={935} height={493} />
         </>
       }
     >

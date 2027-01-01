@@ -63,7 +63,7 @@ Sắp gặp cô mà chưa kịp làm hết thì làm giai đoạn 1 và 2: hai p
 
 ## Việc cần nhóm quyết trước khi chạy
 
-1. **Ảnh xe thật.** Bốn ảnh hiện có lấy từ Wikimedia Commons và VinFast Feliz S chưa có ảnh. Ảnh Toyota Vios để lộ biển số thật của người khác, ảnh VF 5 có mặt người; nên làm mờ hoặc thay. Có ảnh xe của cơ sở thì thay vào là tốt nhất.
+1. **Ảnh xe thật.** Bốn ảnh hiện có lấy từ Wikimedia Commons và VinFast Feliz S chưa có ảnh. Ảnh Toyota Vios để lộ biển số thật của người khác, ảnh VF 5 có mặt người; nên làm mờ hoặc thay. Có ảnh xe của cơ sở thì thay vào là tốt nhất. Cập nhật 01/01/2027: đã thay ảnh VF 5 (Bún bòa, CC0), làm mờ biển số ảnh Vios và thêm ảnh Feliz S.
 
 Thứ tự ưu tiên giữa Figma và v2 đã ghi ở Mục 9.0 của `CLAUDE.md` (01/01/2027).
 
