@@ -11,11 +11,11 @@ export interface ModelCardProps {
   showAvailable?: boolean;
 }
 
-/** Thẻ mẫu xe: không hiện biển số hay số xe cụ thể (BR-S37). Ảnh mẫu xe chưa có trong API nên dùng khung ảnh trống. */
+/** Thẻ mẫu xe: không hiện biển số hay số xe cụ thể (BR-S37). */
 export function ModelCard({ model, to, showAvailable = false }: ModelCardProps) {
   return (
     <Link to={to} className="model-card">
-      <VehiclePhoto type={model.type} />
+      <VehiclePhoto name={model.name} type={model.type} />
       <div className="model-card__body">
         <div className="row row--between">
           <p className="text-title" style={{ margin: 0 }}>{model.name}</p>

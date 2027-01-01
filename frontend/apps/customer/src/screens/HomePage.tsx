@@ -99,7 +99,7 @@ export function HomePage() {
         {models.isPending ? <SkeletonList rows={3} /> : models.isError ? (
           <Banner tone="warning" action={<Button kind="secondary" onClick={() => void models.refetch()}>Thử lại</Button>}>Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner>
         ) : (
-          <div className="card-flow">
+          <div className="model-grid">
             {models.data.filter(hasRentalPrice).map((m) => <ModelCard key={m.id} model={m} to={`/mau-xe/${m.id}`} />)}
           </div>
         )}

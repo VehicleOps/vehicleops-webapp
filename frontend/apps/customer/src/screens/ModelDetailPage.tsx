@@ -8,7 +8,7 @@ import type { VehicleModel } from '../api/types';
 import { readBooking, toApiIso, validateTimes, whenHint, writeBooking } from '../booking';
 import { PolicyTerms } from '../PolicyTerms';
 import { useBranches } from '../queries';
-import { VehiclePhoto } from '../VehiclePhoto';
+import { VehiclePhoto, VehiclePhotoCredit } from '../VehiclePhoto';
 
 interface AvailabilityResponse {
   items: VehicleModel[];
@@ -70,7 +70,10 @@ export function ModelDetailPage() {
     <div className="stack">
       <Link to={`/tim-xe?${writeBooking({ branch: branchId, from: booking.from, to: booking.to })}`} className="link">← Kết quả tìm xe</Link>
       <div className="model-detail">
-        <div className="model-detail__photo"><VehiclePhoto type={m.type} large /></div>
+        <div className="model-detail__photo">
+          <VehiclePhoto name={m.name} type={m.type} large />
+          <VehiclePhotoCredit name={m.name} />
+        </div>
 
         <div className="model-detail__book stack">
           <div className="row row--between">
