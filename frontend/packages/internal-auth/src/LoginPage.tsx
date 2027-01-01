@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { ApiError, NetworkError } from '@vehicleops/api-client';
 import { formatDateTime } from '@vehicleops/domain';
-import { Banner, Button, FormCard, PasswordInput, SkeletonList, TextInput, Logo } from '@vehicleops/ui';
+import { AuthSplit, Banner, Button, FormCard, PasswordInput, SkeletonList, TextInput, Logo } from '@vehicleops/ui';
 import { useInternalSession } from './session';
 import { APP_LABEL, DEV_APP_URLS, HOME_PATH, usableRolesOf } from './roles';
 import type { InternalRole, InternalUser } from './roles';
@@ -83,7 +83,7 @@ export function InternalLoginPage({ appRole, appUrls = DEV_APP_URLS, notice }: I
   // NB-00d: không cấp phiên; đưa phiên về trạng thái chưa đăng nhập.
   if (unassigned) {
     return (
-      <Shell>
+      <Shell appRole={appRole}>
         <Banner tone="attention">
           Tài khoản chưa được gán vai trò hoặc chi nhánh. Hãy liên hệ Quản trị hệ thống để được cấp quyền.
         </Banner>
@@ -98,7 +98,7 @@ export function InternalLoginPage({ appRole, appUrls = DEV_APP_URLS, notice }: I
   if (picker) {
     const roles = usableRolesOf(picker);
     return (
-      <Shell>
+      <Shell appRole={appRole}>
         <p style={{ margin: 0 }}>
           Tài khoản của bạn có nhiều vai trò. Chọn phân hệ để làm việc.
         </p>
@@ -119,7 +119,7 @@ export function InternalLoginPage({ appRole, appUrls = DEV_APP_URLS, notice }: I
   const waiting = failure?.kind === 'wait';
   const locked = failure?.kind === 'locked';
   return (
-    <Shell>
+    <Shell appRole={appRole}>
       <form className="stack" onSubmit={submit} noValidate>
         <p style={{ margin: 0 }}>Dành cho nhân viên vận hành, quản lý, giám đốc và quản trị hệ thống.</p>
         {notice}
@@ -144,13 +144,22 @@ export function InternalLoginPage({ appRole, appUrls = DEV_APP_URLS, notice }: I
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ appRole, children }: { appRole: InternalRole; children: React.ReactNode }) {
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 'var(--space-4)' }}>
-      <div style={{ width: '100%', maxWidth: 440 }}>
-        <div style={{ display: 'flex', justifyContent: 'center' }}><Logo height={44} decorative /></div>
-        <FormCard title="VehicleOps · Nội bộ">{children}</FormCard>
-      </div>
+    <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <AuthSplit
+        aside={
+          <>
+            <div><Logo onDark height={48} decorative /></div>
+            <p className="text-section">{APP_LABEL[appRole]}</p>
+          </>
+        }
+      >
+        <div style={{ width: '100%', maxWidth: 420 }}>
+          <div className="auth__mobile-logo"><Logo height={44} decorative /></div>
+          <FormCard title="VehicleOps · Nội bộ">{children}</FormCard>
+        </div>
+      </AuthSplit>
     </main>
   );
 }

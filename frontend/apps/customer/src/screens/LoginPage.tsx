@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { ApiError } from '@vehicleops/api-client';
 import { formatDateTime } from '@vehicleops/domain';
 import { Banner, BottomActionBar, Button, FormCard, PasswordInput, SkeletonList, TextInput } from '@vehicleops/ui';
+import { CustomerAuth } from '../AuthLayout';
 import { isConnectionProblem, useCountdown } from '../lib';
 import { useSession } from '../session/SessionProvider';
 
@@ -57,36 +58,38 @@ export function LoginPage() {
   const locked = failure?.kind === 'locked';
 
   return (
-    <FormCard title="Đăng nhập">
-      <form className="stack" onSubmit={submit} noValidate>
-        {failure?.kind === 'wrong' ? (
-          <Banner tone="attention">Email, số điện thoại hoặc mật khẩu chưa đúng. Hãy kiểm tra lại.</Banner>
-        ) : null}
-        {waiting ? (
-          <Banner tone="warning">Đăng nhập sai nhiều lần. Thử lại sau {waitLeft} giây.</Banner>
-        ) : null}
-        {locked ? (
-          <Banner tone="attention">
-            {failure.until
-              ? `Tài khoản tạm khóa do đăng nhập sai nhiều lần. Bạn có thể đăng nhập lại sau ${formatDateTime(failure.until)}.`
-              : 'Tài khoản đang bị khóa. Hãy liên hệ cơ sở để được hỗ trợ.'}
-          </Banner>
-        ) : null}
-        {failure?.kind === 'connection' ? (
-          <Banner tone="warning">Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner>
-        ) : null}
-        <TextInput label="Email hoặc số điện thoại" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
-        <PasswordInput label="Mật khẩu" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <BottomActionBar>
-          <Button type="submit" size="lg" loading={pending} loadingLabel="Đang đăng nhập..." disabled={waiting || locked || !identifier || !password}>
-            Đăng nhập
-          </Button>
-        </BottomActionBar>
-        <div className="row row--between">
-          <Link to="/quen-mat-khau" className="link">Quên mật khẩu</Link>
-          <Link to="/dang-ky" className="link">Đăng ký</Link>
-        </div>
-      </form>
-    </FormCard>
+    <CustomerAuth>
+      <FormCard title="Đăng nhập">
+        <form className="stack" onSubmit={submit} noValidate>
+          {failure?.kind === 'wrong' ? (
+            <Banner tone="attention">Email, số điện thoại hoặc mật khẩu chưa đúng. Hãy kiểm tra lại.</Banner>
+          ) : null}
+          {waiting ? (
+            <Banner tone="warning">Đăng nhập sai nhiều lần. Thử lại sau {waitLeft} giây.</Banner>
+          ) : null}
+          {locked ? (
+            <Banner tone="attention">
+              {failure.until
+                ? `Tài khoản tạm khóa do đăng nhập sai nhiều lần. Bạn có thể đăng nhập lại sau ${formatDateTime(failure.until)}.`
+                : 'Tài khoản đang bị khóa. Hãy liên hệ cơ sở để được hỗ trợ.'}
+            </Banner>
+          ) : null}
+          {failure?.kind === 'connection' ? (
+            <Banner tone="warning">Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.</Banner>
+          ) : null}
+          <TextInput label="Email hoặc số điện thoại" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
+          <PasswordInput label="Mật khẩu" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <BottomActionBar>
+            <Button type="submit" size="lg" loading={pending} loadingLabel="Đang đăng nhập..." disabled={waiting || locked || !identifier || !password}>
+              Đăng nhập
+            </Button>
+          </BottomActionBar>
+          <div className="row row--between">
+            <Link to="/quen-mat-khau" className="link">Quên mật khẩu</Link>
+            <Link to="/dang-ky" className="link">Đăng ký</Link>
+          </div>
+        </form>
+      </FormCard>
+    </CustomerAuth>
   );
 }

@@ -118,8 +118,8 @@ export function BookPage() {
         </Banner>
       ) : null}
       {error ? <Banner tone="attention">{error}</Banner> : null}
-      <div className="detail-layout">
-        <section className="card stack" aria-label="Thông tin đơn">
+      <div className="split-main">
+        <section className="panel stack" aria-label="Thông tin đơn">
           <h2 className="text-title" style={{ margin: 0 }}>Thông tin đơn</h2>
           <dl className="kv">
             <dt>Mẫu xe</dt><dd>{model.data?.name}</dd>
@@ -130,7 +130,7 @@ export function BookPage() {
             <dt>Email</dt><dd>{state.user.email ?? 'Chưa có'}</dd>
           </dl>
         </section>
-        <section className="card stack" aria-label="Báo giá">
+        <section className="card stack split-main__aside" aria-label="Báo giá">
           <h2 className="text-title" style={{ margin: 0 }}>Báo giá</h2>
           <dl className="kv">
             <dt>Đơn giá</dt><dd>{formatRates(quote.dailyRate, quote.hourlyRate)}</dd>
@@ -144,7 +144,7 @@ export function BookPage() {
             <p className="text-small" style={{ margin: 0 }}>{isDemoApi() ? 'Đặt cọc qua VNPay giả lập sau khi ký hợp đồng.' : 'VNPay chưa khả dụng. Sau khi ký hợp đồng, hãy đặt cọc bằng tiền mặt tại quầy trước khi hết hạn giữ chỗ.'}</p>
           </div>
           <dl className="kv">
-            <dt>Tổng gồm cả tiền cọc</dt><dd>{formatMoney(quote.totalAmount)}</dd>
+            <dt>Tổng gồm cả tiền cọc</dt><dd className="text-num">{formatMoney(quote.totalAmount)}</dd>
           </dl>
           <p className="text-small text-muted" style={{ margin: 0 }}>
             Sau khi đơn được xác nhận, bạn có {quote.holdMinutes} phút để ký hợp đồng và đặt cọc. Quá hạn, đơn sẽ tự hủy.

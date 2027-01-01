@@ -34,6 +34,7 @@ export type DepositDetail = Deposit & { deductions: Deduction[]; pendingCashRefu
 export interface Settlement { rentalOrderId: string; deposit: Deposit | null; deductions: Deduction[]; refunds: { id: string; amount: number; reason: string; status: string }[]; lateFee: number }
 export interface RiskAssessment { score: number; threshold: number }
 export interface Order {
+  returnedByName?: string | null;
   pickupInspectionId?: string | null;
   returnInspectionId?: string | null;
   id: string;
@@ -78,7 +79,7 @@ export interface Decision { adjusted?: boolean; action: string; severity: string
 export interface Incident {
   id: string; rentalOrderId: string | null; vehicleId: string | null; branchId: string; type: string; description: string; photoFileIds: string[];
   status: 'RECORDED' | 'VERIFIED' | 'PROPOSAL' | 'PROCESSED' | 'DISPUTED' | 'CLOSED'; version: number; createdAt: string; source: string;
-  vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null; reportedByName?: string | null;
+  vehiclePlate?: string | null; customerName?: string | null; returnedByName?: string | null; receivedByName?: string | null; reportedByName?: string | null;
   allowedActions: string[]; reportedBy: string | null; verifyDeadlineAt: string | null; verification: { findings: string; by: string; at: string } | null;
   proposal: Proposal | null; decision: Decision | null; processedAt: string | null;
 }

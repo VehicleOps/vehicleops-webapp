@@ -91,6 +91,6 @@ Chuỗi đang có dấu chấm giữa (ví dụ "Kênh · Ngày") giữ nguyên 
 |---|---|---|
 | `hyundai-accent-tach-nen.webp` | Hero, lớp sau | RL GNZLZ, CC BY-SA 2.0 |
 | `honda-vision-tach-nen.webp` | Hero, lớp trước | Millermaster, CC0 |
-| `vinfast-vf-5-tach-nen.webp` | Trang đăng nhập khách | Ethan Llamas, CC BY-SA 4.0 |
+| `vinfast-vf-5-tach-nen.webp` | Trang đăng nhập khách | Bún bòa, CC0 |
 
-Ảnh tách nền là bản phái sinh, nên vẫn phải ghi tác giả và giữ cùng giấy phép. Thêm ba dòng vào `assets/models/CREDITS.md` và một dòng ghi công ở footer. Ảnh hero là phần tử lớn nhất khi tải trang: đặt `width`, `height`, `fetchPriority="high"`, không `loading="lazy"`. Ảnh minh họa dùng `alt=""`.
+Ảnh tách nền là bản phái sinh, nên vẫn phải ghi tác giả và giữ cùng giấy phép. Thêm ba dòng vào `assets/models/CREDITS.md`; ghi công ảnh xe hiện ở trang chi tiết mẫu xe. Ảnh VF 5 đang dùng là bản trong `frontend/apps/customer/src/assets/hero/`. Ảnh hero là phần tử lớn nhất khi tải trang: đặt `width`, `height`, `fetchPriority="high"`, không `loading="lazy"`. Ảnh minh họa dùng `alt=""`.

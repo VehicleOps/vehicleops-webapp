@@ -120,6 +120,12 @@ function SupportDialog({ target, support, onClose }: { target: Target; support: 
   );
 }
 
+/** Email dài chỉ xuống dòng trước dấu @, không cắt giữa từ. */
+function Email({ value }: { value: string | null | undefined }) {
+  const at = value?.indexOf('@') ?? -1;
+  return value && at > 0 ? <span>{value.slice(0, at)}<wbr />{value.slice(at)}</span> : <>{value ?? '—'}</>;
+}
+
 function InternalTab({ onNotice }: { onNotice: (s: string) => void }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -160,10 +166,10 @@ function InternalTab({ onNotice }: { onNotice: (s: string) => void }) {
         <DataTable caption="Tài khoản nội bộ" rows={rows} rowKey={(a) => a.id}
           columns={[
             { key: 'code', header: 'Mã nhân viên', render: (a) => <span className="data-table__nowrap">{a.staffCode}</span> },
-            { key: 'name', header: 'Họ tên', render: (a) => a.fullName },
-            { key: 'email', header: 'Email', render: (a) => a.email ?? '—' },
-            { key: 'roles', header: 'Vai trò', render: (a) => roleText(a.roles) },
-            { key: 'br', header: 'Chi nhánh', render: (a) => (a.branchIds.length ? a.branchIds.map(branchName).join(', ') : (needsBranch(a.roles) || !a.roles.length ? 'Chưa gán chi nhánh' : 'Toàn hệ thống')) },
+            { key: 'name', header: 'Họ tên', render: (a) => <span className="data-table__name">{a.fullName}</span> },
+            { key: 'email', header: 'Email', render: (a) => <Email value={a.email} /> },
+            { key: 'roles', header: 'Vai trò', render: (a) => <span className="data-table__mid">{roleText(a.roles)}</span> },
+            { key: 'br', header: 'Chi nhánh', render: (a) => <span className="data-table__mid">{(a.branchIds.length ? a.branchIds.map(branchName).join(', ') : (needsBranch(a.roles) || !a.roles.length ? 'Chưa gán chi nhánh' : 'Toàn hệ thống'))}</span> },
             { key: 'st', header: 'Trạng thái', render: (a) => (a.status === 'LOCKED' ? <StatusBadge tone="attention" label="Đã khóa" /> : <StatusBadge tone="good" label="Đang hoạt động" />) },
             { key: 'login', header: 'Đăng nhập gần nhất', render: (a) => (a.lastLoginAt ? fmtTime(a.lastLoginAt) : 'Chưa đăng nhập') },
           ]}

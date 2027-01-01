@@ -82,18 +82,18 @@ export function OrderApprovalPane({ orderId, nextTo }: { orderId: string; nextTo
           <h2 className="text-h2" style={{ margin: 0 }}>Đơn {o.id}</h2>
           <StatusBadge tone={st.tone} label={st.label} />
         </div>
-        <dl className="kv">
-          <dt>Khách</dt><dd>{history.data?.customer.fullName ?? o.customerId}</dd>
-          <dt>Mẫu xe</dt><dd>{model?.name ?? o.vehicleModelId}</dd>
-          <dt>Chi nhánh nhận</dt><dd>{branch}</dd>
-          <dt>Nhận xe</dt><dd>{formatDateTime(o.pickupAt)}</dd>
-          <dt>Trả xe</dt><dd>{formatDateTime(o.returnAt)}</dd>
+        <dl className="kv kv--facts">
+          <div><dt>Khách</dt><dd>{history.data?.customer.fullName ?? o.customerId}</dd></div>
+          <div><dt>Mẫu xe</dt><dd>{model?.name ?? o.vehicleModelId}</dd></div>
+          <div><dt>Chi nhánh nhận</dt><dd>{branch}</dd></div>
+          <div><dt>Nhận xe</dt><dd>{formatDateTime(o.pickupAt)}</dd></div>
+          <div><dt>Trả xe</dt><dd>{formatDateTime(o.returnAt)}</dd></div>
           {o.priceSnapshot ? <>
-          <dt>Tiền thuê</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd>
-          <dt>Tiền cọc</dt><dd>{formatMoney(o.priceSnapshot.depositAmount)}</dd>
-          </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
-          {o.pendingRentalRefund ? <><dt>Chờ hoàn tiền thuê tại quầy</dt><dd>{formatMoney(o.pendingRentalRefund)}</dd></> : null}
-          <dt>Kênh đặt</dt><dd>{o.channel === 'ONLINE' ? 'Trực tuyến' : 'Tại quầy'}</dd>
+          <div><dt>Tiền thuê</dt><dd>{formatMoney(o.priceSnapshot.rentalAmount)}</dd></div>
+          <div><dt>Tiền cọc</dt><dd>{formatMoney(o.priceSnapshot.depositAmount)}</dd></div>
+          </> : <><div><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></div></>}
+          {o.pendingRentalRefund ? <><div><dt>Chờ hoàn tiền thuê tại quầy</dt><dd>{formatMoney(o.pendingRentalRefund)}</dd></div></> : null}
+          <div><dt>Kênh đặt</dt><dd>{o.channel === 'ONLINE' ? 'Trực tuyến' : 'Tại quầy'}</dd></div>
         </dl>
       </section>
 

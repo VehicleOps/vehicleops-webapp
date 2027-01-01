@@ -293,7 +293,7 @@ function orderViewFor(u, o) {
   // Mã biên bản của đơn (C-60, Mục 19.28): bản mới nhất chưa bị hủy; khách chỉ nhận mã khi biên bản đã gửi cho họ xem.
   const inspIds = (type) => { const l = Object.values(db.inspections).filter((i) => i.orderId === o.id && i.type === type && i.status !== 'VOIDED' && (u.role !== 'CUSTOMER' || ['RECORDED', 'CONFIRMED', 'COMPARED'].includes(i.status))); return l.length ? l[l.length - 1].id : null; };
   v.handoverInspectionId = inspIds('HANDOVER'); v.returnInspectionId = inspIds('RETURN');
-  if (u.role !== 'CUSTOMER') { const cu = Object.values(USERS).find((x) => x.id === o.customerId); v.customerName = cu ? cu.name : null; if (['NVVH', 'ROM'].includes(u.role)) v.customerPhone = cu ? cu.phone || null : null; }
+  if (u.role !== 'CUSTOMER') { const cu = Object.values(USERS).find((x) => x.id === o.customerId); v.customerName = cu ? cu.name : null; const rb = o.returnedBy && Object.values(USERS).find((x) => x.id === o.returnedBy); v.returnedByName = o.returnedByName || null; v.receivedByName = rb ? rb.name : null; if (['NVVH', 'ROM'].includes(u.role)) v.customerPhone = cu ? cu.phone || null : null; }
   if (['NVVH', 'ROM'].includes(u.role)) { const risk = riskOf(Object.values(USERS).find((x) => x.id === o.customerId)); if (risk !== undefined) v.customerRisk = risk; }
   return { ...v, allowedActions: orderActions(u, o) };
 }

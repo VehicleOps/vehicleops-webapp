@@ -44,7 +44,7 @@ Mẫu: `anh/mau/trang-chu.jpg`, `anh/mau/trang-chu-dien-thoai.jpg`.
 - Khung tìm xe giữ nguyên bốn trường, nhãn, xử lý lỗi. Khi trường có dòng gợi ý hoặc lỗi, khung cao thêm, các trường căn theo mép trên.
 - Chính sách: số lớn bên trái, câu đầy đủ bên phải. Số lấy từ cùng tham số với câu và đặt `aria-hidden="true"`, vì câu đã có số đó. Tham số nào API không trả thì bỏ cả dòng như hiện nay.
 - Điện thoại: quy trình thành đường dọc; Hỏi đáp một cột.
-- Footer navy: dữ liệu chi nhánh từ `useBranches()`; liên kết theo trạng thái đăng nhập; dòng ghi công ảnh.
+- Footer navy: dữ liệu chi nhánh từ `useBranches()`; liên kết theo trạng thái đăng nhập. Không hiện dòng ghi công ảnh ở footer (01/01/2027).
 - Giữ: heading "Thuê xe tự lái dễ dàng"; năm `id` để cuộn tới khối; `details.faq`; câu "Hủy trước giờ nhận xe ..."; nhãn `Chi nhánh`, `Nhận xe`, `Trả xe`, `Loại xe`; thứ tự khối.
 
 ### Đăng nhập, Đăng ký, Quên mật khẩu, Đặt lại mật khẩu
@@ -56,6 +56,9 @@ Tệp: `LoginPage`, `RegisterPage`, `ForgotPasswordPage`, `ResetPasswordPage`; k
 - Câu ở nửa trái: "Giá chốt khi tạo đơn. Nhận xe tại chi nhánh bạn chọn." Nửa trái có `aria-hidden="true"`.
 - Tạo component `AuthSplit` trong `packages/ui`, nhận `aside` và `children`. `FormCard` vẫn còn vì nơi khác đang dùng.
 - Nút đang tắt phải đọc được: nền `--color-surface-2`, chữ `--color-muted`.
+- Trang của khách giữ footer. Từ 1024 px, `AuthSplit` có `min-height: calc(100dvh - chiều cao header)`: màn đầu chỉ thấy header và phần chia đôi, cuộn xuống mới tới footer. Biểu mẫu dài hơn (đăng ký) thì phần chia đôi giãn theo. Phần chia đôi chạm sát header và footer, không hở do padding của `.page`.
+- Footer có `border-top: 1px solid var(--color-frame-line)` để không dính vào nửa trái cùng màu navy.
+- Dưới 1024 px: cao theo nội dung, footer nằm ngay sau biểu mẫu.
 
 ### Đăng nhập nội bộ: `packages/internal-auth/src/LoginPage.tsx`
 

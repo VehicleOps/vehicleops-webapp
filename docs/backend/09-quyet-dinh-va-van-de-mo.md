@@ -95,7 +95,7 @@ Các xung đột phát sinh khi làm theo ERD (ERD-07, 08, 10, 13, 14, 15, 16, 1
 | Mã | Câu hỏi | Giả định tạm thời | Nơi cần ghi khi chốt |
 |---|---|---|---|
 | Q-03 | Như D-12 | — | — |
-| Q-05 | AC-13 "người trả xe" là khách hay nhân viên nhận lại? | Trả cả `customerName`, `returnedByName` | CLAUDE.md AC-13 |
+| Q-05 | AC-13 "người trả xe" là khách hay nhân viên nhận lại? | Đã chốt 01/01/2027: người mang xe tới trả (`returnedByName`, chỉ ghi khi khác khách), tách với `customerName` và `receivedByName` | `docs/uiux/lich-su-thong-nhat.md` |
 | Q-06 | ROM duyệt đơn chờ duyệt có được chọn mẫu xe thay thế (FR-29)? Thân lệnh `approve` có `vehicleModelId`? | Kiểm mã QT-02; nếu có thì nhận trường tùy chọn | Phụ lục API |
 | Q-07 | Như D-09 | — | — |
 | Q-08 | Khách rút đồng ý `AI_PERSONALIZATION` thì có tính điểm rủi ro không (BR-L11 nêu đánh giá rủi ro trong mục đích xin đồng ý)? | Không dùng cho gợi ý; điểm rủi ro theo Bonus-Malus từ lịch sử nội bộ vẫn tính | BR-L11, FR-16 |

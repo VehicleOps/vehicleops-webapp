@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CUSTOMER_INCIDENT_TYPES } from '@vehicleops/domain';
+import { CUSTOMER_INCIDENT_TYPES, formatDateTime, statusPresentation } from '@vehicleops/domain';
 import { newIdempotencyKey } from '@vehicleops/api-client';
 import { internalApi } from '@vehicleops/internal-auth';
-import { Banner, BottomActionBar, Button, Checkbox, compressImage, PhotoPicker, Select, TextArea, TextInput } from '@vehicleops/ui';
+import { Banner, BottomActionBar, Button, Checkbox, compressImage, PhotoPicker, Select, TextArea } from '@vehicleops/ui';
 import type { PhotoItem } from '@vehicleops/ui';
 import type { UploadRef } from '@vehicleops/offline';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
 import { opsQueue, useQueuedCommands } from '../offline';
 import { usePhotoUploads } from '../photos';
+import { useBranchVehicles, useOrder, useVehicleRentals } from '../queries';
 import type { Incident, Vehicle } from '../types';
 
 const MAX_PHOTOS = 6;
+const RENTING = ['IN_PROGRESS', 'OVERDUE'];
 
 function OfflineIncidentStatus({ recordKey, description, photoCount }: { recordKey: string; description: string; photoCount: number }) {
   const [command] = useQueuedCommands(recordKey);
@@ -38,7 +40,8 @@ function OfflineIncidentStatus({ recordKey, description, photoCount }: { recordK
 }
 
 /**
- * TN-16 Ghi nhận sự cố. Đối tượng là xe hoặc đơn (điền sẵn từ đường dẫn); có thể tạm giữ xe (xe sang ngưng khai thác).
+ * TN-16 Ghi nhận sự cố. Chọn xe theo biển số, đơn đang thuê tự điền (đường dẫn có thể điền sẵn `xe`, `don`);
+ * có thể tạm giữ xe (xe sang ngưng khai thác). Đơn đã nhận lại chỉ gắn khi nhân viên chọn.
  * Có mạng: tải ảnh và gửi ngay. Mất mạng: ảnh và lệnh ghi nhận lưu vào hàng đợi, gửi khi có mạng (Mục 11.4);
  * tạm giữ xe cần mạng vì phải biết mã sự cố trước.
  */
@@ -48,8 +51,19 @@ export function IncidentNewPage() {
   const queryClient = useQueryClient();
   const online = useOnlineNow();
   const photos = usePhotoUploads('INCIDENT_PHOTO');
-  const [vehicleId, setVehicleId] = useState(params.get('xe') ?? '');
-  const [orderId, setOrderId] = useState(params.get('don') ?? '');
+  const [pickedVehicle, setPickedVehicle] = useState(params.get('xe'));
+  const [pickedOrder, setPickedOrder] = useState(params.get('don'));
+  const presetOrder = useOrder(pickedOrder ?? '', pickedVehicle === null && Boolean(pickedOrder));
+  const vehicleId = pickedVehicle ?? presetOrder.data?.order.vehicleId ?? '';
+  const vehicles = useBranchVehicles();
+  const vehicle = vehicles.data?.find((v) => v.id === vehicleId);
+  const rentals = useVehicleRentals(vehicle);
+  const renting = rentals.data?.find((o) => RENTING.includes(o.status));
+  const orderId = pickedOrder ?? renting?.id ?? '';
+  const order = rentals.data?.find((o) => o.id === orderId);
+  // Mất mạng mà chưa có bản lưu thì truy vấn tạm dừng, không báo lỗi.
+  const noVehicleList = !vehicles.data && (vehicles.isError || vehicles.fetchStatus === 'paused');
+  const noRentalList = Boolean(vehicle) && !rentals.data && (rentals.isError || rentals.fetchStatus === 'paused');
   const [type, setType] = useState('DAMAGE');
   const [description, setDescription] = useState('');
   const [hold, setHold] = useState(false);
@@ -102,7 +116,7 @@ export function IncidentNewPage() {
   });
 
   const errors = fieldErrorsOf(create.error);
-  const target = vehicleId.trim() !== '' || orderId.trim() !== '';
+  const target = vehicleId !== '' || orderId !== '';
   if (saveOffline.data) {
     return <OfflineIncidentStatus recordKey={saveOffline.data.recordKey} description={description} photoCount={pickerItems.length} />;
   }
@@ -115,8 +129,22 @@ export function IncidentNewPage() {
       <ErrorBanner error={create.error && Object.keys(errors).length === 0 ? create.error : null} onRetry={() => create.mutate()} />
       {created && create.isError ? <Banner tone="info">Sự cố {created} đã được ghi nhận; bước tạm giữ xe chưa xong, bấm thử lại.</Banner> : null}
       <section className="card stack">
-        <TextInput label="Mã xe" value={vehicleId} onChange={(e) => setVehicleId(e.target.value.trim())} error={errors.vehicleId} />
-        <TextInput label="Mã đơn thuê" value={orderId} onChange={(e) => setOrderId(e.target.value.trim())} error={errors.rentalOrderId} hint="Nhập mã xe hoặc mã đơn." />
+        {noVehicleList ? <Banner tone="warning" action={<Button kind="secondary" onClick={() => void vehicles.refetch()}>Thử lại</Button>}>Chưa tải được danh sách xe.</Banner> : null}
+        <Select label="Xe" required value={vehicleId} error={errors.vehicleId} onChange={(e) => { setPickedVehicle(e.target.value); setPickedOrder(null); }}>
+          <option value="">{vehicles.isLoading ? 'Đang tải danh sách xe...' : 'Chọn xe theo biển số'}</option>
+          {vehicleId !== '' && !vehicle ? <option value={vehicleId}>Xe đã chọn sẵn</option> : null}
+          {[...(vehicles.data ?? [])].sort((a, b) => a.plate.localeCompare(b.plate)).map((v) => <option key={v.id} value={v.id}>{v.plate} · {v.modelName}</option>)}
+        </Select>
+        {vehicleId !== '' || orderId !== '' ? (
+          <Select label="Đơn thuê liên quan" value={orderId} error={errors.rentalOrderId} onChange={(e) => setPickedOrder(e.target.value)}
+            hint={noRentalList ? 'Chưa tải được đơn. Xe đang cho thuê thì đơn được gắn khi gửi.' : order ? `Thuê từ ${formatDateTime(order.pickupAt)} đến ${formatDateTime(order.returnAt)}.${order.returnedByName ? ` Người trả xe: ${order.returnedByName}.` : ''}` : 'Chỉ chọn đơn đã nhận lại khi sự cố thuộc lượt thuê đó.'}>
+            {renting ? null : <option value="">Không gắn đơn</option>}
+            {orderId !== '' && !rentals.data?.some((o) => o.id === orderId) ? <option value={orderId}>Đơn đã chọn sẵn</option> : null}
+            {(rentals.data ?? []).map((o) => (
+              <option key={o.id} value={o.id}>{o.customerName ?? 'Khách'} · {statusPresentation('RentalOrder', o.status).label} · trả {formatDateTime(o.returnAt)}</option>
+            ))}
+          </Select>
+        ) : null}
         <Select label="Loại sự cố" value={type} onChange={(e) => setType(e.target.value)} error={errors.type}>
           {CUSTOMER_INCIDENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </Select>

@@ -78,7 +78,7 @@ export class ReturnService implements OnModuleInit, OnModuleDestroy {
       const freeAt = new Date(this.clock.now().getTime() + policy.BUFFER_MINUTES * 60_000);
       await tx.vehicleScheduleHold.updateMany({ where: { rental_order_id: orderId, is_active: true, end_at: { gt: freeAt }, start_at: { lt: freeAt } }, data: { end_at: freeAt } });
       if (late.amount > 0) await this.settlement.addCharge(tx, orderId, late.amount);
-      await this.audit.record({ action: 'RETURN', entityType: 'RentalOrder', entityId: orderId, entityVersion: returned.version, fromState: order.status, toState: returned.status, branchId: order.return_branch_id, payload: { transition: order.status === 'OVERDUE' ? 'R11' : 'R10', lateHours: late.lateHours, lateFee: late.amount } });
+      await this.audit.record({ action: 'RETURN', entityType: 'RentalOrder', entityId: orderId, entityVersion: returned.version, fromState: order.status, toState: returned.status, branchId: order.return_branch_id, payload: { transition: order.status === 'OVERDUE' ? 'R11' : 'R10', lateHours: late.lateHours, lateFee: late.amount, ...(dto.returnedByName && { returnedByName: dto.returnedByName }) } });
       await this.audit.record({ action: 'RETURN', entityType: 'Vehicle', entityId: car.id, entityVersion: car.version, fromState: vehicle.status, toState: car.status, branchId: order.return_branch_id, payload: { transition: 'V05', odometer: dto.odo, energyLevel: dto.energyLevel } });
     });
   }

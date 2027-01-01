@@ -332,6 +332,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@fontsource/barlow-semi-condensed':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/be-vietnam-pro':
         specifier: ^5.2.0
         version: 5.3.0
@@ -1077,6 +1080,9 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource/barlow-semi-condensed@5.3.1':
+    resolution: {integrity: sha512-Yhp9eZeIW1jqcDDjxipJgK6PoVu0yk80TJbQQR45NEdJny9A9EanULALvAQoh3IKKk/67HTUDkFVl63QHZh89A==}
 
   '@fontsource/be-vietnam-pro@5.3.0':
     resolution: {integrity: sha512-xhAQBGHDxP5BF8IJxedy5MoWUmc1DlPCcZbMLhvnPkf8TaYCbbUVs3LjpuJ4BYdTrdiCLaewNaY8z+owq/FqFw==}
@@ -3800,6 +3806,8 @@ snapshots:
       levn: 0.4.1
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource/barlow-semi-condensed@5.3.1': {}
 
   '@fontsource/be-vietnam-pro@5.3.0': {}
 

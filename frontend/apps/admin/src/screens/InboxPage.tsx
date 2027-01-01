@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutationState, useQuery } from '@tanstack/react-query';
 import { formatDateTimeWithRelative, inboxSummaryText, inboxTypeLabel, priorityPresentation } from '@vehicleops/domain';
 import { EmptyState, SkeletonList, StatusBadge } from '@vehicleops/ui';
@@ -44,6 +44,13 @@ export function InboxPage() {
     setHeld({ key: itemId, item: selected, next: nextAfter(shown, itemId), baseline: held?.key === itemId ? held.baseline : doneCount });
   }
   const heldVisible = !selected && held && held.key === itemId && doneCount > held.baseline ? held : null;
+  const navigate = useNavigate();
+  const firstKey = shown[0] ? itemKey(shown[0]) : undefined;
+  // Màn rộng: mở sẵn mục đầu danh sách (API đã xếp theo mức khẩn). Điện thoại giữ hai màn nối tiếp.
+  useEffect(() => {
+    if (itemId || !firstKey || !window.matchMedia?.('(min-width: 1024px)').matches) return;
+    navigate({ pathname: `/hop-thu/${firstKey}`, search: params.toString() }, { replace: true });
+  }, [itemId, firstKey, navigate, params]);
   const counts = inbox.data?.meta.countsByType ?? {};
   const search = params.toString() ? `?${params.toString()}` : '';
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name.replace(/^Chi nhánh /, 'CN ') ?? id;
@@ -88,7 +95,7 @@ export function InboxPage() {
         </ul>
       </div>
       <div className="inbox__detail">
-        {itemId ? <Link to={`/hop-thu${search}`} className="link inbox__back">← Hộp thư quyết định</Link> : null}
+        {itemId ? <Link to={`/hop-thu${search}`} className={`link inbox__back${selected ? ' inbox__back--listed' : ''}`}>← Hộp thư quyết định</Link> : null}
         {selected ? <DetailPane item={selected} next={nextAfter(shown, itemId)} search={search} />
           : heldVisible ? <DetailPane item={heldVisible.item} next={heldVisible.next} search={search} />
           : itemId && inbox.isSuccess ? <EmptyState title="Mục này đã được xử lý" body="Mục không còn trong hộp thư, có thể người khác đã quyết định." /> : null}

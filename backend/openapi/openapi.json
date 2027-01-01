@@ -17622,6 +17622,21 @@
           "vehiclePlate": {
             "type": "string"
           },
+          "customerName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nội bộ; khách thuê của đơn liên quan"
+          },
+          "returnedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nội bộ; người trả xe khi khác khách thuê"
+          },
+          "receivedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nội bộ; nhân viên nhận xe lại"
+          },
           "branchId": {
             "type": "string"
           },
@@ -19105,6 +19120,16 @@
             "type": "string",
             "description": "Chỉ NVVH, ROM"
           },
+          "returnedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nhân viên; người trả xe khi khác khách thuê"
+          },
+          "receivedByName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nhân viên; nhân viên nhận xe lại"
+          },
           "customerRisk": {
             "nullable": true,
             "description": "Chỉ NVVH, ROM ở chi tiết đơn; null là chưa đủ dữ liệu",
@@ -20017,6 +20042,10 @@
           },
           "energyLevel": {
             "type": "number"
+          },
+          "returnedByName": {
+            "type": "string",
+            "description": "Người trả xe, chỉ ghi khi khác khách thuê"
           }
         },
         "required": [

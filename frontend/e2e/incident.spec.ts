@@ -48,8 +48,8 @@ test('NVVH ghi nhận sự cố rồi xác minh đủ căn cứ', async ({ page 
   await internalLogin(page, 'ops', 'nvvh-q1');
   await page.waitForURL((u) => !u.pathname.includes('dang-nhap'));
   await page.goto(`${URLS.ops}/su-co/moi`);
-  await page.getByLabel(/^Mã xe/).fill('XE-01');
-  await page.getByLabel(/^Mã đơn thuê/).fill('DT-001');
+  await page.getByLabel(/^Xe/).selectOption('XE-01');
+  await expect(page.getByLabel(/^Đơn thuê liên quan/)).toHaveValue('DT-001');
   await page.getByLabel(/^Loại sự cố/).selectOption({ index: 1 });
   await page.getByLabel(/^Mô tả/).fill('Gương chiếu hậu bên phải bị nứt khi nhận lại.');
   await page.getByRole('button', { name: /Ghi nhận sự cố|Gửi/ }).last().click();

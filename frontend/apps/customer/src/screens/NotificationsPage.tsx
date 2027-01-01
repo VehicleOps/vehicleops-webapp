@@ -46,7 +46,7 @@ export function NotificationsPage() {
   }
 
   return (
-    <div className="stack">
+    <div className="stack notice-page">
       <div className="row row--between">
         <h1 className="text-h1" style={{ margin: 0 }}>Thông báo</h1>
         <Button kind="secondary" disabled={unreadCount === 0} loading={markAll.isPending} loadingLabel="Đang cập nhật..." onClick={() => markAll.mutate()}>
@@ -63,9 +63,9 @@ export function NotificationsPage() {
       {items.length === 0 ? (
         <EmptyState icon={BellOff} title={unreadOnly ? 'Không có thông báo chưa đọc' : 'Chưa có thông báo nào'} />
       ) : (
-        <ul className="stack" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        <ul className="notice-list">
           {items.map((n) => (
-            <li key={n.id} className={`card row row--between notice${n.read ? '' : ' notice--unread'}`}>
+            <li key={n.id} className={`row row--between notice${n.read ? '' : ' notice--unread'}`}>
               <button type="button" className="notice__main" onClick={() => void open(n)}>
                 {!n.read ? <span className="notice__dot" role="img" aria-label="Chưa đọc" /> : null}
                 <span className="stack" style={{ gap: 'var(--space-1)', alignItems: 'flex-start', textAlign: 'left' }}>

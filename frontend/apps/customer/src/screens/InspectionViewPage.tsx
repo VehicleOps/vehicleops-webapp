@@ -21,10 +21,10 @@ export function InspectionViewPage() {
   });
 
   const back = <Link to={`/don/${id}`} className="link">← Chi tiết đơn</Link>;
-  if (query.isPending) return <div className="stack">{back}<SkeletonList rows={4} /></div>;
+  if (query.isPending) return <div className="stack page-narrow">{back}<SkeletonList rows={4} /></div>;
   if (query.isError) {
     return (
-      <div className="stack">
+      <div className="stack page-narrow">
         {back}
         <Banner tone="warning" action={<Button kind="secondary" onClick={() => void query.refetch()}>Thử lại</Button>}>
           Mất kết nối. Thao tác chưa được gửi; thử lại khi có mạng.
@@ -34,12 +34,12 @@ export function InspectionViewPage() {
   }
   const inspection = query.data;
   if (!inspection) {
-    return <div className="stack">{back}<EmptyState title="Chưa có biên bản bàn giao" body="Biên bản được lập khi nhân viên giao xe cho bạn." /></div>;
+    return <div className="stack page-narrow">{back}<EmptyState title="Chưa có biên bản bàn giao" body="Biên bản được lập khi nhân viên giao xe cho bạn." /></div>;
   }
   const st = statusPresentation('Inspection', inspection.status);
   const groups = inspection.groups.length ? inspection.groups : Object.keys(inspection.sections);
   return (
-    <div className="stack">
+    <div className="stack page-narrow">
       {back}
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <h1 className="text-h1" style={{ margin: 0 }}>Biên bản bàn giao</h1>

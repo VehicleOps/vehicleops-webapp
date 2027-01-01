@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { SearchX } from 'lucide-react';
-import { hasRentalPrice, rentalModel, type RentalModelResponse, availabilityFilter, VEHICLE_TYPE_OPTIONS } from '@vehicleops/domain';
+import { formatDateTime, hasRentalPrice, rentalModel, type RentalModelResponse, availabilityFilter, VEHICLE_TYPE_OPTIONS } from '@vehicleops/domain';
 import { Banner, Button, EmptyState, Select, SkeletonList, TextInput } from '@vehicleops/ui';
 import { api } from '../api/client';
 import type { Branch, VehicleModel } from '../api/types';
@@ -27,6 +27,20 @@ function useDebounced<T>(value: T, ms: number): T {
   return debounced;
 }
 
+const DESKTOP = '(min-width: 1024px)';
+
+/** Máy tính hiện bộ lọc thành cột; màn hẹp hơn thì gấp lại. */
+function useDesktop(): boolean {
+  const [desktop, setDesktop] = useState(() => window.matchMedia?.(DESKTOP).matches ?? true);
+  useEffect(() => {
+    const query = window.matchMedia?.(DESKTOP);
+    const onChange = () => setDesktop(query?.matches ?? true);
+    query?.addEventListener('change', onChange);
+    return () => query?.removeEventListener('change', onChange);
+  }, []);
+  return desktop;
+}
+
 /** KH-04 Tìm xe; KH-04b không có kết quả. */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -38,6 +52,9 @@ export function SearchPage() {
   const price = readPriceRange(params);
   const priceError = priceRangeError(price);
   const valid = Boolean(branchId) && !times.from && !times.to;
+  const desktop = useDesktop();
+  // Mở sẵn khi chưa đủ thời gian; chọn xong không tự gấp lại giữa chừng.
+  const [filtersOpen, setFiltersOpen] = useState(() => !valid && !(booking.from && booking.to));
   const debounced = useDebounced({ branchId, from: booking.from, to: booking.to, type: booking.type }, 300);
 
   const availability = useQuery({
@@ -74,25 +91,41 @@ export function SearchPage() {
     .map((id) => branchList.find((b) => b.id === id))
     .filter((b): b is Branch => Boolean(b));
 
+  const fields = (
+    <>
+      <Select label="Chi nhánh" value={branchId} onChange={(e) => update({ branch: e.target.value })}>
+        {branchList.map((b) => (
+          <option key={b.id} value={b.id}>{b.name}</option>
+        ))}
+      </Select>
+      <TextInput label="Nhận xe" type="datetime-local" value={booking.from} hint={whenHint(booking.from)} onChange={(e) => update({ from: e.target.value })} error={showErrors ? times.from : undefined} />
+      <TextInput label="Trả xe" type="datetime-local" value={booking.to} hint={whenHint(booking.to)} onChange={(e) => update({ to: e.target.value })} error={showErrors ? times.to : undefined} />
+      <Select label="Loại xe" value={booking.type} onChange={(e) => update({ type: e.target.value })}>
+        <option value="">Tất cả</option>
+        {VEHICLE_TYPE_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </Select>
+      <TextInput label="Giá thấp nhất mỗi ngày (đ)" type="number" inputMode="numeric" min={0} step={10000} value={params.get('giaTu') ?? ''} onChange={(e) => setPrice('giaTu', e.target.value)} />
+      <TextInput label="Giá cao nhất mỗi ngày (đ)" type="number" inputMode="numeric" min={0} step={10000} value={params.get('giaDen') ?? ''} onChange={(e) => setPrice('giaDen', e.target.value)} error={priceError} />
+    </>
+  );
+
   return (
     <div className="search-layout">
-      <aside className="card stack" aria-label="Bộ lọc">
+      <aside className="search-filters stack" aria-label="Bộ lọc">
         <h1 className="text-h2" style={{ margin: 0 }}>Tìm xe</h1>
-        <Select label="Chi nhánh" value={branchId} onChange={(e) => update({ branch: e.target.value })}>
-          {branchList.map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
-          ))}
-        </Select>
-        <TextInput label="Nhận xe" type="datetime-local" value={booking.from} hint={whenHint(booking.from)} onChange={(e) => update({ from: e.target.value })} error={showErrors ? times.from : undefined} />
-        <TextInput label="Trả xe" type="datetime-local" value={booking.to} hint={whenHint(booking.to)} onChange={(e) => update({ to: e.target.value })} error={showErrors ? times.to : undefined} />
-        <Select label="Loại xe" value={booking.type} onChange={(e) => update({ type: e.target.value })}>
-          <option value="">Tất cả</option>
-          {VEHICLE_TYPE_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </Select>
-        <TextInput label="Giá thấp nhất mỗi ngày (đ)" type="number" inputMode="numeric" min={0} step={10000} value={params.get('giaTu') ?? ''} onChange={(e) => setPrice('giaTu', e.target.value)} />
-        <TextInput label="Giá cao nhất mỗi ngày (đ)" type="number" inputMode="numeric" min={0} step={10000} value={params.get('giaDen') ?? ''} onChange={(e) => setPrice('giaDen', e.target.value)} error={priceError} />
+        {desktop ? fields : (
+          <details open={filtersOpen} onToggle={(e) => setFiltersOpen(e.currentTarget.open)}>
+            <summary>
+              {booking.from && booking.to && !times.from && !times.to
+                ? `${formatDateTime(toApiIso(booking.from))} – ${formatDateTime(toApiIso(booking.to))}`
+                : 'Chọn thời gian thuê'}
+              <span className="link">Bộ lọc</span>
+            </summary>
+            <div className="stack">{fields}</div>
+          </details>
+        )}
       </aside>
 
       <section className="stack" aria-label="Kết quả">

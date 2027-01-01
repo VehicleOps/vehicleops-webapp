@@ -15,12 +15,13 @@ import { specOf } from '../policy/parameters.registry';
 import type { IncidentPage, IncidentView, ListIncidentsQuery, ProposalView, ReportIncidentDto, VerifyIncidentDto } from './incident.dto';
 import { OPEN_INCIDENT_STATES } from './incident.states';
 import { verificationFindings } from './verification';
+import { returnPeople } from '../rental/return-people';
 
 // I01 ghi mức độ và ưu tiên bắt buộc trong khi chưa ai đánh giá; RP-01 và ROM đặt giá trị thật sau.
 const UNASSESSED = 'UNASSESSED';
 const ACTIVE_RENTALS = ['IN_PROGRESS', 'OVERDUE'];
 const INCLUDE = {
-  rental_order: { select: { customer_id: true } },
+  rental_order: { select: { customer_id: true, customer: { select: { account: { select: { full_name: true } } } } } },
   order_charges: { where: { charge_type: 'INCIDENT' }, select: { amount: true }, orderBy: { created_at: 'desc' } },
   complaints: { include: { resolved_by: { select: { account: { select: { full_name: true } } } } }, orderBy: { submitted_at: 'asc' } },
   vehicle: { select: { plate_number: true } },
@@ -167,6 +168,7 @@ export class IncidentService {
     const deciding = (row: Row) => scope.activeRole === 'ROM' && (row.status === 'PROPOSAL' || row.status === 'DISPUTED');
     const command = (row: Row) => (row.status === 'PROPOSAL' ? 'decision' : 'resolve');
     const results = await this.results(rows);
+    const people = await returnPeople(this.db, customer ? [] : rows.flatMap((r) => r.rental_order_id ?? []));
     const own = (row: Row) => [row.recorded_by_staff_id, row.verified_by_staff_id].includes(scope.audience === 'internal' ? scope.accountId : '');
     return rows.map((row) => ({
       id: row.id, rentalOrderId: row.rental_order_id, type: row.incident_type, description: row.description,
@@ -175,7 +177,9 @@ export class IncidentService {
       ...(deciding(row) && own(row) && { blockedActions: ['CONFLICT_OF_DUTY'] }),
       photoFileIds: row.evidences.filter(({ file }) => !customer || file.uploaded_by_account_id === scope.accountId).map(({ file }) => file.id),
       ...(!customer && {
-        vehicleId: row.vehicle_id, vehiclePlate: row.vehicle.plate_number, branchId: row.branch_id, source: row.source,
+        vehicleId: row.vehicle_id, vehiclePlate: row.vehicle.plate_number, branchId: row.branch_id,
+        customerName: row.rental_order?.customer.account.full_name ?? null,
+        returnedByName: people.get(row.rental_order_id ?? '')?.returnedByName ?? null, receivedByName: people.get(row.rental_order_id ?? '')?.receivedByName ?? null, source: row.source,
         reportedBy: row.reported_by_customer_id ?? row.recorded_by_staff_id, severity: row.severity, priority: row.priority,
         verifyDeadlineAt: row.status === 'RECORDED' ? deadlines.get(row.id)!.toISOString() : null,
         proposal: proposals.get(row.id)?.effective,

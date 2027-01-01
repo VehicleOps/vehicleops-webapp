@@ -29,7 +29,7 @@ function Succeeded({ orderId, orderStatus }: { orderId: string; orderStatus: str
   ) : null;
   if (orderStatus === 'PENDING_APPROVAL') {
     return (
-      <div className="stack">
+      <div className="stack page-narrow">
         <EmptyState
           icon={Clock}
           title="Chờ cơ sở xác nhận"
@@ -46,7 +46,7 @@ function Succeeded({ orderId, orderStatus }: { orderId: string; orderStatus: str
     );
   }
   return (
-    <div className="stack">
+    <div className="stack page-narrow">
       <EmptyState
         icon={CircleCheck}
         tone="good"
@@ -103,7 +103,7 @@ export function BookingResultPage() {
   }
   const similar = data.suggestions ?? [];
   return (
-    <div className="stack">
+    <div className="stack page-narrow">
       <EmptyState
         icon={PackageX}
         title="Mẫu xe vừa hết xe"

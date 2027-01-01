@@ -14,13 +14,34 @@ export function useVehicle(id: string, enabled = true) {
   });
 }
 
-async function listByStatus<T>(path: string, status: string) {
+async function listAll<T>(path: string, query: Record<string, string> = {}) {
   const rows: T[] = [];
   for (let page = 1; ; page++) {
-    const { data } = await internalApi.get<ListResponse<T>>(path, { query: { page, pageSize: 100, status } });
+    const { data } = await internalApi.get<ListResponse<T>>(path, { query: { ...query, page, pageSize: 100 } });
     rows.push(...data.items);
     if (!data.items.length || !data.meta || rows.length >= data.meta.total) return rows;
   }
+}
+
+const listByStatus = <T,>(path: string, status: string) => listAll<T>(path, { status });
+
+/** Mọi xe còn khai thác trong phạm vi, cho ô chọn xe. Tải sẵn khi có mạng để service worker giữ bản dùng ngoại tuyến. */
+export function useBranchVehicles() {
+  return useQuery({
+    queryKey: ['vehicles', 'branch'],
+    // Không lọc `status` ở máy chủ: tham số này giới hạn 30 ký tự.
+    queryFn: async () => (await listAll<Vehicle>('/vehicles')).filter((v) => v.status !== 'RETIRED'),
+  });
+}
+
+/** Đơn của một xe còn gắn được sự cố: đang thuê, quá hạn hoặc đã nhận lại chưa tất toán. */
+export function useVehicleRentals(vehicle: Vehicle | undefined) {
+  return useQuery({
+    enabled: vehicle !== undefined,
+    queryKey: ['orders', 'of-vehicle', vehicle?.id],
+    queryFn: async () => (await listAll<Order>('/rental-orders', { status: 'IN_PROGRESS,OVERDUE,RETURNED,OPERATIONALLY_CLOSED', q: vehicle?.plate ?? '' }))
+      .filter((o) => o.vehicleId === vehicle?.id),
+  });
 }
 
 // Khi chưa có API tổng hợp, chỉ lấy những việc suy ra được từ các danh sách trong phạm vi tài khoản.
@@ -96,8 +117,9 @@ export function useCurrentHandovers() {
 }
 
 /** Một đơn kèm ETag để gửi `If-Match` ở thao tác ghi (Mục 11.3). */
-export function useOrder(id: string) {
+export function useOrder(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['orders', id],
     queryFn: async () => {
       const res = await internalApi.get<Order>(`/rental-orders/${id}`, { cache: 'no-store' });

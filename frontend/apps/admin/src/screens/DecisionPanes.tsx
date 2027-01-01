@@ -96,12 +96,12 @@ export function DisputePane({ incidentId, nextTo }: PaneProps & { incidentId: st
     <div className="inbox__detail">
       <section className="card stack" aria-label="Kết quả ban đầu">
         <Head title={`Khiếu nại sự cố ${i.id}`} status={i.status} fsm="Incident" />
-        <dl className="kv">
-          <dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd>
-          {i.customerName ? <><dt>Khách</dt><dd>{i.customerName}</dd></> : null}
-          {i.vehiclePlate ? <><dt>Xe</dt><dd>{i.vehiclePlate}</dd></> : null}
-          <dt>Kết quả xử lý</dt><dd>{i.decision?.action ?? 'Chưa có'}</dd>
-          <dt>Khoản khấu trừ</dt><dd>{formatMoney(old)}</dd>
+        <dl className="kv kv--facts">
+          <div><dt>Loại</dt><dd>{i.typeLabel ?? incidentTypeLabel(i.type)}</dd></div>
+          {i.customerName ? <><div><dt>Khách</dt><dd>{i.customerName}</dd></div></> : null}
+          {i.vehiclePlate ? <><div><dt>Xe</dt><dd>{i.vehiclePlate}</dd></div></> : null}
+          <div><dt>Kết quả xử lý</dt><dd>{i.decision?.action ?? 'Chưa có'}</dd></div>
+          <div><dt>Khoản khấu trừ</dt><dd>{formatMoney(old)}</dd></div>
         </dl>
       </section>
       {dispute ? (
@@ -178,11 +178,11 @@ export function MaintenanceDecisionPane({ orderId, nextTo }: PaneProps & { order
     <div className="inbox__detail">
       <section className="card stack" aria-label="Lệnh bảo dưỡng">
         <Head title={`Lệnh bảo dưỡng ${o.id}`} status={o.status} fsm="MaintenanceOrder" />
-        <dl className="kv">
-          <dt>Xe</dt><dd>{vehicle.data ? `${vehicle.data.modelName} · ${vehicle.data.plate}` : o.vehicleId}</dd>
-          <dt>Lý do</dt><dd>{o.reason}</dd>
-          <dt>Lập lúc</dt><dd>{formatDateTime(o.createdAt)}</dd>
-          <dt>Số lệnh liên tiếp</dt><dd>{o.consecutive}</dd>
+        <dl className="kv kv--facts">
+          <div><dt>Xe</dt><dd>{vehicle.data ? `${vehicle.data.modelName} · ${vehicle.data.plate}` : o.vehicleId}</dd></div>
+          <div><dt>Lý do</dt><dd>{o.reason}</dd></div>
+          <div><dt>Lập lúc</dt><dd>{formatDateTime(o.createdAt)}</dd></div>
+          <div><dt>Số lệnh liên tiếp</dt><dd>{o.consecutive}</dd></div>
         </dl>
       </section>
       <Banner tone="warning">Xe đã chạm ngưỡng lệnh bảo dưỡng liên tiếp. Hãy cân nhắc thanh lý nếu chi phí sửa không còn hợp lý.</Banner>
@@ -277,14 +277,14 @@ export function DebtPane(props: DebtPaneProps) {
     <div className="inbox__detail">
       <section className="card stack" aria-label="Khoản nợ">
         <Head title={`${d.status === 'DEBT' ? 'Công nợ' : 'Tiền cọc'} đơn ${d.rentalOrderId}`} />
-        <dl className="kv">
-          <dt>Trạng thái</dt><dd><StatusBadge tone={st.tone} label={st.label} /></dd>
-          <dt>Số tiền còn nợ</dt><dd>{formatMoney(d.debtAmount)}</dd>
-          {d.debtSince ? <><dt>Nợ từ</dt><dd>{formatDateTime(d.debtSince)}</dd></> : null}
-          <dt>Tiền cọc</dt><dd>{formatMoney(d.amount)}</dd>
-          <dt>Giữ cọc dự phòng</dt><dd>{formatMoney(activeHoldback(d))}</dd>
-          {d.holdbackUntil ? <><dt>Hết hạn giữ</dt><dd>{formatDateTime(d.holdbackUntil)}</dd></> : null}
-          <dt>Đã khấu trừ</dt><dd>{formatMoney(d.deductedAmount)}</dd>
+        <dl className="kv kv--facts">
+          <div><dt>Trạng thái</dt><dd><StatusBadge tone={st.tone} label={st.label} /></dd></div>
+          <div><dt>Số tiền còn nợ</dt><dd>{formatMoney(d.debtAmount)}</dd></div>
+          {d.debtSince ? <><div><dt>Nợ từ</dt><dd>{formatDateTime(d.debtSince)}</dd></div></> : null}
+          <div><dt>Tiền cọc</dt><dd>{formatMoney(d.amount)}</dd></div>
+          <div><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(activeHoldback(d))}</dd></div>
+          {d.holdbackUntil ? <><div><dt>Hết hạn giữ</dt><dd>{formatDateTime(d.holdbackUntil)}</dd></div></> : null}
+          <div><dt>Đã khấu trừ</dt><dd>{formatMoney(d.deductedAmount)}</dd></div>
         </dl>
         {d.deductions.length > 0 ? (
           <ul className="plain-list" aria-label="Các khoản phí">
@@ -301,10 +301,10 @@ export function DebtPane(props: DebtPaneProps) {
       {d.writtenOff ? (
         <section className="card stack" aria-label="Thông tin xóa nợ">
           <h3 className="text-title" style={{ margin: 0 }}>Thông tin xóa nợ</h3>
-          <dl className="kv">
-            <dt>Người quyết định</dt><dd>{d.writtenOff.byName ?? '—'}</dd>
-            <dt>Thời điểm</dt><dd>{d.writtenOff.at ? formatDateTime(d.writtenOff.at) : '—'}</dd>
-            <dt>Lý do</dt><dd>{d.writtenOff.reason ?? '—'}</dd>
+          <dl className="kv kv--facts">
+            <div><dt>Người quyết định</dt><dd>{d.writtenOff.byName ?? '—'}</dd></div>
+            <div><dt>Thời điểm</dt><dd>{d.writtenOff.at ? formatDateTime(d.writtenOff.at) : '—'}</dd></div>
+            <div><dt>Lý do</dt><dd>{d.writtenOff.reason ?? '—'}</dd></div>
           </dl>
         </section>
       ) : null}
@@ -389,10 +389,10 @@ export function ObjectionPane({ inspectionId, nextTo }: PaneProps & { inspection
     <div className="inbox__detail">
       <section className="card stack" aria-label="Phản đối của khách">
         <Head title={`Biên bản nhận lại ${i.id}`} status={i.objection && i.status === 'RECORDED' ? undefined : i.status} fsm="Inspection" />
-        <dl className="kv">
-          <dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd>
-          {i.objection ? <><dt>Lý do phản đối</dt><dd>{i.objection.reason}</dd></> : null}
-          {i.objection?.at ? <><dt>Phản đối lúc</dt><dd>{formatDateTime(i.objection.at)}</dd></> : null}
+        <dl className="kv kv--facts">
+          <div><dt>Đơn thuê</dt><dd>{i.rentalOrderId}</dd></div>
+          {i.objection ? <><div><dt>Lý do phản đối</dt><dd>{i.objection.reason}</dd></div></> : null}
+          {i.objection?.at ? <><div><dt>Phản đối lúc</dt><dd>{formatDateTime(i.objection.at)}</dd></div></> : null}
         </dl>
       </section>
       {Object.keys(GROUP_LABEL).map((g) => (i.sections[g]?.photoFileIds?.length ? (

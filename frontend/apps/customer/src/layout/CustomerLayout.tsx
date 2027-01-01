@@ -7,8 +7,12 @@ import { useNotifications } from '../screens/NotificationsPage';
 import { api } from '../api/client';
 import type { Consent, ListResponse } from '../api/types';
 import { useSession } from '../session/SessionProvider';
+import { useBranches } from '../queries';
 
 /** Các khối cuộn tới trong trang chủ (Mục 5.1, KH-00): hiện cùng hàng với các mục điều hướng chính, chỉ ở trang chủ. */
+/** Các màn đăng nhập chia đôi, tràn hết bề rộng. */
+const AUTH_PATHS = /^\/(dang-nhap|dang-ky|quen-mat-khau|dat-lai-mat-khau)(\/|$)/;
+
 const HOME_ANCHORS = [
   { anchor: 'loai-xe', label: 'Loại xe' },
   { anchor: 'quy-trinh', label: 'Quy trình' },
@@ -86,6 +90,37 @@ function ConsentBanner() {
   );
 }
 
+function footerLinks(authenticated: boolean): { to: string; label: string }[] {
+  return authenticated
+    ? navItems(true)
+    : [...navItems(false), { to: '/dang-nhap', label: 'Đăng nhập' }, { to: '/dang-ky', label: 'Đăng ký' }];
+}
+
+function SiteFooter({ links }: { links: { to: string; label: string }[] }) {
+  const branches = useBranches();
+  return (
+    <footer className="footer">
+      <div className="footer__inner">
+        <div>
+          <Logo onDark height={40} decorative />
+          <p className="footer__about">Thuê xe máy và ô tô tự lái. Giá, tiền cọc và chính sách theo thông tin hiện hành của cơ sở.</p>
+        </div>
+        <div className="footer__columns">
+          {(branches.data ?? []).map((b) => (
+            <div key={b.id}>
+              <p className="footer__heading">{b.name}</p>
+              <p>{b.address}</p>
+            </div>
+          ))}
+          <ul>
+            {links.map((l) => <li key={l.to}><Link to={l.to}>{l.label}</Link></li>)}
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
 export function CustomerLayout() {
   const { state } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -96,7 +131,8 @@ export function CustomerLayout() {
   const unread = useNotifications({ enabled: authenticated }).data?.meta?.unreadCount ?? 0;
   // Khi đang khôi phục phiên chưa biết đã đăng nhập hay chưa: để chỗ trống thay vì nháy bản chưa đăng nhập.
   const restoring = state.status === 'loading';
-  const onHome = useLocation().pathname === '/';
+  const { pathname } = useLocation();
+  const onHome = pathname === '/';
   const items = restoring ? [] : navItems(authenticated);
 
   const links = (
@@ -144,7 +180,7 @@ export function CustomerLayout() {
     <div className="shell">
       <header className="nav">
         <div className="nav__inner">
-          <Link to="/" className="nav__logo"><Logo /></Link>
+          <Link to="/" className="nav__logo"><Logo onDark height={34} /></Link>
           <nav className="nav__links nav__links--desktop" aria-label="Điều hướng chính">{links}</nav>
           <button
             type="button"
@@ -160,15 +196,10 @@ export function CustomerLayout() {
       </header>
       {menuOpen ? <MobileMenu onClose={() => setMenuOpen(false)}>{links}</MobileMenu> : null}
       {authenticated ? <ConsentBanner /> : null}
-      <main className="page">
+      <main className={`page${onHome ? ' page--full' : ''}${AUTH_PATHS.test(pathname) ? ' page--full page--auth' : ''}`}>
         <Outlet />
       </main>
-      <footer className="footer">
-        <div className="footer__inner">
-          <Logo height={24} decorative />
-          <p className="text-small text-muted" style={{ margin: 0 }}>Thuê xe máy và ô tô tự lái. Giá, tiền cọc và chính sách theo thông tin hiện hành của cơ sở.</p>
-        </div>
-      </footer>
+      <SiteFooter links={restoring ? [{ to: '/tim-xe', label: 'Tìm xe' }] : footerLinks(authenticated)} />
     </div>
   );
 }

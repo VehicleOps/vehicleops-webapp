@@ -123,13 +123,15 @@ module.exports = (H) => {
       const b = await body(); const v = db().vehicles[o.vehicleId]; const errs = [];
       if (!Number.isInteger(b.odo)) errs.push({ field: 'odo', code: 'REQUIRED' }); else if (b.odo < v.odo) errs.push({ field: 'odo', code: 'LESS_THAN_PREVIOUS' });
       if (!Number.isInteger(b.energyLevel) || b.energyLevel < 0 || b.energyLevel > 100) errs.push({ field: 'energyLevel', code: 'OUT_OF_RANGE' });
+      const returner = typeof b.returnedByName === 'string' ? b.returnedByName.trim() : '';
+      if (returner && (returner.length < 2 || returner.length > 100)) errs.push({ field: 'returnedByName', code: 'INVALID_LENGTH' });
       if (errs.length) return invalid(res, errs), true;
       if (!['IN_PROGRESS', 'OVERDUE'].includes(o.status)) return problem(res, 409, 'INVALID_TRANSITION', `Không có chuyển trạng thái "return" từ ${o.status}`, { currentStatus: o.status }), true;
       const late = o.status === 'OVERDUE' || now().getTime() > new Date(o.returnAt).getTime();
       const lc = late ? H.lateCharge(o.returnAt, now(), o.priceSnapshot) : { lateHours: 0, amount: 0 }; const hours = lc.lateHours;
       v.odo = b.odo; v.energyLevel = b.energyLevel; dom.setVehicle(v, 'RETURNED_INSPECTING', 'V05', u.id);
       const wasOverdue = o.status === 'OVERDUE';
-      o.returnedAt = now().toISOString(); o.returnedBy = u.id; o.lateFee = lc.amount;
+      o.returnedAt = now().toISOString(); o.returnedBy = u.id; o.returnedByName = returner || null; o.lateFee = lc.amount;
       dom.setOrder(o, 'RETURNED', wasOverdue ? 'R11' : 'R10', u.id);
       if (o.lateFee > 0) dom.addDeduction(o, { reason: `Phí trả xe trễ ${hours} giờ`, amount: o.lateFee, kind: 'LATE_FEE' });
       dom.releaseHolds(o.id);

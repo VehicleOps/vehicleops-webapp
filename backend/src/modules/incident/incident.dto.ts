@@ -137,6 +137,9 @@ export class IncidentView {
   @ApiPropertyOptional({ type: DecisionView }) decision?: DecisionView;
   @ApiPropertyOptional() vehicleId?: string;
   @ApiPropertyOptional() vehiclePlate?: string;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nội bộ; khách thuê của đơn liên quan' }) customerName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nội bộ; người trả xe khi khác khách thuê' }) returnedByName?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ nội bộ; nhân viên nhận xe lại' }) receivedByName?: string | null;
   @ApiPropertyOptional() branchId?: string;
   @ApiPropertyOptional() source?: string;
   @ApiPropertyOptional({ type: String, nullable: true }) reportedBy?: string | null;

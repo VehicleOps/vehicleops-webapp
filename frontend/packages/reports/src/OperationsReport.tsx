@@ -68,24 +68,26 @@ export function OperationsReport({ branches, filters }: ReportProps) {
           <div className="kpi-grid">
             {KEYS.map((k) => <KpiCard key={k} metric={k} kpi={r.kpis[k]} comparable />)}
           </div>
-          <TrendChart title="Doanh thu theo ngày" points={r.series.map((s) => ({ label: s.date.slice(8, 10) + '/' + s.date.slice(5, 7), value: s.revenue }))} format={formatMoneyShort} />
-          {!branchId && branches.length > 1 ? (
-            <section className="card stack" aria-label="Theo chi nhánh">
-              <h2 className="text-h2" style={{ margin: 0 }}>Theo chi nhánh</h2>
-              <table className="diff-table">
-                <thead><tr><th>Chi nhánh</th>{(['revenue', 'orders', 'utilizationRate', 'incidents'] as KpiKey[]).map((k) => <th key={k}>{KPI_META[k].label}</th>)}</tr></thead>
-                <tbody>
-                  {branches.map((b, i) => {
-                    if (perBranch[i]?.isError) return (
-                      <tr key={b.id}><td>{b.name}</td><td colSpan={4}>Không tải được dữ liệu. <Button kind="secondary" onClick={() => void perBranch[i]?.refetch()}>Thử lại</Button></td></tr>
-                    );
-                    const d = perBranch[i]?.data;
-                    return <tr key={b.id}><td>{b.name}</td>{(['revenue', 'orders', 'utilizationRate', 'incidents'] as KpiKey[]).map((k) => <td key={k}>{d ? formatKpi(k, d.kpis[k].value) : '…'}</td>)}</tr>;
-                  })}
-                </tbody>
-              </table>
-            </section>
-          ) : null}
+          <div className="report-split">
+            <TrendChart title="Doanh thu theo ngày" points={r.series.map((s) => ({ label: s.date.slice(8, 10) + '/' + s.date.slice(5, 7), value: s.revenue }))} format={formatMoneyShort} emptyText="Chưa có doanh thu trong kỳ này" />
+            {!branchId && branches.length > 1 ? (
+              <section className="stack" aria-label="Theo chi nhánh">
+                <h2 className="text-h2" style={{ margin: 0 }}>Theo chi nhánh</h2>
+                <table className="diff-table">
+                  <thead><tr><th>Chi nhánh</th>{(['revenue', 'orders', 'utilizationRate', 'incidents'] as KpiKey[]).map((k) => <th key={k}>{KPI_META[k].label}</th>)}</tr></thead>
+                  <tbody>
+                    {branches.map((b, i) => {
+                      if (perBranch[i]?.isError) return (
+                        <tr key={b.id}><td>{b.name}</td><td colSpan={4}>Không tải được dữ liệu. <Button kind="secondary" onClick={() => void perBranch[i]?.refetch()}>Thử lại</Button></td></tr>
+                      );
+                      const d = perBranch[i]?.data;
+                      return <tr key={b.id}><td>{b.name}</td>{(['revenue', 'orders', 'utilizationRate', 'incidents'] as KpiKey[]).map((k) => <td key={k}>{d ? formatKpi(k, d.kpis[k].value) : '…'}</td>)}</tr>;
+                    })}
+                  </tbody>
+                </table>
+              </section>
+            ) : null}
+          </div>
         </>
       ) : null}
     </div>

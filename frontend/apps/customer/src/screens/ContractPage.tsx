@@ -185,7 +185,7 @@ export function ContractPage() {
           Thiếu thông tin bên thuê bắt buộc. Hãy bổ sung trước khi đồng ý hợp đồng.
         </Banner>
       ) : null}
-      <div className="detail-layout">
+      <div className="split-main">
         <section className="card stack" aria-label="Hợp đồng">
           <h2 className="text-title" style={{ margin: 0 }}>Hợp đồng thuê xe</h2>
           <p className="text-small text-muted" style={{ margin: 0 }}>Phiên bản điều khoản {contract.data.termsVersion}</p>
@@ -209,7 +209,7 @@ export function ContractPage() {
           </div>
           <Checkbox checked={accepted || agreed} disabled={accepted} onChange={(e) => setAgreed(e.target.checked)} label="Tôi đã đọc và đồng ý với hợp đồng thuê xe." />
         </section>
-        <section className="card stack" aria-label="Tóm tắt đơn và cọc">
+        <section className="card stack split-main__aside" aria-label="Tóm tắt đơn và cọc">
           <h2 className="text-title" style={{ margin: 0 }}>Tóm tắt đơn</h2>
           <dl className="kv">
             <dt>Mã đơn</dt><dd>{order.id}</dd>

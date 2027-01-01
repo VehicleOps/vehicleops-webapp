@@ -9,6 +9,9 @@ import type { CreatedPayment, Incident, ListResponse, Payment, TimelineItem } fr
 import { cancelledForExpiredHold, canReportIncident, isConnectionProblem } from '../lib';
 import { useBranches, useOrder, useVehicleModels } from '../queries';
 import { CancelOrderDialog } from './CancelOrderDialog';
+import { OrderProgress } from '../OrderSteps';
+import { orderProgress } from '../orderProgress';
+import { VehiclePhoto } from '../VehiclePhoto';
 
 const ACTOR_LABEL: Record<string, string> = { YOU: 'Bạn', SYSTEM: 'Hệ thống', STAFF: 'Nhân viên' };
 
@@ -79,6 +82,7 @@ export function OrderDetailPage() {
   const onlinePayment = isDemoApi() && order.rentalFeeDue === undefined;
   const waitingDeposit = order.status === 'CONFIRMED' && deposit?.status === 'PENDING';
   const canCancel = order.allowedActions.includes('cancel');
+  const step = orderProgress(order.status, deposit?.status);
   const orderIncidents = (incidents.data ?? []).filter((i) => i.rentalOrderId === order.id);
 
   return (
@@ -104,70 +108,78 @@ export function OrderDetailPage() {
       ) : null}
       {payError ? <Banner tone="attention">{payError}</Banner> : null}
 
-      <section className="card stack" aria-label="Thời gian">
-        <h2 className="text-title" style={{ margin: 0 }}>Thời gian</h2>
-        <dl className="kv">
-          <dt>Nhận xe</dt><dd>{formatDateTime(order.pickupAt)} · {branch(order.pickupBranchId)}</dd>
-          <dt>Trả xe</dt><dd>{formatDateTime(order.returnAt)} · {branch(order.returnBranchId)}</dd>
-          {order.returnedAt ? (<><dt>Đã trả lúc</dt><dd>{formatDateTime(order.returnedAt)}</dd></>) : null}
-        </dl>
-      </section>
-      <section className="card stack" aria-label="Xe">
-        <h2 className="text-title" style={{ margin: 0 }}>Xe</h2>
-        <dl className="kv">
-          <dt>Mẫu xe</dt><dd>{model?.name ?? ''}</dd>
-          {order.vehicle?.plate ? (<><dt>Biển số</dt><dd>{order.vehicle.plate}</dd></>) : null}
-        </dl>
-      </section>
-      <section className="card stack" aria-label="Thanh toán và cọc">
-        <h2 className="text-title" style={{ margin: 0 }}>Thanh toán và cọc</h2>
-        <dl className="kv">
-          {order.priceSnapshot ? <>
-          <dt>Đơn giá</dt><dd>{formatRates(order.priceSnapshot.dailyRate, order.priceSnapshot.hourlyRate)}</dd>
-          <dt>Thời gian tính tiền</dt><dd>{formatRentalDuration(order.priceSnapshot.days, order.priceSnapshot.extraHours)}</dd>
-          <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
-          {(order.priceSnapshot.oneWayFee ?? 0) > 0 ? <><dt>Phí trả khác chi nhánh</dt><dd>{formatMoney(order.priceSnapshot.oneWayFee!)}</dd></> : null}
-          </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
-          {order.extensionAmount ? (<><dt>Phí gia hạn</dt><dd>{formatMoney(order.extensionAmount)}</dd></>) : null}
-          {order.lateFee > 0 ? (<><dt>Phí trả trễ</dt><dd>{formatMoney(order.lateFee)}</dd></>) : null}
-          {deposit && depositStatus ? (
-            <>
-              <dt>Tiền cọc</dt><dd>{formatMoney(deposit.amount)} <StatusBadge tone={depositStatus.tone} label={depositStatus.label} /></dd>
-              {activeHoldback(deposit) > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.awaitingIncident ? " · Đang chờ xử lý sự cố" : ""}</dd></> : null}
-              {deposit.status === 'REFUNDED' && order.pendingCashRefund !== undefined ? <><dt>Còn giữ dự phòng</dt><dd>{formatMoney(activeHoldback(deposit))}</dd><dt>Chờ chi tại quầy</dt><dd>{formatMoney(order.pendingCashRefund)}</dd></> : null}
-              {deposit.deductedAmount > 0 ? (<><dt>Đã khấu trừ</dt><dd>{formatMoney(deposit.deductedAmount)}</dd></>) : null}
-              {deposit.refundAmount > 0 ? (<><dt>{order.pendingCashRefund === undefined ? 'Được hoàn' : 'Đã hoàn cho bạn'}</dt><dd>{formatMoney(deposit.refundAmount)}</dd></>) : null}
-              {deposit.forfeitAmount > 0 ? (<><dt>Mất cọc</dt><dd>{formatMoney(deposit.forfeitAmount)}</dd></>) : null}
-            </>
+      <div className="split-main">
+        <div className="stack">
+          {step ? <OrderProgress current={step} /> : null}
+          <section className="panel stack" aria-label="Thời gian">
+            <h2 className="text-title" style={{ margin: 0 }}>Thời gian</h2>
+            <dl className="kv">
+              <dt>Nhận xe</dt><dd>{formatDateTime(order.pickupAt)} · {branch(order.pickupBranchId)}</dd>
+              <dt>Trả xe</dt><dd>{formatDateTime(order.returnAt)} · {branch(order.returnBranchId)}</dd>
+              {order.returnedAt ? (<><dt>Đã trả lúc</dt><dd>{formatDateTime(order.returnedAt)}</dd></>) : null}
+            </dl>
+          </section>
+          <section className="panel stack" aria-label="Lịch sử">
+            <h2 className="text-title" style={{ margin: 0 }}>Lịch sử</h2>
+            {timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
+              <Banner tone="attention" action={<Button kind="secondary" onClick={() => void timeline.refetch()}>Tải lại lịch sử</Button>}>Chưa tải được lịch sử.</Banner>
+            ) : timeline.data.length === 0 ? (
+              <p className="text-muted" style={{ margin: 0 }}>Chưa có sự kiện nào.</p>
+            ) : (
+              <ol className="plain-list">
+                {timeline.data.map((t, i) => (
+                  <li key={`${t.at}-${i}`}>
+                    {formatDateTime(t.at)} · {ACTOR_LABEL[t.actor] ?? 'Hệ thống'}: {t.label ?? 'Cập nhật đơn'}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          {orderIncidents.length > 0 ? (
+            <section className="panel stack" aria-label="Sự cố">
+              <h2 className="text-title" style={{ margin: 0 }}>Sự cố</h2>
+              <ul className="plain-list">
+                {orderIncidents.map((i) => (
+                  <li key={i.id}><Link to={`/su-co/${i.id}`} className="link">{i.id} · {incidentTypeLabel(i.type)}</Link></li>
+                ))}
+              </ul>
+            </section>
           ) : null}
-        </dl>
-      </section>
-      {orderIncidents.length > 0 ? (
-        <section className="card stack" aria-label="Sự cố">
-          <h2 className="text-title" style={{ margin: 0 }}>Sự cố</h2>
-          <ul className="plain-list">
-            {orderIncidents.map((i) => (
-              <li key={i.id}><Link to={`/su-co/${i.id}`} className="link">{i.id} · {incidentTypeLabel(i.type)}</Link></li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section className="card stack" aria-label="Lịch sử">
-        <h2 className="text-title" style={{ margin: 0 }}>Lịch sử</h2>
-        {timeline.isPending ? <SkeletonList rows={2} /> : timeline.isError ? (
-          <Banner tone="attention" action={<Button kind="secondary" onClick={() => void timeline.refetch()}>Tải lại lịch sử</Button>}>Chưa tải được lịch sử.</Banner>
-        ) : timeline.data.length === 0 ? (
-          <p className="text-muted" style={{ margin: 0 }}>Chưa có sự kiện nào.</p>
-        ) : (
-          <ol className="plain-list">
-            {timeline.data.map((t, i) => (
-              <li key={`${t.at}-${i}`}>
-                {formatDateTime(t.at)} · {ACTOR_LABEL[t.actor] ?? 'Hệ thống'}: {t.label ?? 'Cập nhật đơn'}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+        </div>
+        <div className="stack">
+          {model ? <VehiclePhoto name={model.name} type={model.type} large /> : null}
+          <section className="panel stack" aria-label="Xe">
+            <h2 className="text-title" style={{ margin: 0 }}>Xe</h2>
+            <dl className="kv">
+              <dt>Mẫu xe</dt><dd>{model?.name ?? ''}</dd>
+              {order.vehicle?.plate ? (<><dt>Biển số</dt><dd><span className="plate">{order.vehicle.plate}</span></dd></>) : null}
+            </dl>
+          </section>
+          <section className="panel stack" aria-label="Thanh toán và cọc">
+            <h2 className="text-title" style={{ margin: 0 }}>Thanh toán và cọc</h2>
+            <dl className="kv">
+              {order.priceSnapshot ? <>
+              <dt>Đơn giá</dt><dd>{formatRates(order.priceSnapshot.dailyRate, order.priceSnapshot.hourlyRate)}</dd>
+              <dt>Thời gian tính tiền</dt><dd>{formatRentalDuration(order.priceSnapshot.days, order.priceSnapshot.extraHours)}</dd>
+              <dt>Tiền thuê</dt><dd>{formatMoney(order.priceSnapshot.rentalAmount)}</dd>
+              {(order.priceSnapshot.oneWayFee ?? 0) > 0 ? <><dt>Phí trả khác chi nhánh</dt><dd>{formatMoney(order.priceSnapshot.oneWayFee!)}</dd></> : null}
+              </> : <><dt>Giá thuê</dt><dd>Chưa chốt giá</dd></>}
+              {order.extensionAmount ? (<><dt>Phí gia hạn</dt><dd>{formatMoney(order.extensionAmount)}</dd></>) : null}
+              {order.lateFee > 0 ? (<><dt>Phí trả trễ</dt><dd>{formatMoney(order.lateFee)}</dd></>) : null}
+              {deposit && depositStatus ? (
+                <>
+                  <dt>Tiền cọc</dt><dd>{formatMoney(deposit.amount)} <StatusBadge tone={depositStatus.tone} label={depositStatus.label} /></dd>
+                  {activeHoldback(deposit) > 0 ? <><dt>Giữ cọc dự phòng</dt><dd>{formatMoney(deposit.holdbackAmount)}{deposit.awaitingIncident ? " · Đang chờ xử lý sự cố" : ""}</dd></> : null}
+                  {deposit.status === 'REFUNDED' && order.pendingCashRefund !== undefined ? <><dt>Còn giữ dự phòng</dt><dd>{formatMoney(activeHoldback(deposit))}</dd><dt>Chờ chi tại quầy</dt><dd>{formatMoney(order.pendingCashRefund)}</dd></> : null}
+                  {deposit.deductedAmount > 0 ? (<><dt>Đã khấu trừ</dt><dd>{formatMoney(deposit.deductedAmount)}</dd></>) : null}
+                  {deposit.refundAmount > 0 ? (<><dt>{order.pendingCashRefund === undefined ? 'Được hoàn' : 'Đã hoàn cho bạn'}</dt><dd>{formatMoney(deposit.refundAmount)}</dd></>) : null}
+                  {deposit.forfeitAmount > 0 ? (<><dt>Mất cọc</dt><dd>{formatMoney(deposit.forfeitAmount)}</dd></>) : null}
+                </>
+              ) : null}
+            </dl>
+          </section>
+        </div>
+      </div>
 
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         {(order.pickupInspectionId ?? order.handoverInspectionId) ? <Link to={`/don/${order.id}/bien-ban`} className="btn btn--secondary btn--md">Xem biên bản</Link> : null}

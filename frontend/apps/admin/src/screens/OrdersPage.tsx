@@ -63,7 +63,7 @@ export function OrdersPage() {
             { key: 'pickup', header: 'Nhận', render: (o) => formatDateTime(o.pickupAt) },
             { key: 'return', header: 'Trả', render: (o) => formatDateTime(o.returnAt) },
             { key: 'status', header: 'Trạng thái', render: (o) => <StatusBadge {...statusPresentation('RentalOrder', o.status)} /> },
-            { key: 'amount', header: 'Tiền thuê', render: (o) => o.priceSnapshot ? formatMoney(o.priceSnapshot.rentalAmount) : 'Chưa chốt giá' },
+            { key: 'amount', numeric: true, header: 'Tiền thuê', render: (o) => o.priceSnapshot ? formatMoney(o.priceSnapshot.rentalAmount) : 'Chưa chốt giá' },
           ]}
           actions={(o) => (o.status === 'CONFIRMED' ? <Button kind="secondary" onClick={() => navigate(`/don/${o.id}/doi-xe`)}>Đổi xe / Hủy</Button> : null)} />
       ) : null}

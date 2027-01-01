@@ -144,7 +144,7 @@ Không dùng: Redis, Kafka, microservices, Kubernetes, event sourcing, CQRS đ�
 | D-10 | Refresh token 7 ngày (khách), 12 giờ (nội bộ) | Có | WI-06 |
 | D-11 | Ngưỡng km cờ bảo dưỡng là hằng số hay tham số | Hằng số cấu hình | WI-28 |
 | D-12 (Q-03) | Nhận xe sớm giải phóng phần lịch còn lại | Có | WI-23 |
-| Q-05 | AC-13 "người trả xe" | Trả cả `customerName`, `returnedByName` | — |
+| Q-05 (đã chốt 01/01/2027) | AC-13 "người trả xe" | Người mang xe tới trả: `returnedByName` (ghi khi khác khách); khách là `customerName`; nhân viên nhận là `receivedByName` | — |
 | Q-06 | ROM duyệt đơn có chọn mẫu xe thay thế | Kiểm QT-02 | P3 |
 | Q-08 | Rút đồng ý `AI_PERSONALIZATION` và điểm rủi ro | Bonus-Malus vẫn tính | WI-34 |
 | ERD-06 đến ERD-21 | Đã chỉnh API và báo cáo theo ERD (C-74 đến C-82, `04` mục 7, `10` mục 8). Còn: ERD-17 (`version`), ERD-14 (ODO), ERD-19, 21 (lỗi SQL, nhóm xem lại) | Chờ nhóm | 8 CONDITIONAL |
