@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VehicleOps, mẫu tham chiếu giao diện v2</title>
+<link rel="stylesheet" href="../tai-san/tokens-v2.css"><link rel="stylesheet" href="mau.css"></head><body>
+<nav class="sw" aria-label="Chọn màn mẫu"></nav>
+
+<!-- TRANG CHỦ -->
+<div class="scr kh" id="trang-chu">
+<header class="top"><div class="wrap top__in"><img src="../tai-san/logo-on-dark.png" alt="VehicleOps" height="36">
+<nav class="top__nav"><a>Loại xe</a><a>Quy trình</a><a>Chính sách</a><a>Chi nhánh</a><a>Hỏi đáp</a><a>Tìm xe</a></nav>
+<div class="top__act"><a class="btn btn--onframe">Đăng nhập</a><a class="btn btn--light">Đăng ký</a></div><button class="burger" aria-label="Mở menu"><i></i><i></i><i></i></button></div></header>
+<section class="hero"><div class="wrap hero__in"><div class="hero__copy"><h1 class="text-display"><span class="nb">Thuê xe tự lái</span> dễ dàng</h1><p>Chọn thời gian, xem mẫu xe còn trống và nhận xe tại chi nhánh.</p></div>
+<div class="hero__art" aria-hidden="true"><img class="a-car" src="../tai-san/hyundai-accent-tach-nen.webp" alt=""><img class="a-moto" src="../tai-san/honda-vision-tach-nen.webp" alt=""></div></div>
+<div class="lane hero__lane"></div></section>
+<div class="wrap"><form class="finder"><label>Chi nhánh<span class="inp">Chi nhánh Quận 1</span></label><label>Nhận xe<span class="inp">09:00 04/01/2027</span></label><label>Trả xe<span class="inp">09:00 06/01/2027</span></label><label>Loại xe<span class="inp">Tất cả</span></label><a class="btn btn--primary btn--lg">Tìm xe</a></form></div>
+<section class="wrap sec" id="loai-xe"><h2 class="text-section">Loại xe</h2><div class="model-grid" id="grid"></div></section>
+<section class="road"><div class="wrap"><h2 class="text-section">Quy trình thuê</h2><div class="lane"></div><ol class="stops">
+<li><b>Tìm xe</b>Chọn chi nhánh, thời gian nhận trả và loại xe để xem mẫu xe còn trống.</li><li><b>Đặt xe</b>Xem báo giá và gửi yêu cầu giữ chỗ.</li><li><b>Ký hợp đồng và đặt cọc</b>Ký hợp đồng và đặt cọc bằng tiền mặt tại quầy trước khi hết hạn giữ chỗ.</li><li><b>Nhận xe tại chi nhánh</b>Mang giấy tờ để nhân viên kiểm tra, cùng xác nhận biên bản bàn giao.</li><li><b>Trả xe</b>Trả xe tại chi nhánh, nhận lại tiền cọc sau khi quyết toán.</li></ol></div></section>
+<section class="wrap sec two"><div><h2 class="text-section">Chính sách</h2><ul class="pol"><li><span class="text-num">24 giờ</span>Hủy trước giờ nhận xe 24 giờ được hoàn toàn bộ tiền cọc.</li><li><span class="text-num">20%</span>Hủy muộn hoặc không đến nhận: mất 20% tiền cọc giữ chỗ.</li><li><span class="text-num">30 phút</span>Trả xe trễ trong 30 phút không tính phí.</li><li><span class="text-num">4 giờ</span>Trả xe trễ quá 4 giờ tính thêm một ngày thuê.</li></ul></div>
+<div><h2 class="text-section">Chi nhánh</h2><ul class="br"><li><b>Chi nhánh Quận 1</b><span>Quận 1, TP. Hồ Chí Minh</span><span>Giờ mở cửa: 07:00 đến 21:00</span></li><li><b>Chi nhánh Quận 3</b><span>Quận 3, TP. Hồ Chí Minh</span><span>Giờ mở cửa: 07:00 đến 21:00</span></li></ul></div></section>
+<section class="wrap sec faq2"><h2 class="text-section">Hỏi đáp</h2><div><details open><summary>Tôi cần mang giấy tờ gì khi nhận xe?</summary><p>Người nhận xe phải là người đứng tên hợp đồng, mang bản gốc căn cước công dân hoặc hộ chiếu và giấy phép lái xe còn hạn, đúng hạng với loại xe thuê.</p></details><details><summary>Đặt cọc như thế nào?</summary></details><details><summary>Tôi có thể hủy đơn không?</summary></details><details><summary>Trả xe trễ thì sao?</summary></details><details><summary>Tôi muốn thuê thêm giờ thì làm thế nào?</summary></details><details><summary>Xe gặp sự cố trong lúc thuê thì sao?</summary></details></div></section>
+<footer class="ft"><div class="wrap ft__in"><div><img src="../tai-san/logo-on-dark.png" alt="" height="40"><p>Thuê xe máy và ô tô tự lái. Giá, tiền cọc và chính sách theo thông tin hiện hành của cơ sở.</p></div><div class="ft__cols"><div><b>Chi nhánh Quận 1</b><span>Quận 1, TP. Hồ Chí Minh</span></div><div><b>Chi nhánh Quận 3</b><span>Quận 3, TP. Hồ Chí Minh</span></div><div><a>Tìm xe</a><a>Đăng nhập</a><a>Đăng ký</a></div></div></div></footer>
+</div>
+
+<!-- ĐĂNG NHẬP -->
+<div class="scr kh" id="dang-nhap">
+<header class="top"><div class="wrap top__in"><img src="../tai-san/logo-on-dark.png" alt="VehicleOps" height="36"><nav class="top__nav"><a>Tìm xe</a></nav><div class="top__act"><a class="btn btn--onframe">Đăng nhập</a><a class="btn btn--light">Đăng ký</a></div><button class="burger" aria-label="Mở menu"><i></i><i></i><i></i></button></div></header>
+<div class="split"><div class="split__art" aria-hidden="true"><p class="text-section">Giá chốt khi tạo đơn. Nhận xe tại chi nhánh bạn chọn.</p><img src="../tai-san/vinfast-vf-5-tach-nen.webp" alt=""><div class="lane"></div></div>
+<main class="split__form"><form><h1 class="text-h1">Đăng nhập</h1><label>Email hoặc số điện thoại *<span class="inp"></span></label><label>Mật khẩu *<span class="inp"></span></label><a class="btn btn--primary btn--lg">Đăng nhập</a><p class="rowb"><a class="lnk">Quên mật khẩu</a><a class="lnk">Đăng ký</a></p></form></main></div></div>
+
+<!-- HỘP THƯ -->
+<div class="scr adm" id="hop-thu"><aside class="side" data-on="0" data-app="qt"></aside>
+<main class="inb"><section class="inb__l"><h1 class="text-h1">Hộp thư quyết định</h1><div class="chips"><span class="on">Tất cả (2)</span><span>Đơn chờ duyệt (1)</span><span>Cờ bảo dưỡng (1)</span></div>
+<a class="ib on"><span class="rowb"><span>Đơn chờ duyệt</span><em class="bd attention">Khẩn</em></span><b>DT-001</b><span>Đơn chờ duyệt, mẫu Toyota Vios</span><small>CN Quận 1</small><small>Gửi lúc 14:56 01/01/2027, 12 phút trước</small></a>
+<a class="ib"><span class="rowb"><span>Quyết định bảo dưỡng</span><em class="bd active">Không khẩn</em></span><b>XE-02</b><span>Xe 51A-678.90 đến hạn bảo dưỡng định kỳ (đã chạy 5.850 km từ lần trước)</span><small>CN Quận 1</small><small>Gửi lúc 07:00 01/01/2026</small></a></section>
+<section class="inb__d"><div class="inb__body"><div class="rowb"><h2 class="text-h1">Đơn chờ duyệt DT-001</h2><em class="bd waiting">Chờ duyệt</em></div>
+<dl class="facts"><div><dt>Khách</dt><dd>Lê Thảo</dd></div><div><dt>Mẫu xe</dt><dd>Toyota Vios</dd></div><div><dt>Nhận</dt><dd>14:56 03/01/2027</dd></div><div><dt>Trả</dt><dd>14:56 05/01/2027</dd></div><div><dt>Tiền thuê</dt><dd>1.600.000 đ</dd></div><div><dt>Tiền cọc</dt><dd>5.000.000 đ</dd></div></dl>
+<div class="ai"><div class="rowb"><b>Tỷ lệ rủi ro</b><em class="ailb">Đề xuất của AI</em></div><div class="risk"><span class="text-num">45%</span><div class="bar"><i style="width:45%"></i><u style="left:30%"></u></div></div><p>Ngưỡng chuyển sang chờ duyệt: 30%. Số lần trả xe trễ: 2.</p></div>
+<h3 class="text-h2">Lịch sử thuê</h3><table class="tb"><tr><th>Đơn</th><th>Nhận</th><th>Trả</th><th>Trạng thái</th><th class="n">Tiền thuê</th></tr><tr><td>DT-0871</td><td>08:00 01/10/2026</td><td>08:00 02/10/2026</td><td><em class="bd good">Đã tất toán</em></td><td class="n">800.000 đ</td></tr><tr><td>DT-0790</td><td>09:00 12/08/2026</td><td>18:00 14/08/2026</td><td><em class="bd good">Đã tất toán</em></td><td class="n">1.600.000 đ</td></tr></table></div>
+<div class="dock"><a class="btn btn--sec">Từ chối</a><a class="btn btn--primary">Duyệt đơn</a></div></section></main></div>
+
+<!-- TÁC NGHIỆP -->
+<div class="scr adm" id="viec-hom-nay"><aside class="side" data-on="0" data-app="tn"></aside>
+<main class="ops"><header class="ops__h"><div><h2 class="text-h1">Việc hôm nay</h2><p>CN Quận 1, Nguyễn Văn</p></div><em class="bd good">Đã đồng bộ</em></header>
+<div class="ops__g"><section class="tool"><label>Số điện thoại, tên khách hoặc biển số<span class="inp"></span></label><small>Nhập ít nhất 3 ký tự. Nên dùng số điện thoại của khách. Chỉ tìm được theo biển số khi đơn đã gán xe.</small><a class="btn btn--sec">Tìm đơn chờ thu cọc</a></section>
+<div class="q"><h3 class="text-h2">Quá hạn <span>(1)</span></h3><a class="job late"><span class="plate">51A-123.45</span><span><b>DT-0998, Trần Bảo</b><small>Toyota Vios. Nhận 08:00 30/12/2026, trả 08:00 01/01/2027</small></span><em class="bd attention">Quá hạn</em></a>
+<h3 class="text-h2">Giao xe <span>(2)</span></h3><a class="job"><span class="plate">59X1-123.45</span><span><b>DT-1024, Ngô Tuấn</b><small>Honda Vision. Nhận 15:30 01/01/2027, trả 15:30 03/01/2027</small></span><em class="bd active">Đã xác nhận</em></a><a class="job"><span class="plate none">Chưa gán xe</span><span><b>DT-1027, Vũ Hà</b><small>Hyundai Accent. Nhận 17:00 01/01/2027, trả 17:00 04/01/2027</small></span><em class="bd active">Đã xác nhận</em></a>
+<h3 class="text-h2">Kiểm tra sẵn sàng <span>(1)</span></h3><a class="job"><span class="plate">51K-246.80</span><span><b>VinFast VF 5</b><small>Cần kiểm tra trước lượt thuê kế tiếp</small></span><em class="bd waiting">Vệ sinh, kiểm tra sẵn sàng</em></a></div></div></main></div>
+
+<!-- LỊCH -->
+<div class="scr adm" id="lich-phan-bo"><aside class="side" data-on="3" data-app="qt"></aside><main class="pg"><h1 class="text-h1">Đội xe</h1><div class="tabs"><a>Phương tiện</a><a>Mẫu xe</a><a>Bảng giá, mức cọc</a><a>Lệnh bảo dưỡng</a><a class="on">Lịch phân bổ</a></div>
+<div class="bar2"><label>Chi nhánh<span class="inp">Chi nhánh Quận 1</span></label><a class="btn btn--sec">Tuần trước</a><a class="btn btn--sec">Tuần sau</a><a class="btn btn--sec last">Thêm người vào ca</a></div>
+<section class="fc"><div class="rowb"><h2 class="text-h2">Dự báo nhu cầu</h2><em class="ailb">Dự báo mô phỏng, chỉ tham khảo</em></div><div class="sch" id="fc"></div></section>
+<div class="sch" id="sch"></div></main></div>
+
+<!-- BÁO CÁO -->
+<div class="scr adm" id="bao-cao"><aside class="side" data-on="5" data-app="qt"></aside><main class="pg"><h1 class="text-h1">Báo cáo</h1><div class="tabs"><a class="on">Vận hành</a><a>Đánh giá dịch vụ</a></div>
+<div class="bar2"><div class="seg"><a>Hôm nay</a><a class="on">7 ngày</a><a>Tháng</a></div><label class="last">Chi nhánh<span class="inp">Tất cả chi nhánh</span></label></div>
+<div class="kpis"><div><small>Doanh thu</small><span class="text-num">18,4 tr VNĐ</span><small class="up">+12% so với kỳ trước, có lợi</small></div><div><small>Tỷ lệ sử dụng xe</small><span class="text-num">62%</span><small>+3% so với kỳ trước</small></div><div><small>Số đơn</small><span class="text-num">14</span><small>+2% so với kỳ trước</small></div><div><small>Thời gian thuê trung bình</small><span class="text-num">41 giờ</span><small>-1% so với kỳ trước</small></div><div><small>Sự cố</small><span class="text-num">2</span><small>0% so với kỳ trước</small></div><div class="bad"><small>Đơn quá hạn</small><span class="text-num">1</span><small class="dn">+100% so với kỳ trước, bất lợi</small></div></div>
+<div class="rp"><figure><figcaption class="text-h2">Doanh thu theo ngày</figcaption><div class="ch" id="ch"></div></figure><section><h2 class="text-h2">Theo chi nhánh</h2><table class="tb"><tr><th>Chi nhánh</th><th class="n">Doanh thu</th><th class="n">Số đơn</th><th class="n">Sử dụng</th></tr><tr><td>Chi nhánh Quận 1</td><td class="n">11,2 tr</td><td class="n">9</td><td class="n">71%</td></tr><tr><td>Chi nhánh Quận 3</td><td class="n">7,2 tr</td><td class="n">5</td><td class="n">49%</td></tr></table></section></div>
+<p class="demo">Số liệu trên màn này là dữ liệu minh họa của mẫu, không dùng trong ứng dụng.</p></main></div>
+<script src="mau.js"></script></body></html>

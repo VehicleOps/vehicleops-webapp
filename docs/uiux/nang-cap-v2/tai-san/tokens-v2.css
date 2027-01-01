@@ -1,0 +1,127 @@
+/* VehicleOps UI v2: thay khối :root trong frontend/packages/ui/src/styles.css.
+   Giữ nguyên mọi tên biến cũ để không phải sửa nơi đang dùng; chỉ đổi giá trị và thêm biến mới. */
+:root {
+  /* Nền nội dung: lạnh hơn bản cũ một chút để đi cùng navy của logo */
+  --color-bg: #f3f6f7;
+  --color-surface: #ffffff;
+  --color-surface-2: #e9eef1;
+  --color-border: #d5dde2;
+  --color-border-strong: #7b8c99; /* viền ô nhập, đạt 3:1 trên nền trắng */
+  --color-text: #13222f;
+  --color-muted: #51616e;
+
+  /* Hành động: giữ nguyên lục đậm của Figma và báo cáo */
+  --color-primary: #0f5c4d;
+  --color-primary-hover: #0b4a3e;
+  --color-primary-soft: #e3efeb;
+
+  /* Khung thương hiệu: header, thanh bên, hero, footer, nửa minh họa của trang đăng nhập */
+  --color-frame: #0b2239;
+  --color-frame-2: #15324d;      /* mục đang chọn, ô nổi trên khung */
+  --color-frame-line: #2c4862;   /* đường kẻ trên khung, chỉ để trang trí */
+  --color-frame-border: #6e8599; /* viền điều khiển trên khung, đạt 3:1 */
+  --color-on-frame: #ffffff;
+  --color-on-frame-muted: #b9c7d3;
+  --color-accent: #16beba;       /* teal của logo. CHỈ dùng trên --color-frame, không đặt chữ trắng lên trên */
+
+  --color-ai-bg: #eef0f8;
+  --color-ai-border: #c9cfe8;
+  --color-ai-text: #35407a;
+  --color-img-bg: #e6ecef;
+  --color-scrim: rgb(11 34 57 / 0.5);
+
+  /* Sáu sắc thái trạng thái: không đổi */
+  --tone-neutral-bg: #eceeeb;
+  --tone-neutral-fg: #5b665f;
+  --tone-waiting-bg: #ece6f7;
+  --tone-waiting-fg: #5b3fa0;
+  --tone-active-bg: #e2edf9;
+  --tone-active-fg: #1f5fa8;
+  --tone-good-bg: #e3f3ea;
+  --tone-good-fg: #1e7b4f;
+  --tone-attention-bg: #fbe5e3;
+  --tone-attention-fg: #b3261e;
+  --tone-warning-bg: #fbf0d6;
+  --tone-warning-fg: #8f5a00;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  /* Bo góc theo cấp: điều khiển 6, thẻ bấm được 8, lớp nổi 10. Vùng nội dung không bo. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-overlay: 10px;
+  --radius-pill: 999px;
+
+  /* Bóng chỉ dành cho thứ thật sự nổi lên trên trang: khung tìm xe, popover, hộp thoại */
+  --shadow-float: 0 12px 32px -12px rgb(11 34 57 / 0.35);
+
+  --font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Be Vietnam Pro', system-ui, sans-serif;
+
+  --ease: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --dur-fast: 110ms;
+  --dur-base: 160ms;
+  --dur-slow: 240ms;
+
+  --content-max: 1280px;
+}
+
+/* Thang chữ. Tiêu đề và số dùng --font-display; chữ đọc dùng --font-family. */
+.text-display { font: 700 clamp(38px, 5vw, 64px)/1.14 var(--font-display); letter-spacing: -0.005em; text-wrap: balance; }
+.text-section { font: 700 clamp(28px, 2.6vw, 36px)/1.22 var(--font-display); text-wrap: balance; }
+.text-h1 { font: 700 28px/36px var(--font-display); }
+.text-h2 { font: 600 20px/28px var(--font-display); }
+.text-title { font: 600 15px/22px var(--font-family); }
+.text-body-strong { font: 600 14px/22px var(--font-family); }
+.text-small { font: 400 13px/18px var(--font-family); }
+.text-small-strong { font: 600 13px/18px var(--font-family); }
+.text-num { font: 700 32px/40px var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* Mô-típ 1: biển số. Chỉ bọc biển kiểm soát thật (51A-123.45), không bọc mã đơn, không dùng làm nhãn trang trí. */
+.plate {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1.5px solid var(--color-text);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: 700 16px/22px var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* Mô-típ 2: vạch kẻ đường. Dùng ở hero, quy trình thuê, tiến trình đơn và chân trang; không dùng làm gạch phân cách chung. */
+.lane {
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--lane-color, var(--color-on-frame)) 0 36px, transparent 36px 64px);
+}
+
+/* Lưới mẫu xe không bao giờ để lẻ một thẻ ở hàng cuối, với mọi số lượng từ 2 trở lên. Chỉ áp cho trang chủ;
+   trang Tìm xe có cột bộ lọc nên giữ lưới tự chia cột. */
+@media (min-width: 1024px) {
+  #loai-xe .model-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--space-5); }
+  #loai-xe .model-grid > * { grid-column: span 2; }
+  /* dư 2 (2, 5, 8...): hai thẻ đầu rộng */
+  #loai-xe .model-grid > :first-child:nth-last-child(3n + 2),
+  #loai-xe .model-grid > :first-child:nth-last-child(3n + 2) + *,
+  /* dư 1 (4, 7, 10...): bốn thẻ đầu rộng */
+  #loai-xe .model-grid > :first-child:nth-last-child(3n + 4),
+  #loai-xe .model-grid > :first-child:nth-last-child(3n + 4) + *,
+  #loai-xe .model-grid > :first-child:nth-last-child(3n + 4) + * + *,
+  #loai-xe .model-grid > :first-child:nth-last-child(3n + 4) + * + * + * { grid-column: span 3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
