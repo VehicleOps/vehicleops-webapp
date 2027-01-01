@@ -1,0 +1,16 @@
+name: vehicleops-k6
+
+services:
+  k6:
+    image: grafana/k6:1.7.1
+    working_dir: /scripts
+    environment:
+      K6_BASE_URL: ${K6_BASE_URL:-http://host.docker.internal:3000}
+      K6_WEB_DASHBOARD: "true"
+      K6_WEB_DASHBOARD_PORT: "-1"
+      K6_WEB_DASHBOARD_EXPORT: /results/${K6_REPORT_FILE:-report.html}
+      K6_SUMMARY_EXPORT: /results/${K6_REPORT_FILE:-report.html}.json
+    volumes:
+      - ../performance:/scripts:ro
+      - ../performance/results:/results
+    command: run backend.js

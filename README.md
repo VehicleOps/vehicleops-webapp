@@ -302,6 +302,8 @@ Chưa có dịch vụ học máy. Điểm rủi ro dùng Bonus-Malus từ lịch
 
 ## Kiểm tra
 
+Kiểm thử hiệu năng API bằng Grafana k6 theo [hướng dẫn chạy smoke và tải](performance/README.md).
+
 ```powershell
 cd backend
 pnpm lint
