@@ -274,7 +274,9 @@ function orderView(o) {
     lateFee: o.lateFee || 0, extensionCount: o.extensionCount || 0, extensionAmount: (o.extensions || []).reduce((t, x) => t + x.amount, 0), reviewed: !!o.reviewId, cancelReason: o.cancelReason || null,
     priceSnapshot: o.priceSnapshot,
     deposit: d ? { id: d.id, status: d.status, amount: d.amount, txnRef: d.txnRef, holdbackAmount: d.holdbackAmount || 0, holdbackUntil: d.holdbackUntil || null,
-      debtAmount: d.debtAmount || 0, refundAmount: d.refundAmount || 0, forfeitAmount: d.forfeitAmount || 0, deductedAmount: d.deductedAmount || 0 } : null,
+      debtAmount: d.debtAmount || 0, refundAmount: d.refundAmount || 0, forfeitAmount: d.forfeitAmount || 0, deductedAmount: d.deductedAmount || 0,
+      // Cung dieu kien voi back-end: dang giu coc va don con su co cho xu ly.
+      awaitingIncident: d.status === 'HOLDBACK' && db.incidents.some((i) => i.rentalOrderId === o.id && ['RECORDED', 'VERIFIED', 'PROPOSAL', 'DISPUTED'].includes(i.status)) } : null,
   };
 }
 const HANDED_OVER = ['IN_PROGRESS', 'OVERDUE', 'RETURNED', 'OPERATIONALLY_CLOSED', 'SETTLED'];

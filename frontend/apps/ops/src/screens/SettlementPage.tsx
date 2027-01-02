@@ -62,7 +62,7 @@ export function SettlementPage() {
             </dl>
           </section>
           {holdback > 0 ? (
-            <Banner tone="info">Một phần cọc được giữ dự phòng cho vi phạm giao thông hoặc khoản phát sinh phát hiện sau; phần này hoàn khi hết thời gian giữ.</Banner>
+            <Banner tone="info">{deposit.awaitingIncident ? 'Phần cọc này đang được giữ để chờ kết quả xử lý sự cố.' : 'Một phần cọc được giữ dự phòng cho vi phạm giao thông hoặc khoản phát sinh phát hiện sau; phần này hoàn khi hết thời gian giữ.'}</Banner>
           ) : null}
           {deductions.filter((d) => d.status === 'PENDING' && d.kind !== 'RENTAL').map((d) => (
             <Link key={d.id} className="btn btn--secondary btn--md" to={'/don/' + id + '/thu-tien?muc=phi&phi=' + d.id}>
@@ -70,7 +70,7 @@ export function SettlementPage() {
             </Link>
           ))}
           <RefundPanel orderId={id} pendingCashRefund={pendingCashRefund} />
-          {debt > 0 ? <Banner tone="attention">Khách còn thiếu {formatMoney(debt)} sau khi khấu trừ. Thu phần thiếu tại quầy hoặc ghi nhận sau.</Banner> : pendingCashRefund === undefined ? <Banner tone="good">Đã quyết toán, chờ hoàn tiền cho khách.</Banner> : pendingCashRefund > 0 ? <Banner tone="waiting">Chờ hoàn cọc tại quầy · {formatMoney(pendingCashRefund)}</Banner> : null}
+          {debt > 0 ? <Banner tone="attention">Khách còn thiếu {formatMoney(debt)} sau khi khấu trừ. Thu phần thiếu tại quầy hoặc ghi nhận sau.</Banner> : pendingCashRefund === undefined ? (deposit.refundAmount > 0 ? <Banner tone="good">Đã quyết toán, chờ hoàn tiền cho khách.</Banner> : null) : pendingCashRefund > 0 ? <Banner tone="waiting">Chờ hoàn cọc tại quầy · {formatMoney(pendingCashRefund)}</Banner> : null}
         </>
       )}
       <BottomActionBar>

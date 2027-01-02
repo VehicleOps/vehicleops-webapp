@@ -134,6 +134,23 @@ describe('TN-08b/c/d Quyết toán', () => {
     expect(screen.queryByRole('link', { name: 'Thu tiền tại quầy' })).not.toBeInTheDocument();
   });
 
+  // Mock bọc cọc trong `deposit`; back-end thật trả phẳng, có `pendingCashRefund`.
+  const held = { id: 'D', amount: 5000000, status: 'HOLDBACK', holdbackAmount: 5000000, holdbackUntil: '2099-12-30T00:00:00+07:00', refundAmount: 0, debtAmount: 0, deductedAmount: 0, awaitingIncident: true };
+  it.each([
+    ['mock', { rentalOrderId: 'DT-1', deposit: held, deductions: [], refunds: [], lateFee: 0 }],
+    ['back-end thật', { ...held, rentalOrderId: 'DT-1', heldAmount: 5000000, deductions: [], pendingCashRefund: 0, pendingRentalRefund: 0 }],
+  ])('còn sự cố chờ xử lý (%s): nói rõ lý do giữ cọc, không báo chờ hoàn tiền', async (_name, body) => {
+    stubApi(({ path }) => {
+      if (path === '/rental-orders/DT-1') return { body: makeOrder({ status: 'OPERATIONALLY_CLOSED', allowedActions: [] }), headers: { ETag: '"v1"' } };
+      if (path === '/rental-orders/DT-1/deposit') return { body };
+      return undefined;
+    });
+    renderApp('/don/DT-1/quyet-toan');
+    expect(await screen.findByText('Phần cọc này đang được giữ để chờ kết quả xử lý sự cố.')).toBeInTheDocument();
+    expect(screen.queryByText(/vi phạm giao thông/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/chờ hoàn tiền/)).not.toBeInTheDocument();
+  });
+
   it('d: khách còn thiếu thì có lối thu tiền công nợ', async () => {
     stubApi(settle({ status: 'DEBT', deductedAmount: 5000000, debtAmount: 300000 }));
     renderApp('/don/DT-1/quyet-toan');
