@@ -57,7 +57,7 @@ export function DocumentsPage() {
       if (query.data?.order.rentalFeeDue !== undefined) {
         navigate('/don/' + id + '/giao-xe/kiem-tra');
       } else {
-        navigate('/bien-ban/' + crypto.randomUUID() + '?don=' + id + '&loai=HANDOVER');
+        navigate('/bien-ban/' + crypto.randomUUID() + '?don=' + id + '&loai=HANDOVER', { state: { fresh: true } });
       }
     },
     onError: (error) => {

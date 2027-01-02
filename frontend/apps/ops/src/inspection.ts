@@ -19,7 +19,9 @@ export const GROUP_ITEMS: Partial<Record<Group, { code: string; label: string }[
 export const MIN_PHOTOS: Partial<Record<Group, number>> = { ODO: 1, NGOAI_THAT: 4 };
 
 export type Condition = 'OK' | 'DAMAGED';
-export interface PhotoRef { ref: UploadRef; name: string }
+/** `ref` là ảnh đang chờ tải (`$upload`) hoặc mã tệp đã có trên máy chủ; chuỗi đi qua hàng đợi nguyên vẹn, không tải lại. */
+export interface PhotoRef { ref: UploadRef | string; name: string }
+export const photoId = (p: PhotoRef) => (typeof p.ref === 'string' ? p.ref : p.ref.$upload);
 export interface SectionState {
   saved: boolean;
   odo: string;
@@ -28,7 +30,40 @@ export interface SectionState {
   photos: PhotoRef[];
 }
 export type SectionMap = Record<Group, SectionState>;
-export interface InspectionDraft { started: boolean; sections: SectionMap }
+export interface InspectionDraft {
+  started: boolean;
+  sections: SectionMap;
+  /** `false`: chưa sửa gì trên máy này (bản vừa tạo hoặc chép từ máy chủ). */
+  edited?: boolean;
+  origin?: 'new' | 'server';
+}
+export interface ServerSection { items?: { code: string; condition: string; note?: string }[]; odo?: number; energyLevel?: number; photoFileIds?: string[] }
+
+/** Bản nháp có công việc của NVVH thì được ưu tiên hơn dữ liệu máy chủ. Bản cũ không có cờ `edited` thì xét nội dung. */
+export function hasLocalWork(d: InspectionDraft): boolean {
+  return d.edited ?? GROUPS.some((g) => {
+    const s = d.sections[g];
+    return s.saved || s.photos.length > 0 || s.odo !== '' || s.energy !== '' || Object.values(s.items).some((i) => i.condition === 'DAMAGED' || i.note !== '');
+  });
+}
+
+/** Dựng lại bản nháp từ các nhóm đã lưu trên máy chủ. */
+export function draftFromServer(sections: Partial<Record<Group, ServerSection>>): InspectionDraft {
+  const draft: InspectionDraft = { ...emptyDraft(), started: true, edited: false, origin: 'server' };
+  for (const g of GROUPS) {
+    const server = sections[g];
+    if (!server) continue;
+    const base = emptySection(g);
+    draft.sections[g] = {
+      saved: true,
+      odo: server.odo === undefined ? '' : String(server.odo),
+      energy: server.energyLevel === undefined ? '' : String(server.energyLevel),
+      items: { ...base.items, ...Object.fromEntries((server.items ?? []).map((i) => [i.code, { condition: i.condition as Condition, note: i.note ?? '' }])) },
+      photos: (server.photoFileIds ?? []).map((ref, n) => ({ ref, name: `Ảnh ${n + 1}` })),
+    };
+  }
+  return draft;
+}
 
 export function emptySection(group: Group): SectionState {
   return {

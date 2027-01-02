@@ -103,7 +103,7 @@ export function PreHandoverPage() {
       </div>
       <div className="ops-split__aside">
         <BottomActionBar note={ready ? undefined : 'Cần giữ cọc và hợp đồng đã chấp nhận trước khi giao xe.'}>
-          <Button size="lg" disabled={!ready || blocked} onClick={() => navigate(next())}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
+          <Button size="lg" disabled={!ready || blocked} onClick={() => navigate(next(), { state: { fresh: !pickup } })}>{!documentsOk ? 'Tiếp: kiểm tra giấy tờ' : needsRent ? 'Thu tiền thuê tại quầy' : 'Tiếp: biên bản bàn giao'}</Button>
         </BottomActionBar>
       </div>
       </div>

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Check } from 'lucide-react';
+import { ApiError } from '@vehicleops/api-client';
 import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, compressImage, BottomActionBar, Button, ConfirmDialog, PhotoPicker, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { guardMessage } from '@vehicleops/domain';
 import type { PhotoItem } from '@vehicleops/ui';
 import { ErrorBanner } from '../ErrorBanner';
-import { GROUPS, GROUP_ITEMS, GROUP_LABEL, emptyDraft, missingOf, sectionBody } from '../inspection';
-import type { Condition, Group, InspectionDraft, SectionState } from '../inspection';
+import { GROUPS, GROUP_ITEMS, GROUP_LABEL, draftFromServer, emptyDraft, hasLocalWork, missingOf, photoId, sectionBody } from '../inspection';
+import type { Condition, Group, InspectionDraft, SectionState, ServerSection } from '../inspection';
 import { useOnlineNow } from '../lib';
 import { opsDrafts, opsQueue, useQueuedCommands } from '../offline';
 
@@ -26,10 +27,16 @@ export function InspectionPage() {
   const odoHint = params.get('odo') ?? '';
   const energyHint = params.get('nl') ?? '';
   const navigate = useNavigate();
+  const location = useLocation();
+  // Màn gọi vừa sinh mã mới thì chắc chắn máy chủ chưa có biên bản; dấu này chỉ dùng một lần.
+  const fresh = useRef(Boolean((location.state as { fresh?: boolean } | null)?.fresh));
   const online = useOnlineNow();
   const draftKey = `inspection:${id}`;
   const [draft, setDraft] = useState<InspectionDraft | null>(null);
-  const [restored, setRestored] = useState(false);
+  const [restored, setRestored] = useState<'draft' | 'server' | null>(null);
+  const [locked, setLocked] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Group | null>('ODO');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -41,41 +48,69 @@ export function InspectionPage() {
   const queued = useQueuedCommands(id);
   const failed = queued.filter((c) => c.status === 'failed');
 
-  // Khôi phục bản nháp; chưa có thì bắt đầu một biên bản mới (K01 xếp hàng đợi, an toàn khi ngoại tuyến).
+  // Thứ tự nguồn: bản nháp đã sửa trên máy, rồi dữ liệu máy chủ, rồi biên bản mới (K01 xếp hàng đợi, an toàn khi ngoại tuyến).
+  // Không đọc được máy chủ mà cũng không biết biên bản là mới thì báo lỗi, không hiện biểu mẫu rỗng.
   useEffect(() => {
     let active = true;
     void (async () => {
-      const saved = await opsDrafts.load<InspectionDraft>(draftKey).catch(() => undefined);
-      const base = saved?.value ?? emptyDraft();
-      if (!saved && type === 'RETURN') {
+      const saved = (await opsDrafts.load<InspectionDraft>(draftKey).catch(() => undefined))?.value;
+      let base: InspectionDraft | undefined;
+      let source: 'draft' | 'server' | null = null;
+      if (saved && hasLocalWork(saved)) {
+        base = saved;
+        source = 'draft';
+      } else if (saved || !fresh.current) {
+        try {
+          const view = (await internalApi.get<{ status?: string; sections?: Partial<Record<Group, ServerSection>> }>(`/inspections/${id}`)).data;
+          if (view.status && view.status !== 'IN_PROGRESS') {
+            if (active) setLocked(view.status);
+            return;
+          }
+          base = draftFromServer(view.sections ?? {});
+          if (Object.keys(view.sections ?? {}).length > 0) source = 'server';
+        } catch (e) {
+          const missing = e instanceof ApiError && e.status === 404;
+          if (!missing && !saved?.origin) {
+            if (active) setLoadError(e);
+            return;
+          }
+          base = saved;
+        }
+      }
+      base ??= { ...emptyDraft(), edited: false, origin: 'new' };
+      if (type === 'RETURN') {
         // Số km và mức năng lượng đã ghi lúc nhận lại xe được điền sẵn (chưa lưu nhóm).
-        base.sections.ODO.odo = odoHint;
-        base.sections.NHIEN_LIEU.energy = energyHint;
+        const { ODO, NHIEN_LIEU } = base.sections;
+        if (!ODO.odo) ODO.odo = odoHint;
+        if (!NHIEN_LIEU.energy) NHIEN_LIEU.energy = energyHint;
       }
       if (!active) return;
       if (!base.started) {
         await opsQueue.enqueue({ recordKey: id, method: 'PUT', path: `/inspections/${id}`, body: { rentalOrderId: orderId, type } });
         base.started = true;
-        await opsDrafts.save(draftKey, base).catch(() => undefined);
       }
-      if (active) {
-        setDraft(base);
-        setRestored(Boolean(saved && saved.value.started));
+      await opsDrafts.save(draftKey, base).catch(() => undefined);
+      if (!active) return;
+      setDraft(base);
+      setRestored(source);
+      if (fresh.current) {
+        fresh.current = false;
+        navigate({ search: location.search }, { replace: true, state: null });
       }
     })();
     return () => {
       active = false;
     };
-  }, [draftKey, id, orderId, type, odoHint, energyHint]);
+  }, [draftKey, id, orderId, type, odoHint, energyHint, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = useCallback((next: InspectionDraft) => {
+  const update = useCallback((change: InspectionDraft) => {
+    const next = { ...change, edited: true };
     setDraft(next);
     void opsDrafts.save(draftKey, next).catch(() => undefined);
   }, [draftKey]);
 
-  if (!draft) return <SkeletonList rows={4} />;
   const patchSection = (g: Group, change: Partial<SectionState>) =>
-    update({ ...draft, sections: { ...draft.sections, [g]: { ...draft.sections[g], ...change, saved: false } } });
+    draft && update({ ...draft, sections: { ...draft.sections, [g]: { ...draft.sections[g], ...change, saved: false } } });
 
   async function addPhotos(g: Group, files: File[]) {
     if (!draft) return;
@@ -100,8 +135,8 @@ export function InspectionPage() {
     if (next) setOpen(next);
   }
 
-  const allSaved = GROUPS.every((g) => draft.sections[g].saved && !missingOf(g, draft.sections[g]));
-  const savedCount = GROUPS.filter((g) => draft.sections[g].saved).length;
+  const allSaved = !!draft && GROUPS.every((g) => draft.sections[g].saved && !missingOf(g, draft.sections[g]));
+  const savedCount = GROUPS.filter((g) => draft?.sections[g].saved).length;
 
   /** Đồng bộ hàng đợi rồi gửi biên bản (K02). Cần mạng. */
   async function submit() {
@@ -147,13 +182,50 @@ export function InspectionPage() {
     }
   }
 
+  const voidDialog = voiding ? (
+        <ConfirmDialog title="Hủy biên bản?" kind="danger" confirmLabel="Hủy biên bản" pending={busy} onConfirm={() => void voidInspection()} onCancel={() => setVoiding(false)}>
+          <div className="stack" style={{ gap: 'var(--space-2)' }}>
+            <p style={{ margin: 0 }}>Biên bản lập nhầm sẽ bị hủy và không dùng lại được.</p>
+            <TextArea label="Lý do" required value={voidReason} onChange={(e) => setVoidReason(e.target.value)} />
+          </div>
+        </ConfirmDialog>
+      ) : null;
+
+  if (loadError) {
+    return (
+      <div className="stack">
+        <Link to={`/don/${orderId}`} className="link">← Đơn {orderId}</Link>
+        <ErrorBanner error={loadError} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} />
+        <Banner tone="warning">Chưa tải được biên bản nên chưa thể sửa. Dữ liệu đã lưu không bị mất; thử lại khi có mạng.</Banner>
+      </div>
+    );
+  }
+  if (locked) {
+    return (
+      <div className="stack">
+        <Link to={`/don/${orderId}`} className="link">← Đơn {orderId}</Link>
+        <ErrorBanner error={error} />
+        <Banner tone="info">{locked === 'RECORDED' ? 'Biên bản đã gửi, đang chờ khách xác nhận nên không sửa được.' : 'Biên bản này không còn sửa được.'}</Banner>
+        {locked === 'RECORDED' ? (
+          <BottomActionBar>
+            <Button kind="ghost" onClick={() => setVoiding(true)} disabled={!online}>Hủy biên bản lập nhầm</Button>
+            <Button size="lg" onClick={() => navigate(`/bien-ban/${id}/xac-nhan?don=${orderId}&loai=${type}`)}>Sang khách xác nhận</Button>
+          </BottomActionBar>
+        ) : null}
+        {voidDialog}
+      </div>
+    );
+  }
+  if (!draft) return <SkeletonList rows={4} />;
+
   return (
     <div className="stack">
       <Link to={`/don/${orderId}`} className="link">← Đơn {orderId}</Link>
       <h1 className="text-h1" style={{ margin: 0 }}>{type === 'RETURN' ? 'Biên bản nhận lại' : 'Biên bản bàn giao'}</h1>
       <div className="ops-split">
       <div className="stack">
-        {restored ? <Banner tone="info">Đã khôi phục bản nháp biên bản đang lập dở.</Banner> : null}
+        {restored === 'draft' ? <Banner tone="info">Đã khôi phục bản nháp biên bản đang lập dở.</Banner> : null}
+        {restored === 'server' ? <Banner tone="info">Đã nạp lại nội dung biên bản đã lưu. Sửa nhóm cần chỉnh rồi lưu nhóm đó.</Banner> : null}
         {!online ? <Banner tone="warning">Đang ngoại tuyến. Vẫn lập biên bản được; dữ liệu và ảnh sẽ đồng bộ khi có mạng.</Banner> : null}
         {failed.length > 0 ? (
           <Banner tone="attention">
@@ -181,7 +253,7 @@ export function InspectionPage() {
           const missing = missingOf(g, s);
           const expanded = open === g;
           const photos: PhotoItem[] = s.photos.map((p) => ({
-            id: p.ref.$upload, name: p.name, status: 'queued', ...(previews[p.ref.$upload] && { previewUrl: previews[p.ref.$upload] as string }),
+            id: photoId(p), name: p.name, status: typeof p.ref === 'string' ? 'done' : 'queued', ...(previews[photoId(p)] && { previewUrl: previews[photoId(p)] as string }),
           }));
           return (
             <section key={g} className="expandable" aria-label={GROUP_LABEL[g]}>
@@ -215,7 +287,7 @@ export function InspectionPage() {
                     );
                   })}
                   <PhotoPicker label={MIN_LABEL(g)} items={photos} max={MAX_PHOTOS} onAdd={(files) => void addPhotos(g, files)}
-                    onRemove={(pid) => patchSection(g, { photos: s.photos.filter((p) => p.ref.$upload !== pid) })} />
+                    onRemove={(pid) => patchSection(g, { photos: s.photos.filter((p) => photoId(p) !== pid) })} />
                   {missing ? <p className="field__note">{missing}</p> : null}
                   <div className="row" style={{ justifyContent: 'flex-end' }}>
                     <Button disabled={Boolean(missing)} onClick={() => void saveGroup(g)}>{s.saved ? <><Check size={16} aria-hidden="true" /> Đã lưu</> : 'Lưu nhóm'}</Button>
@@ -239,14 +311,7 @@ export function InspectionPage() {
       </div>
       </div>
 
-      {voiding ? (
-        <ConfirmDialog title="Hủy biên bản?" kind="danger" confirmLabel="Hủy biên bản" pending={busy} onConfirm={() => void voidInspection()} onCancel={() => setVoiding(false)}>
-          <div className="stack" style={{ gap: 'var(--space-2)' }}>
-            <p style={{ margin: 0 }}>Biên bản lập nhầm sẽ bị hủy và không dùng lại được.</p>
-            <TextArea label="Lý do" required value={voidReason} onChange={(e) => setVoidReason(e.target.value)} />
-          </div>
-        </ConfirmDialog>
-      ) : null}
+      {voidDialog}
     </div>
   );
 }

@@ -33,7 +33,8 @@ export function ReturnPage() {
   async function openInspection(params: string) {
     const key = returnInspectionKey(id);
     const saved = await opsDrafts.load<string>(key).catch(() => undefined);
-    const inspectionId = query.data?.order.returnInspectionId ?? saved?.value ?? crypto.randomUUID();
+    const known = query.data?.order.returnInspectionId ?? saved?.value;
+    const inspectionId = known ?? crypto.randomUUID();
     if (query.data?.order.returnInspectionId) {
       const view = await internalApi.get<{ status: string }>('/inspections/' + inspectionId);
       if (view.data.status === 'RECORDED') {
@@ -42,7 +43,7 @@ export function ReturnPage() {
       }
     }
     if (!saved) await opsDrafts.save(key, inspectionId).catch(() => undefined);
-    navigate(`/bien-ban/${inspectionId}?don=${id}&loai=RETURN${params}`);
+    navigate(`/bien-ban/${inspectionId}?don=${id}&loai=RETURN${params}`, { state: { fresh: !known } });
   }
 
   const open = useMutation({ mutationFn: openInspection });
