@@ -1,3 +1,27 @@
+/* Phông dự phòng cùng bề rộng và độ cao với Barlow Semi Condensed, để tiêu đề không đổi số dòng khi phông thật về.
+   Số đo: bề rộng so với Arial trên các tiêu đề của ứng dụng; ascent 1000, descent 200 trên 1000 đơn vị. */
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-weight: 600;
+  src: local('Arial'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 86.5%;
+  ascent-override: 115.61%;
+  descent-override: 23.12%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-weight: 700;
+  src: local('Arial'), local('Roboto'), local('Liberation Sans');
+  size-adjust: 87.8%;
+  ascent-override: 113.9%;
+  descent-override: 22.78%;
+  line-gap-override: 0%;
+}
+
+/* Chỉ trang khách dùng phông dự phòng: ở Quản trị chính sách nó gây dịch bố cục trên điện thoại. */
+:root { --font-display: 'Barlow Semi Condensed', 'Barlow Fallback', 'Be Vietnam Pro', system-ui, sans-serif; }
+
 /* Khung phân hệ Khách hàng (CLAUDE.md Mục 5.1, 7.0): thanh trên 64 px, nội dung tối đa 1184 px, lề 48 px. */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .nav { background: var(--color-surface); border-bottom: 1px solid var(--color-border); }

@@ -3,27 +3,6 @@
 @import '@fontsource/barlow-semi-condensed/600.css';
 @import '@fontsource/barlow-semi-condensed/700.css';
 
-/* Phông dự phòng cùng bề rộng và độ cao với Barlow Semi Condensed, để tiêu đề không đổi số dòng khi phông thật về.
-   Số đo: bề rộng so với Arial trên các tiêu đề của ứng dụng; ascent 1000, descent 200 trên 1000 đơn vị. */
-@font-face {
-  font-family: 'Barlow Fallback';
-  font-weight: 600;
-  src: local('Arial'), local('Roboto'), local('Liberation Sans');
-  size-adjust: 86.5%;
-  ascent-override: 115.61%;
-  descent-override: 23.12%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: 'Barlow Fallback';
-  font-weight: 700;
-  src: local('Arial'), local('Roboto'), local('Liberation Sans');
-  size-adjust: 87.8%;
-  ascent-override: 113.9%;
-  descent-override: 22.78%;
-  line-gap-override: 0%;
-}
-
 :root {
   /* Nền nội dung: lạnh hơn bản cũ một chút để đi cùng navy của logo */
   --color-bg: #f3f6f7;
@@ -90,7 +69,7 @@
   --shadow-float: 0 12px 32px -12px rgb(11 34 57 / 0.35);
 
   --font-family: 'Be Vietnam Pro', system-ui, sans-serif;
-  --font-display: 'Barlow Semi Condensed', 'Barlow Fallback', 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Be Vietnam Pro', system-ui, sans-serif;
 
   --ease: cubic-bezier(0.2, 0, 0.38, 0.9);
   --dur-fast: 110ms;
