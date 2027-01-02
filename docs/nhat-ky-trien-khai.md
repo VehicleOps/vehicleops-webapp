@@ -411,3 +411,16 @@ Kiểm tra: typecheck, lint qua; 295 test đơn vị qua (4 ca tích hợp bỏ 
 Chưa làm: các lỗi 401 trong console khi mở trang lúc chưa đăng nhập (là lần thử khôi phục phiên bằng cookie; muốn bỏ phải đoán trước có phiên hay không). Ô `datetime-local` vẫn hiển thị theo ngôn ngữ trình duyệt, chỉ thêm dòng đọc lại bên dưới.
 
 Kiểm tra: typecheck, lint, build qua; 296 test đơn vị, 112 ca E2E qua.
+
+## Vòng sửa cuối trước demo (02/01/2027)
+
+Đã sửa, mỗi lỗi một commit: thanh tab che nút chính ở điện thoại (`7f551d2`); mock từ chối nhân viên xác nhận hợp đồng tại quầy (`dce10f7`); màn Khách xác nhận tràn ngang do nhãn dài trong bảng `.kv`, không phải do khung chữ ký (`ff3cf2e`); mock thiếu đơn Đã nhận lại ở Việc hôm nay (`a88e2d7`).
+
+Kiểm tra: typecheck, lint, build qua; test 452 qua, 4 bỏ qua; e2e 124 qua; e2e:pwa 5 qua; `node demo.js --auto` chạy hết 9 cảnh. Chỉ thử với mock, chưa chạy với back-end thật.
+
+Lỗi còn lại, chưa sửa:
+
+- Mô tả sự cố do mock tạo từ đối chiếu biên bản hiện mã thô ("Sai lệch nhóm NGOAI_THAT, mục VO: OK thành DAMAGED"). `incidentDescription` chỉ đổi được dạng câu của back-end, mock ghi dạng khác (`demo-api/domain.js`).
+- Hộp thư quyết định và trang chi tiết biên bản hiện mã biên bản dạng UUID thay cho dạng `BB-xxxx`.
+- Màn 375 × 600 (bàn phím mở): khi mới chạm vào ô Mô tả ở Ghi nhận sự cố, đáy ô nằm sau thanh nút khoảng 37 px. Con trỏ vẫn thấy, gõ thêm dòng thì ô tự lên trên.
+- Mock chưa khớp back-end: `allowedActions` của đơn chỉ trả `contract/accept` cho khách; `GET /rental-orders/{id}/contract` từ chối ROM; ROM trong mock xem được đơn của mọi chi nhánh.
