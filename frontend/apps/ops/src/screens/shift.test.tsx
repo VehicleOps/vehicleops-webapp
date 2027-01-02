@@ -7,7 +7,7 @@ import { renderApp, stubApi } from '../test-utils';
 import type { Handler } from '../test-utils';
 
 afterEach(async () => {
-  vi.unstubAllGlobals();
+  { vi.unstubAllGlobals(); vi.unstubAllEnvs(); };
   for (const c of await opsQueue.commands()) await opsQueue.discard(c.id);
 });
 
@@ -222,7 +222,8 @@ describe('TN-10 Tiếp nhận ca', () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/acknowledge'))?.headers.get('If-Match')).toBe('"h1"'));
   });
 
-  it('báo chênh lệch gửi mục và mô tả', async () => {
+  it.each(['test', 'demo'])('báo chênh lệch gửi mục, số đếm và mô tả (chế độ %s)', async (mode) => {
+    vi.stubEnv('MODE', mode);
     const calls = stubApi((r) => (r.path.endsWith('/discrepancies') ? { body: handover('DISCREPANCY', { id: 'BG-2' }) } : get(handover('SUBMITTED', { id: 'BG-2', submittedBy: 'NV-9' }))(r)));
     renderApp('/ca/tiep-nhan/BG-2');
     const user = userEvent.setup();

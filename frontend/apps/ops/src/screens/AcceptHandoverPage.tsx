@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDateTime, formatMoney, statusPresentation } from '@vehicleops/domain';
-import { internalApi, isDemoApi } from '@vehicleops/internal-auth';
+import { internalApi } from '@vehicleops/internal-auth';
 import { Banner, BottomActionBar, Button, Checkbox, Select, SkeletonList, StatusBadge, TextArea, TextInput } from '@vehicleops/ui';
 import { ErrorBanner, fieldErrorsOf } from '../ErrorBanner';
 import { useOnlineNow } from '../lib';
@@ -27,7 +27,7 @@ export function AcceptHandoverPage() {
   const [reporting, setReporting] = useState(false);
   const [type, setType] = useState('CASH');
   const [counted, setCounted] = useState('');
-  const needsCount = type === 'CASH' && !isDemoApi();
+  const needsCount = type === 'CASH';
   const [description, setDescription] = useState('');
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ['shift-handovers'] });
