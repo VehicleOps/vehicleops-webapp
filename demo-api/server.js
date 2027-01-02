@@ -930,7 +930,10 @@ async function handle(req, res) {
       return send(res, 200, { orderId: o.id, ready: conds.every((c) => c.ok), conditions: conds });
     }
     if (m === 'POST' && sub === '/contract/accept') {
-      if (u.role !== 'CUSTOMER') return problem(res, 403, null, 'Chi khach hang xac nhan hop dong');
+      // Như back-end: chính khách, hoặc NVVH, ROM của chi nhánh giao làm cùng khách tại quầy.
+      const staff = ['NVVH', 'ROM'].includes(u.role) && u.branches.includes(o.pickupBranchId);
+      if (u.role !== 'CUSTOMER' && !staff) return problem(res, 403, null, 'Không được xác nhận hợp đồng của đơn này');
+      if (o.status !== 'CONFIRMED' || o.contractAccepted) return problem(res, 409, 'INVALID_TRANSITION', 'Đơn không ở trạng thái chờ xác nhận hợp đồng', { currentStatus: o.status });
       o.contractAccepted = true; o.version++; return send(res, 200, orderViewFor(u, o), { ETag: etag(o) });
     }
     if (m === 'POST' && sub === '/cancel') {
