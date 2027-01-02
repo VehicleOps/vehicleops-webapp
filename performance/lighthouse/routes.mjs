@@ -13,7 +13,7 @@ export const ROUTES = [
   ...group('ops', null, ['/dang-nhap']),
   ...group('ops', 'nvvh-q1', [
     '/ca', '/viec-hom-nay', '/tao-don', '/don/{inProgress}', '/don/{inProgress}/dong-thoi-gian', '/don/{confirmed}/giao-xe/kiem-tra', '/don/{confirmed}/giao-xe/giay-to',
-    '/don/{confirmed}/thu-tien', '/don/{inProgress}/nhan-lai', '/don/{returned}/doi-chieu', '/don/{returned}/quyet-toan', '/don/{inProgress}/gia-han',
+    '/don/{confirmed}/thu-tien', '/don/{inProgress}/nhan-lai', '/don/{returned}/doi-chieu?bb={returnInspection}', '/don/{returned}/quyet-toan', '/don/{inProgress}/gia-han',
     '/bien-ban/{returnInspection}', '/bien-ban/{returnInspection}/xac-nhan', '/xe/XE-06/san-sang', '/su-co', '/su-co/moi', '/su-co/{incident}', '/bao-duong/{maintenance}', '/ca/ban-giao', '/ca/tiep-nhan/{handover}',
   ]),
   ...group('admin', null, ['/dang-nhap']),

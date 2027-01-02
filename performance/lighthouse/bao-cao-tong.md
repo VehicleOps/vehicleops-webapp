@@ -45,10 +45,10 @@ Số mốc cũ trong `baseline-01-01-2027.csv` (3 lượt) không dùng trong b�
 
 Các đường dẫn chỉ chuyển hướng (`/`, `/doi-xe`, `/su-co`, `/bao-cao`, `/dich-vu` ở app nội bộ) không tính là màn. 404 của app khách đã đo qua `/khong-co-trang`.
 
-**Màn chỉ đo được trạng thái lỗi** (do mock) hoặc hiện kèm lỗi. Hai màn đầu không tính vào số màn đạt và không nằm trong hai bảng tổng hợp ở mục 4:
-- `/ca/ban-giao` (Tác nghiệp): `/shifts/current` trả 404, màn chỉ có thông báo lỗi.
-- `/don/{returned}/doi-chieu` (Tác nghiệp): giao diện gọi `/inspections//diff` với mã rỗng và nhận 404. Lỗi này có từ trước đợt hiệu năng.
-- `/ca` (Tác nghiệp): có thông báo lỗi do cùng endpoint, phần còn lại hiện đủ.
+**Màn chỉ đo được trạng thái lỗi** (do cấu hình đo) hoặc hiện kèm lỗi. Hai màn đầu không tính vào số màn đạt và không nằm trong hai bảng tổng hợp ở mục 4:
+- `/ca/ban-giao` (Tác nghiệp): màn chỉ có thông báo lỗi. Bản build thường gọi `/shifts/current`, mock không có endpoint này nên trả 404. Chế độ demo bỏ qua lời gọi này; back-end thật có endpoint.
+- `/don/{returned}/doi-chieu` (Tác nghiệp): giao diện gọi `/inspections//diff` với mã rỗng và nhận 404. Do đường dẫn đo thiếu tham số `bb`; luồng thật từ bước khách xác nhận có truyền tham số này. `routes.mjs` đã sửa cho lần đo sau; số trong bảng là của lần đo cũ.
+- `/ca` (Tác nghiệp): có thông báo lỗi do cùng nguyên nhân với `/ca/ban-giao`, phần còn lại hiện đủ.
 
 Chưa đo riêng thời gian từ thao tác đến khi nội dung dùng được cho các luồng SPA, trừ bảng ở `buoc-1.md`.
 
