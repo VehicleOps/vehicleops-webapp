@@ -42,6 +42,11 @@
   html:has(.ops-shell .action-bar__buttons > :nth-child(3)) { scroll-padding-bottom: calc(var(--ops-tabbar-height) + 220px); }
 }
 
+/* Nhãn dài trong bảng cặp nhãn, giá trị được xuống dòng thay vì đẩy trang rộng hơn màn hình. */
+@media (max-width: 767px) {
+  .ops-main .kv { grid-template-columns: fit-content(60%) minmax(0, 1fr); }
+}
+
 /* Danh sách việc: các dòng cùng nhóm liền nhau thành một khối. */
 .work-list { list-style: none; margin: 0; padding: 0; overflow: hidden; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .work-list > li + li { border-top: 1px solid var(--color-border); }
