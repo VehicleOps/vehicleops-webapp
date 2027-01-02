@@ -583,7 +583,7 @@ module.exports = (H) => {
       const nameOf = (id) => (dom.userById(id) || {}).name || null;
       const pick = (f) => mine.filter(f).map((o) => ({ rentalOrderId: o.id, status: o.status, pickupAt: o.pickupAt, returnAt: o.returnAt, vehicleId: o.vehicleId, ...vehicleRef(o.vehicleId), customerName: nameOf(o.customerId) }));
       return send(res, 200, { date: today(), branchIds: u.branches,
-        pickups: pick((o) => o.status === 'CONFIRMED'), returns: pick((o) => o.status === 'IN_PROGRESS'), overdue: pick((o) => o.status === 'OVERDUE'),
+        pickups: pick((o) => o.status === 'CONFIRMED'), returns: pick((o) => o.status === 'IN_PROGRESS' || o.status === 'RETURNED'), overdue: pick((o) => o.status === 'OVERDUE'),
         readinessChecks: Object.values(db().vehicles).filter((v) => u.branches.includes(v.branchId) && v.status === 'CLEANING').map((v) => ({ vehicleId: v.id, status: v.status, ...vehicleRef(v.id) })),
         incidentsToVerify: db().incidents.filter((i) => u.branches.includes(i.branchId) && i.status === 'RECORDED').map((i) => ({ incidentId: i.id, type: i.type, verifyDeadlineAt: i.verifyDeadlineAt, createdAt: i.createdAt, description: i.description, reportedByName: actorName(i.reportedBy), ...vehicleRef(i.vehicleId),
           customerName: i.rentalOrderId && db().orders[i.rentalOrderId] ? nameOf(db().orders[i.rentalOrderId].customerId) : null })),
