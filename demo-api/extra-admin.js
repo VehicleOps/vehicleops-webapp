@@ -98,7 +98,7 @@ module.exports = (H) => {
       const o = mkOrder({ customer: kh1, vehicleId: v.id, status: 'OVERDUE', pickupOffsetH: -52, returnOffsetH: -4 }); return { rentalOrderId: o.id, vehicleId: v.id }; },
     returned: () => { const { kh1 } = FIX(); const v = freeVehicle(['XE-01', 'XE-02']); v.odo += 240; v.energyLevel = 55; resetVehicle(v.id, 'RETURNED_INSPECTING');
       const o = mkOrder({ customer: kh1, vehicleId: v.id, status: 'RETURNED', pickupOffsetH: -30, returnOffsetH: -2 }); o.returnedAt = now().toISOString();
-      const insp = addReturnInspection(o, [{ group: 'NGOAI_THAT', code: 'FRONT_BUMPER', after: 'SCRATCHED', note: 'Trầy cản trước' }]);
+      const insp = addReturnInspection(o, [{ group: 'NGOAI_THAT', code: 'VO', after: 'DAMAGED', note: 'Trầy cản trước' }]);
       return { rentalOrderId: o.id, vehicleId: v.id, returnInspectionId: insp.id }; },
     'incident-proposal': () => { const r = H.demo['in-progress'](); const o = db().orders[r.rentalOrderId];
       const i = dom.createIncident({ orderId: o.id, vehicleId: o.vehicleId, branchId: o.returnBranchId, type: 'DAMAGE', description: 'Khách báo va quệt nhẹ cản sau khi đỗ xe', source: 'CUSTOMER', reportedBy: o.customerId });
