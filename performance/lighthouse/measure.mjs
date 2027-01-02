@@ -140,6 +140,8 @@ for (const app of Object.keys(APPS)) {
             try {
               const result = await lighthouse(url, { onlyCategories: ['performance'], output: 'json', disableFullPageScreenshot: true, logLevel: 'error', ...(args['block-sse'] ? { blockedUrlPatterns: ['*/api/v1/events/stream*'] } : {}) }, device === 'desktop' ? desktopConfig : undefined, page);
               const m = metrics(result.lhr);
+              // Mất phiên giữa chừng thì Lighthouse đo nhầm trang đăng nhập: bỏ lượt, đăng nhập lại. Chạy lại lệnh sẽ đo bù.
+              if (role && m.finalPath === '/dang-nhap') { await login(page, app, role); throw new Error('Mất phiên, lượt này đo nhầm trang đăng nhập'); }
               appendFileSync(runsFile, JSON.stringify({ ...base, ...m }) + '\n');
               if (run === 1) writeFileSync(join(OUT, 'raw', `${name}-${device}.json`), result.report);
               console.log(key, m.score, 'LCP', Math.round(m.lcp), 'CLS', m.cls?.toFixed(3), 'TBT', Math.round(m.tbt), m.warnings.length ? 'WARN' : '');
