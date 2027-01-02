@@ -64,7 +64,7 @@ export function InboxPage() {
   return (
     <div className={`inbox${itemId ? ' inbox--detail' : ''}`}>
       <div className="inbox__list-col stack">
-        <h1 className="text-h1" style={{ margin: 0 }}>Hộp thư quyết định</h1>
+        <h1 className="text-h1" style={{ marginBlock: 0 }}>Hộp thư quyết định</h1>
         <div className="inbox__filters" role="group" aria-label="Lọc theo loại">
           <button type="button" className={`chip${typeFilter === '' ? ' chip--on' : ''}`} onClick={() => setFilter('')}>Tất cả ({inbox.data?.meta.totalPending ?? 0})</button>
           {(Object.keys(counts) as InboxType[]).map((t) => (
