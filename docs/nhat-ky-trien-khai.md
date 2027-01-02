@@ -420,7 +420,8 @@ Kiểm tra: typecheck, lint, build qua; test 452 qua, 4 bỏ qua; e2e 124 qua; e
 
 Lỗi còn lại, chưa sửa:
 
-- Mô tả sự cố do mock tạo từ đối chiếu biên bản hiện mã thô ("Sai lệch nhóm NGOAI_THAT, mục VO: OK thành DAMAGED"). `incidentDescription` chỉ đổi được dạng câu của back-end, mock ghi dạng khác (`demo-api/domain.js`).
 - Hộp thư quyết định và trang chi tiết biên bản hiện mã biên bản dạng UUID thay cho dạng `BB-xxxx`.
 - Màn 375 × 600 (bàn phím mở): khi mới chạm vào ô Mô tả ở Ghi nhận sự cố, đáy ô nằm sau thanh nút khoảng 37 px. Con trỏ vẫn thấy, gõ thêm dòng thì ô tự lên trên.
-- Mock chưa khớp back-end: `allowedActions` của đơn chỉ trả `contract/accept` cho khách; `GET /rental-orders/{id}/contract` từ chối ROM; ROM trong mock xem được đơn của mọi chi nhánh.
+- Mock chưa khớp back-end: `allowedActions` của đơn chỉ trả `contract/accept` cho khách; `GET /rental-orders/{id}/contract` từ chối ROM; ROM trong mock xem được đơn của mọi chi nhánh; mock tạo sự cố cho mọi khác biệt, back-end chỉ tạo khi hạng mục chuyển sang hư hỏng.
+
+Ngoại lệ cuối cùng ngày 02/01/2027: mock ghi mô tả sự cố đúng dạng của back-end, nên Tác nghiệp, Quản trị và trang khách không còn hiện mã thô. Chạy lại test (452 qua, 4 bỏ qua), e2e (124 qua) và `demo.js --auto`. Sau đó dừng sửa mã.

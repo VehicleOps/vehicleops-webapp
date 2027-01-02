@@ -263,7 +263,7 @@ module.exports = (H) => {
     const incidentIds = [];
     for (const df of d0.differences) {
       incidentIds.push(createIncident({ orderId: o.id, vehicleId: v.id, branchId: o.returnBranchId, type: 'DAMAGE',
-        description: `Sai lệch nhóm ${df.group}, mục ${df.code}: ${df.before} thành ${df.after}`, photoFileIds: df.photoFileIds, source: 'SYSTEM', reportedBy: 'SYSTEM' }).id);
+        description: `Hư hỏng phát hiện khi nhận lại: ${df.group}.${df.code}${df.note ? `, ${df.note}` : ''}`, photoFileIds: df.photoFileIds, source: 'SYSTEM', reportedBy: 'SYSTEM' }).id);
     }
     i.status = 'COMPARED'; i.version++; H.audit('Inspection', i.id, 'K05', 'CONFIRMED', 'COMPARED', 'SYSTEM');
     setOrder(o, 'OPERATIONALLY_CLOSED', 'R12', 'SYSTEM'); settleDeposit(o);
